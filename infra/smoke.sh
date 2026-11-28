@@ -68,9 +68,11 @@ body() { cat "$TMP/body"; }
 expect_status() {
     [ "$STATUS" = "$1" ] || fail "$2: mong HTTP $1, nhận $STATUS. Thân: $(body)"
 }
-# Giá trị chuỗi đầu tiên của trường $1 trong thân phản hồi.
-json_string() { grep -o "\"$1\" *: *\"[^\"]*\"" "$TMP/body" | head -n 1 | sed 's/.*: *"\(.*\)"/\1/'; }
-json_number() { grep -o "\"$1\" *: *[0-9]*" "$TMP/body" | head -n 1 | sed 's/.*: *//'; }
+# Giá trị chuỗi (hoặc số) đầu tiên của trường $1 trong thân phản hồi; không có thì in rỗng.
+# "|| true": grep không thấy thì thoát mã 1, dưới set -euo pipefail phép gán sẽ dừng script lặng lẽ và
+# thông báo "fail ..." ở bước kiểm ngay sau không bao giờ được in.
+json_string() { { grep -o "\"$1\" *: *\"[^\"]*\"" "$TMP/body" || true; } | head -n 1 | sed 's/.*: *"\(.*\)"/\1/'; }
+json_number() { { grep -o "\"$1\" *: *[0-9]*" "$TMP/body" || true; } | head -n 1 | sed 's/.*: *//'; }
 
 token_for() {
     local user="$1" password="$2"

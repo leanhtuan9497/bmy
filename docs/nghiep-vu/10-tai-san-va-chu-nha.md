@@ -59,6 +59,7 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 - Có thao tác "phát lại toàn bộ", chỉ quản trị gọi được; phát lại nhiều lần không gây hại (6.5) (không nhãn).
 - Mọi thao tác ghi lại người tạo, người sửa cuối và thời điểm; chưa có lịch sử từng lần sửa (6.6) (không nhãn).
 - Vai trò chủ nhà (chỉ xem) khai báo sẵn trong Keycloak nhưng chưa dùng; phần 3 gắn tài khoản với bản ghi chủ nhà bằng mã người dùng Keycloak (6.6) (không nhãn).
+- Tài sản không giữ và không cần biết lịch đóng tiền. Bộ mặc định của cơ sở (trả trước hay trả sau, hạn đóng cố định hay theo ngày bắt đầu hợp đồng) nằm ở Cho thuê, gắn với mã cơ sở; nghiệp vụ này chạy như nhau với mọi lịch, và kế hoạch 1 không phải chừa trường nào cho nó (7.2b; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -111,7 +112,6 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Không ảnh hưởng nghiệp vụ này và không chặn kế hoạch 1; nêu ở đây để người đọc biết nó chặn kế hoạch 2.
 1. "Đang có hợp đồng" gồm những trạng thái nào khi chặn ngừng dùng? (đề xuất) "Có hiệu lực" và "đã báo kết thúc". Hợp đồng nháp và "chờ xử lý cọc" không chặn, vì nháp chưa giữ lịch và phòng đã trống khi chờ cọc.
 2. Đổi chủ nhà của một cơ sở. Bản thiết kế không cấm và không tả. Bút toán cũ đã gắn chủ nhà cũ. (đề xuất) Cho đổi, có ngày hiệu lực là thời điểm sửa; bút toán sau đó gắn chủ mới, bút toán trước giữ nguyên. Chặn đổi khi cơ sở còn hóa đơn chưa thu đủ, cho đến khi phần 3 thiết kế kỹ.
 3. Cơ sở có trường "đang dùng hay ngừng" không? 7.1 chỉ ghi cho phòng, 6.8 nhắc cả cơ sở. (đề xuất) Có; ngừng cơ sở đòi mọi phòng đã ngừng.

@@ -27,7 +27,7 @@ Một số màn mô tả một bước chỉ xảy ra vào một ngày nhất đ
 - **Hóa đơn gọi theo kỳ**, không gọi theo tháng tiền thuê. "Hóa đơn kỳ 11/2026" phát hành 26/11, hạn đóng 05/12, gồm tiền thuê tháng 12 (trả trước), điện nước của kỳ 11 và phí dịch vụ tháng 11.
 - **Mã hóa đơn mẫu:** `HD` + năm tháng của kỳ + mã phòng, ví dụ `HD2611P203`. Hóa đơn đầu của hợp đồng: `HDD2611P304`. Hóa đơn cuối khi trả phòng: `HDC2611P201`. Villa: `HD2611VILLA`. Cách đặt mã thật do người xây quyết định.
 - **Chia theo ngày:** số ngày ở chia số ngày của tháng đó, làm tròn đến đồng (đề xuất, chưa chốt).
-- **Chu kỳ của Apartment:** đọc đồng hồ ngày 25, phát hành ngày 26, hạn đóng ngày 5 tháng sau.
+- **Chu kỳ của Apartment:** đọc đồng hồ ngày 25. Lịch đóng tiền mặc định: trả trước, tháng dương lịch, hạn đóng ngày 5, phát hành trước hạn 9 ngày (hạn 05/12 thì phát hành 26/11). **Mọi hợp đồng mẫu dùng bộ mặc định này**; lịch đóng tiền riêng theo hợp đồng (bản thiết kế 7.2b) chưa có ví dụ trong dữ liệu mẫu.
 - Hệ thống bắt đầu dùng từ 20/09/2026; kỳ đầu tiên tính trên hệ thống là kỳ 9/2026.
 
 ## 3. Bảng giá mẫu của Apartment

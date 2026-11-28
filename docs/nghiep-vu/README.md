@@ -15,7 +15,7 @@ Trạng thái: viết ngày 2026-11-28, khi chưa có dòng mã nào. Sau mỗi 
 |---|---|---|
 | 01 | [Khách mới vào](01-khach-moi-vao.md) | Tạo khách, hợp đồng nháp, kích hoạt, hóa đơn đầu, biên bản nhận phòng, tạm trú |
 | 02 | [Nhập hợp đồng đang chạy](02-nhap-hop-dong-dang-chay.md) | Đưa hợp đồng có từ trước vào hệ thống kèm cọc, chỉ số, nợ mở đầu; không thu lại cọc |
-| 03 | [Chu kỳ hàng tháng](03-chu-ky-hang-thang.md) | Đọc đồng hồ, chốt kỳ, tính, hóa đơn nháp, phát hành, nhắc, quá hạn |
+| 03 | [Chu kỳ hàng tháng](03-chu-ky-hang-thang.md) | Đọc đồng hồ, chốt kỳ, tính, hóa đơn nháp, phát hành, nhắc, quá hạn; hóa đơn lẻ của hợp đồng có lịch đóng tiền riêng |
 | 04 | [Thu tiền và đối soát](04-thu-tien-va-doi-soat.md) | Mã QR, nạp sao kê, quy tắc khớp, gán tay, ghi tay, trả thiếu, trả thừa, chống trùng |
 | 05 | [Gia hạn và tăng giá](05-gia-han-va-tang-gia.md) | Lùi ngày kết thúc, thêm giai đoạn giá, cảnh báo hợp đồng còn 30 ngày |
 | 06 | [Trả phòng và xử lý cọc](06-tra-phong-va-xu-ly-coc.md) | Báo trả phòng, biên bản, quyết toán, chờ xử lý cọc, hoàn cọc, kết thúc |
@@ -23,7 +23,7 @@ Trạng thái: viết ngày 2026-11-28, khi chưa có dòng mã nào. Sau mỗi 
 | 08 | [Sự cố và bảo trì](08-su-co-va-bao-tri.md) | Khách báo sự cố qua đường link, giao việc, theo dõi, chi phí sửa (phần 1b) |
 | 09 | [Chi phí](09-chi-phi.md) | Ghi khoản chi theo phòng hoặc cơ sở, có chứng từ, có bút toán |
 | 10 | [Tài sản và chủ nhà](10-tai-san-va-chu-nha.md) | Chủ nhà, cơ sở, phòng, đồ đạc, quyền sửa, ngừng dùng, phát lại toàn bộ |
-| 11 | [Cấu hình phí và lịch nhắc](11-cau-hinh-phi-va-lich-nhac.md) | Năm kiểu tính phí, bậc thang, ghi đè theo hợp đồng, ba ngày của chu kỳ, lịch nhắc, mẫu hợp đồng |
+| 11 | [Cấu hình phí và lịch nhắc](11-cau-hinh-phi-va-lich-nhac.md) | Năm kiểu tính phí, bậc thang, ghi đè theo hợp đồng, ngày đọc đồng hồ, lịch đóng tiền (mặc định ở cơ sở, sửa riêng theo hợp đồng), lịch nhắc, mẫu hợp đồng |
 | 12 | [Sửa sai và ghi đảo](12-sua-sai-va-ghi-dao.md) | Tính lại trước và sau phát hành, ghi đảo hóa đơn, hủy ghi nhận thu tiền, sổ cái chỉ thêm |
 
 Lịch phòng dạng dòng thời gian (11b mục 2) không có tệp riêng: nó chỉ là cách xem lịch chiếm chỗ. Quy tắc chống chồng lịch nằm ở 01, 05, 06.
@@ -72,7 +72,8 @@ Tên sự kiện giữ nguyên tiếng Việt như bảng ở mục 6.5 của b�
 
 ### Quy ước chung dùng trong mọi tệp
 
-- "Kỳ tháng N" là kỳ chốt ngày 25 tháng N; hóa đơn gọi theo kỳ, không theo tháng tiền thuê. Hóa đơn kỳ 11/2026 thu tiền thuê tháng 12.
+- "Kỳ tháng N" là kỳ đọc đồng hồ chốt ngày 25 tháng N; hóa đơn gọi theo kỳ, không theo tháng tiền thuê. Với lịch đóng tiền mặc định (trả trước, tháng dương lịch), hóa đơn kỳ 11/2026 thu tiền thuê tháng 12.
+- Kỳ đọc đồng hồ thuộc cơ sở; lịch đóng tiền thuộc hợp đồng (7.2b). Lịch đóng tiền gồm bốn giá trị: kiểu ngày đóng (ngày cố định hoặc theo ngày bắt đầu hợp đồng), tiền thuê trả trước hoặc trả sau, số ngày phát hành trước hạn, tháng tiền thuê (tháng dương lịch hoặc tính từ ngày bắt đầu). Cơ sở giữ bộ mặc định, hợp đồng sửa riêng được. Việc đây là một cài đặt đã được chủ dự án chốt ngày 2026-11-28; cách tổ chức bốn giá trị là đề xuất. Ví dụ trong các tệp dùng bộ mặc định, trừ khi ghi khác.
 - Tiền: đồng, số nguyên. Ngày nghiệp vụ theo `Asia/Ho_Chi_Minh`.
 - Các dịch vụ không gọi HTTP lẫn nhau; mọi phối hợp đi qua sự kiện trên RabbitMQ, ghi qua bảng chờ gửi cùng giao dịch với dữ liệu. Bên nhận chịu được sự kiện trùng và sai thứ tự.
 - Cho thuê tính "khách nợ gì và vì sao", kể cả hóa đơn đầu và quyết toán. Tài chính giữ hóa đơn, thanh toán, cọc, chi phí, sổ cái, và không biết quy tắc tính giá.
@@ -82,7 +83,7 @@ Tên sự kiện giữ nguyên tiếng Việt như bảng ở mục 6.5 của b�
 
 Nêu ở đây một lần; từng tệp nhắc lại phần liên quan đến mình.
 
-1. **Tiền thuê đóng đầu tháng cho tháng sắp ở, hay cuối tháng cho tháng đã ở.** Chủ dự án chưa chốt; bản thiết kế đang giả định đóng trước (8.2). Đây là điểm mở lớn nhất: nó đổi nội dung hóa đơn đầu (01), dòng tiền thuê của mọi hóa đơn kỳ (03), thời điểm giá mới có hiệu lực (05), công thức quyết toán (06), cách đọc tổng quan (07) và ý nghĩa của trường "tiền thuê đã trả đến" khi nhập hợp đồng (02). Phải chốt trước kế hoạch 2.
+1. **Cách tổ chức lịch đóng tiền (7.2b) còn những chỗ chưa có lời đáp.** Việc "đóng trước hay đóng sau, ngày nào" không còn là điểm mở: chủ dự án đã chốt đó là một cài đặt theo hợp đồng, và mỗi tệp đã ghi thành quy tắc nghiệp vụ phải chạy đúng với cả trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng. Còn mở, cần quyết trước kế hoạch 2: "phát hành trước hạn 9 ngày" không luôn ra ngày 26 và có tháng rơi trước ngày đọc đồng hồ (03 điểm 17); hóa đơn lẻ thuộc kỳ nào và ai khởi động việc lập nó (03 điểm 13, 14); ngày bắt đầu 29–31 (03 điểm 15); bốn giá trị có chọn tự do không và có cho đổi trả trước sang trả sau trên hợp đồng đang chạy không (03 điểm 18, 19); phí cố định theo tháng dương lịch hay theo tháng tiền thuê (03 điểm 2); hóa đơn đầu của các tổ hợp 8.1 chưa nêu (01 điểm 9); lịch đóng tiền của hợp đồng nhập (02 điểm 9).
 2. **Bảng sự kiện 6.5 chưa đủ** cho các luồng mà chính bản thiết kế tả: thiếu sự kiện của Bảo trì, sự kiện mở sổ khi nhập hợp đồng, sự kiện ghi đảo hóa đơn và thanh toán, sự kiện đóng việc "cần đối soát". Chi tiết ở 02, 04, 07, 08, 12.
 3. **Cách làm tròn và cách đếm ngày** khi chia theo ngày (03, 01, 06).
 4. **Hợp đồng đã báo trả phòng có hóa đơn kỳ không, và trả phòng trước hạn có bị phạt không** (03, 06).

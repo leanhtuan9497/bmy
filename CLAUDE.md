@@ -32,6 +32,7 @@ Bản xem trực tuyến (riêng tư, cần chủ dự án cấp quyền):
 - Cách tính phí (điện, nước, dịch vụ...) cấu hình được theo cơ sở và theo hợp đồng.
 - Mọi khoản thu về **một** tài khoản ngân hàng của chủ dự án.
 - Dài hạn: thu cọc trước, cọc bằng một tháng tiền thuê, tiền thuê đóng hằng tháng. Ngắn hạn: cọc trước hoặc trả đủ.
+- **Lịch đóng tiền là cài đặt**, mặc định ở cơ sở và sửa riêng được trên từng hợp đồng: ngày đóng cố định hoặc theo ngày bắt đầu hợp đồng, trả trước hoặc trả sau (bản thiết kế 7.2b). Không gắn cứng ngày đóng hay kiểu trả trong mã.
 - **Không dùng bên trung gian báo tiền về** (SePay, Casso...) ở giai đoạn này. QR tự sinh theo chuẩn VietQR; tiền về được ghi nhận bằng nạp tệp sao kê hoặc ghi tay. Nguồn giao dịch nằm sau một interface để cắm nguồn tự động sau.
 - Có chức năng báo sự cố và bảo trì (maintenance-service); có thể làm ứng dụng cho người thuê sau này.
 
@@ -77,7 +78,6 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 
 ## Điểm còn mở
 
-- Tiền thuê đóng đầu tháng cho tháng sắp ở hay cuối tháng cho tháng đã ở. Thiết kế đang giả định đóng trước. Cần chốt trước kế hoạch 2.
 - Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.3, 6.5, 6.6, 6.8, 7.2, 7.4, 8.1, 8.5, 10, 12) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
 - Bảng sự kiện ở mục 6.5 còn thiếu (sự kiện của Bảo trì, mở sổ cho hợp đồng nhập, hóa đơn ghi đảo, thanh toán đã ghi nhận) và nhiều quy tắc của Cho thuê chưa chốt (làm tròn khi chia ngày, hóa đơn kỳ của phòng đã báo trả, trả phòng trước hạn, hợp đồng hết hạn không gia hạn, quyền của nhân viên khi tính lại). Danh sách đầy đủ ở `docs/nghiep-vu/README.md`, mục "Điểm còn mở chung", và cuối từng tệp nghiệp vụ. Cần chốt trước kế hoạch 2.
 - Các màn phác chưa được xem lại bằng mắt sau đợt sửa 2026-11-28 (mới qua kiểm tra cơ học: liên kết, ràng buộc dữ liệu, cú pháp).

@@ -5,7 +5,7 @@
 | Tệp phác | `docs/ui-mockups/ContractDetail.dc.html` |
 | Thiết bị | Máy tính |
 | Ai dùng | Quản trị, nhân viên |
-| Dịch vụ cấp dữ liệu | Cho thuê (hợp đồng, giá theo giai đoạn, biên bản, tạm trú), Tài chính (cọc, công nợ, số dư trả thừa, hóa đơn), Bảo trì (đường link báo sự cố) |
+| Dịch vụ cấp dữ liệu | Cho thuê (hợp đồng, lịch đóng tiền, giá theo giai đoạn, biên bản, tạm trú), Tài chính (cọc, công nợ, số dư trả thừa, hóa đơn), Bảo trì (đường link báo sự cố) |
 | Nghiệp vụ liên quan | [Gia hạn và tăng giá](../nghiep-vu/05-gia-han-va-tang-gia.md), [Trả phòng và xử lý cọc](../nghiep-vu/06-tra-phong-va-xu-ly-coc.md), [Sự cố và bảo trì](../nghiep-vu/08-su-co-va-bao-tri.md) |
 | Thời điểm của dữ liệu mẫu | 04/12/2026 10:30; hợp đồng P.102 (`du-lieu-mau.md`, mục 4) |
 
@@ -31,6 +31,7 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 | Tạm trú | Cho thuê: trạng thái tạm trú, ngày đăng ký | |
 | Biên bản nhận phòng, biên bản trả phòng | Cho thuê: biên bản bàn giao | Chưa có biên bản trả phòng thì hiện "Chưa có" và liên kết lập |
 | Phí áp dụng | Cho thuê: cấu hình phí của cơ sở và phần ghi đè của hợp đồng (mục 7.3) | |
+| Lịch đóng tiền: "Trả trước · hạn đóng ngày 5 · theo mặc định của cơ sở" | Cho thuê: lịch đóng tiền của hợp đồng (mục 7.2b) | Dòng cuối của "Thông tin hợp đồng", kèm liên kết "Sửa". Hợp đồng đã sửa riêng thì không ghi "theo mặc định của cơ sở" |
 | Tệp hợp đồng đã ký (số tệp) | Cho thuê: tệp hợp đồng | Cạnh nút tải |
 | Giá thuê theo giai đoạn | Cho thuê: giá thuê theo giai đoạn | Giai đoạn nháp nền xanh nhạt, chỉ có hiệu lực khi xác nhận gia hạn |
 | Hóa đơn gần đây: mã, kỳ, tổng, trạng thái | Tài chính: hóa đơn theo hợp đồng | Gọi theo kỳ, không theo tháng tiền thuê |
@@ -45,6 +46,7 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 | Báo trả phòng | Hợp đồng có hiệu lực | Mở hộp thoại Báo trả phòng | ADMIN, STAFF |
 | Lập biên bản (trả phòng) | Đã báo trả phòng (đề xuất) | Mở Biên bản trả phòng | ADMIN, STAFF |
 | Thêm giai đoạn giá | Hợp đồng có hiệu lực | Thêm một giai đoạn có ngày áp dụng (mục 8.4) | ADMIN, STAFF |
+| Sửa lịch đóng tiền | Hợp đồng nháp hoặc có hiệu lực | Mở biểu mẫu bốn giá trị (chưa vẽ). Lưu xong, lịch mới chỉ có hiệu lực từ hóa đơn chưa phát hành kế tiếp; nếu có khoảng ngày bị tính hai lần hoặc bỏ sót, hóa đơn đó có một dòng bù hoặc trừ theo ngày (mục 7.2b) | Chưa quyết (xem "Điểm còn mở") |
 | Xác nhận gia hạn | Ngày mới sau ngày kết thúc cũ; lịch không chồng | Lùi ngày kết thúc và dòng lịch trong cùng giao dịch; giai đoạn giá nháp thành có hiệu lực | ADMIN, STAFF |
 | Chọn giữ nguyên cọc hoặc thu thêm | Khi gia hạn có tăng giá | Thu thêm thì sinh một khoản phải thu cọc (đề xuất) | ADMIN, STAFF |
 | Tạo phụ lục gia hạn từ mẫu | Đã điền ngày và giá | Tạo tệp từ mẫu, điền sẵn thông tin (mục 11b, mục 7) | ADMIN, STAFF |
@@ -54,7 +56,8 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 
 - Gia hạn là lùi ngày kết thúc của hợp đồng và của dòng lịch tương ứng, vẫn chịu ràng buộc cấm chồng lịch của cơ sở dữ liệu (mục 8.4, 7.2).
 - Tăng giá là thêm một giai đoạn giá có ngày áp dụng; giai đoạn cũ giữ nguyên để không mất lịch sử (mục 7.2, 8.4).
-- Hóa đơn kỳ N thu tiền thuê tháng N+1 (trả trước, mục 8.2). Vì vậy giá áp dụng từ đầu tháng 1 xuất hiện lần đầu ở hóa đơn kỳ 12. Màn phác ghi câu này ngay dưới nút xác nhận.
+- Mỗi hợp đồng có lịch đóng tiền riêng, chép từ bộ mặc định của cơ sở lúc tạo; sửa trên hợp đồng đang chạy chỉ có hiệu lực từ hóa đơn chưa phát hành kế tiếp, hóa đơn đã phát hành giữ hạn cũ (mục 7.2b; việc là một cài đặt đã chốt, cách tổ chức là đề xuất).
+- Giá mới lên hóa đơn nào là tùy lịch đóng tiền của hợp đồng (mục 7.2b, 8.2). P.102 dùng lịch mặc định (trả trước, tháng dương lịch): hóa đơn kỳ N thu tiền thuê tháng N+1, nên giá áp dụng từ đầu tháng 1 xuất hiện lần đầu ở hóa đơn kỳ 12. Màn phác ghi câu này ngay dưới nút xác nhận. Với hợp đồng trả sau, cùng giá đó xuất hiện lần đầu ở hóa đơn kỳ 1; câu chú thích phải tính theo lịch của hợp đồng đang xem.
 - Cọc mặc định bằng một tháng tiền thuê và sửa được (mục 7.2). Khi tăng giá, hệ thống không tự thu thêm cọc; người vận hành chọn.
 - Đường link báo sự cố riêng cho từng hợp đồng, không cần đăng nhập, hết hiệu lực 30 ngày sau khi hợp đồng kết thúc (mục 6.8, phần 1b).
 - Tệp hợp đồng và giấy tờ chỉ tải được khi đã đăng nhập, qua đường link có thời hạn (mục 9).
@@ -73,6 +76,9 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 - Bản thiết kế không nói ai tạo và giữ đường link báo sự cố của hợp đồng. Bảo trì nhận sự kiện hợp đồng rồi tự tạo mã là hợp với nguyên tắc không gọi nhau (đề xuất).
 - "Thu thêm cọc khi tăng giá" chưa có trong bản thiết kế: chưa rõ sinh hóa đơn gì và ghi sổ thế nào (đề xuất: một hóa đơn chỉ có dòng cọc).
 - Gia hạn và tăng giá có phải là "cấu hình" mà nhân viên không được sửa không: mục 6.6 không liệt kê, nên tài liệu này coi là việc hằng ngày (đề xuất).
+- Ai được sửa lịch đóng tiền của hợp đồng đang chạy: mục 6.6 không nói. (đề xuất: chỉ quản trị, vì nó đổi mọi hóa đơn về sau)
+- Chưa vẽ biểu mẫu sửa lịch đóng tiền, lời báo "có hiệu lực từ hóa đơn nào", và dòng bù hoặc trừ sẽ sinh ra. Có cho đổi trả trước sang trả sau trên hợp đồng đang chạy không: chưa quyết; xem [Chu kỳ hàng tháng](../nghiep-vu/03-chu-ky-hang-thang.md) điểm còn mở 19.
+- Dòng lịch đóng tiền trên màn phác không hiện ngày phát hành và kiểu tháng tiền thuê; màn Tạo hợp đồng có hiện ngày phát hành. (đề xuất: hai màn dùng chung một câu tóm tắt)
 - Liên kết "Lập biên bản" trả phòng hiện cả khi khách chưa báo trả phòng. Cần quyết: ẩn đi, hay cho lập thẳng (đề xuất: chỉ hiện sau khi báo trả phòng).
 - Chưa vẽ: sửa người ở cùng, ghi đè phí của hợp đồng, tải lên tệp hợp đồng mới, đổi trạng thái tạm trú ngay tại đây, hủy báo trả phòng.
 - Liên kết "Xem thử" và các liên kết hóa đơn trỏ tới màn mẫu của hợp đồng khác (dữ liệu mẫu chỉ có một màn cho mỗi loại).

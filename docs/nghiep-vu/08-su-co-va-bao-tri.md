@@ -66,6 +66,7 @@ mới nhận ──giao người xử lý──> đã giao ──bắt đầu l�
 - Bảo trì giữ bản sao phòng, cơ sở, chủ nhà từ Tài sản và bản sao hợp đồng đang chạy (phòng, tên khách, điện thoại, email) từ Cho thuê; không gọi HTTP sang dịch vụ khác (6.5) (không nhãn).
 - Chức năng của khách nằm trên nhóm đường dẫn công khai riêng ở cổng (6.3, 11b "Hướng tới ứng dụng cho người thuê") (không nhãn).
 - Ảnh của Bảo trì nằm ở tiền tố riêng trong kho tệp; dịch vụ khác không đọc (6.8) (đề xuất).
+- Khoản phát sinh do lỗi của khách là khoản của kỳ đọc đồng hồ, không phải của tiền thuê: nó lên hóa đơn tháng kế tiếp của hợp đồng cùng điện, nước, phí của kỳ đó, giống nhau với hợp đồng trả trước lẫn trả sau. Hợp đồng có hạn đóng theo ngày bắt đầu thì khoản này lên hóa đơn lẻ vào ngày phát hành của hợp đồng đó, không theo đợt phát hành chung của cơ sở (7.2b, 11b phần 1b; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -121,7 +122,6 @@ Bảo trì là dịch vụ ra đời sau: bước đầu tiên khi đưa vào ch
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Chỉ chạm nghiệp vụ này ở một chỗ: khoản phát sinh do lỗi của khách đi theo hóa đơn kỳ, vốn là khoản trả sau trong cả hai phương án.
 1. Bảng 6.5 không có sự kiện nào của Bảo trì. (đề xuất) "Sự cố được tạo, sửa" mang toàn bộ trạng thái và số phiên bản (Thông báo nghe), và "Sự cố đã đóng có chi phí" (Tài chính nghe; khóa chống trùng là mã sự cố).
 2. Người vận hành tự tạo sự cố hoặc việc bảo trì định kỳ (không qua khách), và sự cố ở phòng trống. Phần 1b chỉ tả khách báo; dữ liệu mẫu có việc định kỳ ở villa. (đề xuất) Cho người vận hành tạo sự cố gắn phòng hoặc cơ sở, không cần hợp đồng; lịch lặp lại để phần 2.
 3. Hủy hoặc gộp sự cố báo trùng, báo nhầm. (đề xuất) Thêm kết cục "đã hủy" kèm lý do, khách thấy qua đường link.

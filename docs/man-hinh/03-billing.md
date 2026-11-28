@@ -22,7 +22,7 @@ Người vận hành đến đây mỗi tháng một lần cho mỗi cơ sở đ
 
 | Thông tin | Lấy từ đâu | Ghi chú |
 |---|---|---|
-| Tên kỳ, thời điểm chốt, ngày phát hành, hạn đóng | Cho thuê: kỳ tính tiền (7.2) và ba ngày của chu kỳ theo cơ sở (8.2) | |
+| Tên kỳ, thời điểm chốt, ngày phát hành, hạn đóng | Cho thuê: kỳ tính tiền (7.2), ngày đọc đồng hồ của cơ sở (8.2) và lịch đóng tiền của hợp đồng (7.2b) | Màn phác hiện một ngày phát hành và một hạn đóng cho cả kỳ, đúng khi mọi hợp đồng dùng lịch mặc định |
 | Bộ chọn cơ sở | Tài chính và Cho thuê giữ bản sao cơ sở từ Tài sản (6.5) | Mỗi cơ sở một kỳ mỗi tháng |
 | Bốn bước của kỳ và trạng thái từng bước | Cho thuê: số phòng đã có chỉ số, trạng thái kỳ; Tài chính: số hóa đơn nháp, số đã phát hành | Bước đang làm có `aria-current="step"` |
 | Cảnh báo chỉ số bất thường | Cho thuê: so lượng dùng với kỳ trước (11b mục 4) | Hiện lại ở đây dù đã cảnh báo lúc nhập |
@@ -52,7 +52,9 @@ Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp 
 - Không cho chốt kỳ khi còn phòng đang có hợp đồng mà thiếu chỉ số bắt buộc (8.2 bước 2).
 - Có bước xem lại trước khi gửi; hóa đơn nháp chưa sinh bút toán và có thể bị thay thế (8.2 bước 4, 7.4).
 - Mỗi hợp đồng mỗi kỳ có tối đa một hóa đơn còn hiệu lực (8.2).
-- Một hóa đơn tháng gồm tiền thuê tháng kế tiếp (trả trước) cộng điện, nước và các phí của kỳ vừa chốt (8.2, đề xuất chưa duyệt).
+- Một hóa đơn tháng gồm tiền thuê theo lịch đóng tiền của hợp đồng (trả trước thì là tháng sắp ở, trả sau thì là tháng vừa ở) cộng điện, nước và các phí của kỳ đọc đồng hồ vừa chốt (8.2, 7.2b). Trả trước hay trả sau là một cài đặt theo hợp đồng, đã chốt; mặc định trả trước là đề xuất. Màn phác vẽ trường hợp mọi hợp đồng trả trước: tiêu đề phụ ghi "Tiền thuê tháng 12 (trả trước)".
+- Kỳ đọc đồng hồ theo cơ sở; lịch đóng tiền theo hợp đồng. Hợp đồng có lịch riêng được lập và phát hành hóa đơn lẻ vào ngày phát hành của nó, lấy điện, nước, phí của kỳ đọc gần nhất đã chốt mà chưa lên hóa đơn nào; màn chốt kỳ hiện các hóa đơn theo ngày phát hành (7.2b).
+- Hạn đóng của từng hóa đơn do Cho thuê tính từ lịch đóng tiền của hợp đồng và gửi sang Tài chính (7.2b).
 - Tháng không trọn: tiền thuê và phí cố định nhân số ngày ở chia số ngày của tháng; khoản theo đồng hồ tính đúng lượng dùng, ngưỡng bậc thang không chia theo ngày (8.2).
 - Điện bậc thang: lượng dùng chia vào các bậc, mỗi bậc một đơn giá; kết quả làm tròn đến đồng (7.3, 6.7).
 - Khoản phát sinh nhập tay vào kỳ; sự cố do lỗi của khách sinh một khoản phát sinh (7.3, 11b phần 1b).
@@ -73,5 +75,6 @@ Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp 
 - Ai xóa nhãn "Cần kiểm tra" và bằng thao tác nào (xác nhận chỉ số đúng) chưa có trên bản phác. Trong dữ liệu mẫu, kết quả kiểm tra là chỉ số đúng.
 - Villa không có điện, nước trên hóa đơn; bảng của Villa chỉ còn cột tiền thuê. Chưa vẽ.
 - Dòng phòng "không có hóa đơn kỳ" trỏ sang Quyết toán trả phòng (đề xuất); việc giao chỉ nói "mỗi dòng phòng là liên kết tới chi tiết hóa đơn".
-- Nội dung hóa đơn tháng (trả trước hay trả sau) chưa được chủ dự án chốt (8.2).
+- Màn chốt kỳ mới vẽ cho trường hợp mọi hợp đồng dùng lịch đóng tiền mặc định: một ngày phát hành, một hạn đóng, một nút phát hành hàng loạt. Chưa vẽ danh sách hóa đơn lẻ của hợp đồng có lịch riêng (7.2b): các hóa đơn xếp theo ngày phát hành, mỗi dòng có ngày phát hành và hạn đóng riêng, hóa đơn chưa đến ngày thì hiện ở dạng "sắp lập", và tiêu đề phụ của cột tiền thuê không còn đúng cho hợp đồng trả sau.
+- Dòng "Đối chiếu" so số hợp đồng đã tính với số hóa đơn nháp của cả kỳ. Khi có hóa đơn lẻ được lập sau ngày chốt, hai số này so vào lúc nào thì chưa quyết; xem [Chu kỳ hằng tháng](../nghiep-vu/03-chu-ky-hang-thang.md) điểm còn mở 14.
 - Cách làm tròn khi chia theo ngày là đề xuất (`du-lieu-mau.md` mục 2).

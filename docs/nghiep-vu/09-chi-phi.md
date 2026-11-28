@@ -57,6 +57,7 @@ Tài chính trả tổng chi phí trong tháng theo cơ sở và toàn bộ cho 
 - Tổng quan có chi phí trong tháng, theo cơ sở và toàn bộ (8.7) (không nhãn).
 - Tiền: đồng, số nguyên (6.7) (không nhãn).
 - Ảnh chứng từ nằm ở tiền tố riêng của Tài chính, tải lên bằng đường dẫn ký sẵn; dịch vụ chỉ lưu khóa tệp (6.4, 6.8) (đề xuất).
+- Ghi chi phí không phụ thuộc lịch đóng tiền của hợp đồng nào: chi phí ghi theo ngày chi, giống nhau dù các hợp đồng trả trước hay trả sau, hạn đóng cố định hay theo ngày bắt đầu hợp đồng. Khi đặt chi phí tháng cạnh doanh thu tháng, doanh thu là tiền đã thu trong tháng đó, có thể là tiền thuê của các tháng khác nhau tùy lịch của từng hợp đồng (7.2b, 8.7; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -108,7 +109,6 @@ Tài chính không phát sự kiện nào cho chi phí. Không dịch vụ nào 
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Không đổi cách ghi chi phí. Chỉ ảnh hưởng khi đặt chi phí tháng cạnh doanh thu tháng trên tổng quan: hai phương án cho doanh thu của hai tháng khác nhau.
 1. Danh mục loại chi phí. Bản thiết kế chỉ nói có "loại"; dữ liệu mẫu dùng vận hành, sửa chữa, bảo trì. (đề xuất) Danh mục cố định trong mã ở phần 1: vận hành, sửa chữa, bảo trì, khác.
 2. Hình thức chi (tiền mặt hay ngân hàng). 7.4 không liệt kê trường này cho chi phí, nhưng bút toán cần biết ghi Có tài khoản nào. (đề xuất) Thêm trường hình thức, mặc định ngân hàng.
 3. "Ai chịu" (chủ nhà hay khách). Dữ liệu mẫu có, bản thiết kế không. (đề xuất) Không lưu ở chi phí; phần thu lại từ khách đã nằm ở hóa đơn. Nếu màn Chi phí cần hiển thị, lấy từ dấu nguồn sự cố.

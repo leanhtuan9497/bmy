@@ -43,7 +43,7 @@ Ghi nhận việc khách báo sẽ trả phòng và ngày ra dự kiến. Đây 
 - Bước 1 của luồng trả phòng: ghi nhận báo trả phòng và ngày ra (mục 8.5).
 - Hợp đồng chuyển từ "có hiệu lực" sang "đã báo kết thúc" (mục 7.2).
 - Dòng lịch chiếm chỗ chưa đóng ở bước này; nó chỉ đóng ở ngày ra khi chốt quyết toán (mục 8.5, bước 4). Lịch phòng chỉ hiện phòng là "sắp trả" (đề xuất).
-- Hóa đơn kỳ phát hành sau khi báo không thu tiền thuê của tháng khách không còn ở, vì tiền thuê là trả trước (mục 8.2; cách xử lý là đề xuất).
+- Với hợp đồng trả trước (lịch đóng tiền mặc định, như hợp đồng mẫu), hóa đơn kỳ phát hành sau khi báo không thu tiền thuê của tháng khách không còn ở. Với hợp đồng trả sau, tiền thuê tháng cuối nằm ở quyết toán (mục 7.2b, 8.2; cách xử lý là đề xuất).
 - Đến ngày ra, việc lập biên bản trả phòng xuất hiện trong danh sách cần chú ý (đề xuất; mục 8.6 chưa liệt kê loại việc này).
 - Ra trước ngày kết thúc hợp đồng: hệ thống không tự tính phạt; nếu có, người vận hành nhập thành khoản phát sinh khi quyết toán (đề xuất).
 - Hệ thống không kiểm tra số ngày báo trước; chỉ hiện con số để người vận hành tự đối chiếu với hợp đồng giấy (đề xuất).

@@ -2,7 +2,7 @@
 
 Ngày: 2026-11-25
 Trạng thái: chủ dự án đã duyệt ngày 2026-11-25 ("cũng tương đối rồi"). Còn hai điểm mở: tiền thuê đóng trước hay đóng sau (đang để đóng trước; cần chốt trước kế hoạch 2), và tên ngân hàng nhận tiền (cần trước kế hoạch 3).
-Sửa ngày 2026-11-28 sau một vòng rà soát: thêm mục 6.8, sửa 6.3, 6.5, 6.6, 7.2, 7.4, 8.1, 8.5, 10 và 12. Các chỗ sửa đều là đề xuất của người viết, chủ dự án chưa duyệt riêng.
+Sửa ngày 2026-11-28 sau một vòng rà soát: thêm mục 6.8 và 7.2b, sửa 6.3, 6.5, 6.6, 7.2, 7.4, 8.1, 8.2, 8.5, 10, 11c và 12. Riêng việc "lịch đóng tiền là một cài đặt" (7.2b) chủ dự án đã chốt. Các chỗ sửa đều là đề xuất của người viết, chủ dự án chưa duyệt riêng.
 Tài liệu nghiên cứu đi kèm: `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md`
 
 Quy ước trong tài liệu: mục nào ghi **(đã chốt)** là do chủ dự án quyết định trong buổi trao đổi. Mục nào ghi **(đề xuất)** là lựa chọn của người viết, chủ dự án chưa xác nhận riêng từng mục và có thể sửa.
@@ -194,7 +194,7 @@ Villa là một đơn vị cho thuê duy nhất **(đã chốt: cho thuê nguyê
 - **Khách thuê:** họ tên, điện thoại, email, số giấy tờ, ảnh giấy tờ, ngày sinh, quốc tịch.
 - **Hợp đồng:** một phòng, một khách đứng tên, danh sách người ở cùng, ngày bắt đầu, ngày kết thúc (có thể để trống nếu không thời hạn), số tiền cọc, điều khoản phí, tệp hợp đồng đã ký, trạng thái tạm trú (chưa, đã đăng ký, ngày đăng ký).
   - Trạng thái: nháp → có hiệu lực → đã báo kết thúc → chờ xử lý cọc → đã kết thúc; hoặc hủy khi còn nháp.
-  - Hạn đóng tiền lấy theo cấu hình của cơ sở; hợp đồng không có ngày thanh toán riêng **(đề xuất)**.
+  - Lịch đóng tiền cấu hình được, mặc định ở cơ sở và sửa riêng được trên từng hợp đồng **(đã chốt 2026-11-28: "ngày đóng sẽ tự setting, ví dụ kể từ khi ký hợp đồng hoặc sẽ flexible")**. Xem 7.2b.
   - Cọc thu trước khi khách vào; với thuê dài hạn, cọc bằng một tháng tiền thuê và tiền thuê đóng theo từng tháng **(đã chốt)**. Hệ thống điền sẵn số cọc bằng một tháng tiền thuê và cho sửa trên từng hợp đồng.
 - **Giá thuê theo giai đoạn:** giá thuê có ngày bắt đầu áp dụng, để tăng giá hoặc gia hạn không làm mất lịch sử.
 - **Lịch chiếm chỗ:** mỗi dòng là một phòng, một khoảng ngày, và nguồn gốc (hợp đồng; sau này thêm booking, khóa bảo trì). Cơ sở dữ liệu có ràng buộc cấm hai dòng cùng phòng chồng khoảng ngày. Hợp đồng và dòng lịch của nó được ghi trong cùng một giao dịch.
@@ -202,6 +202,32 @@ Villa là một đơn vị cho thuê duy nhất **(đã chốt: cho thuê nguyê
 - **Đồng hồ và chỉ số:** mỗi phòng có thể có đồng hồ điện, đồng hồ nước. Mỗi lần đọc ghi: đồng hồ, ngày đọc, chỉ số, ảnh, người đọc. Chỉ số mới không được nhỏ hơn chỉ số trước, trừ khi ghi rõ là thay đồng hồ.
 - **Biên bản bàn giao:** loại (nhận phòng, trả phòng), danh sách đồ đạc kèm tình trạng, ảnh, chỉ số điện nước, ghi chú, xác nhận của khách.
 - **Kỳ tính tiền:** mỗi cơ sở một kỳ mỗi tháng; trạng thái mở → đã chốt.
+
+### 7.2b Lịch đóng tiền
+
+Chủ dự án đã chốt ngày đóng tiền là một cài đặt, không gắn cứng. Cách tổ chức dưới đây là **đề xuất** của người viết.
+
+Mỗi hợp đồng có một lịch đóng tiền gồm bốn giá trị. Cơ sở giữ bộ mặc định; khi tạo hợp đồng, hệ thống chép bộ mặc định vào hợp đồng và cho sửa.
+
+| Giá trị | Lựa chọn | Mặc định của cơ sở |
+|---|---|---|
+| Kiểu ngày đóng | Ngày cố định trong tháng (1–28, hoặc "ngày cuối tháng"); hoặc theo ngày bắt đầu hợp đồng (vào ở ngày 16 thì hạn đóng là ngày 16 hằng tháng) | Ngày cố định, ngày 5 |
+| Tiền thuê | Trả trước (đóng cho tháng sắp ở) hoặc trả sau (đóng cho tháng đã ở) | Trả trước |
+| Phát hành trước hạn | Số ngày hóa đơn được phát hành trước hạn đóng | 9 ngày. Với hạn ngày 5, số này rơi vào ngày 24 đến 27 tháng trước tùy tháng, không luôn là ngày 26; lưu "số ngày trước hạn" hay "ngày phát hành cố định trong tháng" là điểm còn mở |
+| Tháng tiền thuê | Tháng dương lịch, hoặc tháng tính từ ngày bắt đầu hợp đồng (16 tháng này đến 15 tháng sau) | Tháng dương lịch |
+
+Hệ quả:
+
+- **Đọc đồng hồ vẫn theo cơ sở**, một ngày cho cả tòa (mặc định ngày 25), vì người vận hành đi đọc một lượt. Kỳ đọc đồng hồ và lịch đóng tiền là hai thứ tách nhau.
+- **Mỗi hợp đồng mỗi tháng vẫn chỉ một hóa đơn.** Hóa đơn của một hợp đồng được lập khi đến ngày phát hành của nó, gồm tiền thuê của tháng tiền thuê tương ứng và điện, nước, phí của kỳ đọc đồng hồ gần nhất đã chốt mà chưa lên hóa đơn nào.
+- Khi mọi hợp đồng của một cơ sở dùng bộ mặc định, mọi hóa đơn đến ngày phát hành cùng lúc và luồng chạy đúng như mục 8.2. Khi có hợp đồng dùng lịch riêng, hóa đơn của nó được lập và phát hành lẻ vào ngày của nó; màn chốt kỳ hiện các hóa đơn theo ngày phát hành.
+- Sửa lịch đóng tiền của một hợp đồng đang chạy chỉ có hiệu lực từ hóa đơn chưa phát hành kế tiếp. Nếu việc đổi làm một khoảng ngày bị tính hai lần hoặc bị bỏ sót, hệ thống tính bù hoặc trừ theo ngày ở hóa đơn đó và ghi rõ thành một dòng.
+- Lịch nhắc đóng tiền (11b mục 3) tính theo hạn đóng của từng hóa đơn, nên không đổi.
+- Dịch vụ Cho thuê giữ lịch đóng tiền và gửi hạn đóng kèm sự kiện "khoản phải thu"; Tài chính không tự suy ra hạn.
+
+Dữ liệu mẫu của các màn phác dùng bộ mặc định cho mọi hợp đồng.
+
+Mục này mới là khung. Những câu hỏi nó chưa trả lời (hóa đơn lẻ thuộc kỳ nào, hạn đóng theo ngày bắt đầu khi hợp đồng bắt đầu ngày 29–31, chốt kỳ trễ, tổ hợp nào của bốn giá trị được phép, đổi trả trước sang trả sau giữa chừng, lịch của hợp đồng nhập ở 8.1b, quyết toán ở 8.5 với hợp đồng trả sau) được liệt kê ở `docs/nghiep-vu/03-chu-ky-hang-thang.md` và `docs/nghiep-vu/README.md`, phải chốt trước kế hoạch 2.
 
 ### 7.3 Cấu hình phí
 
@@ -238,7 +264,7 @@ Mỗi khoản phí có một kiểu tính:
 
 1. Tạo khách thuê, tạo hợp đồng nháp cho một phòng.
 2. Kích hoạt hợp đồng: hệ thống ghi dòng lịch chiếm chỗ. Nếu chồng thời gian, cơ sở dữ liệu từ chối và người dùng thấy báo lỗi rõ ràng.
-3. Cho thuê tính các khoản của hóa đơn đầu và gửi kèm sự kiện "hợp đồng có hiệu lực"; Tài chính chỉ tạo hóa đơn từ các khoản đó, không tự tính. Hóa đơn đầu gồm tiền cọc và tiền thuê từ ngày bắt đầu đến hết tháng cuối cùng mà chu kỳ hàng tháng đã chạy qua. Ví dụ: cơ sở phát hành ngày 26; khách vào ngày 10 thì hóa đơn đầu tính đến hết tháng đó; khách vào ngày 28 thì hóa đơn đầu tính đến hết tháng sau, vì chu kỳ của tháng sau đã chạy rồi. Tháng không trọn tính theo số ngày ở chia số ngày của tháng đó **(đề xuất)**.
+3. Cho thuê tính các khoản của hóa đơn đầu và gửi kèm sự kiện "hợp đồng có hiệu lực"; Tài chính chỉ tạo hóa đơn từ các khoản đó, không tự tính. Hóa đơn đầu gồm tiền cọc và tiền thuê từ ngày bắt đầu đến hết tháng cuối cùng mà chu kỳ hàng tháng đã chạy qua. Ví dụ: cơ sở phát hành ngày 26; khách vào ngày 10 thì hóa đơn đầu tính đến hết tháng đó; khách vào ngày 28 thì hóa đơn đầu tính đến hết tháng sau, vì chu kỳ của tháng sau đã chạy rồi. Tháng không trọn tính theo số ngày ở chia số ngày của tháng đó **(đề xuất)**. Ví dụ này là cho lịch mặc định (trả trước, tháng dương lịch). Với hợp đồng trả sau, hóa đơn đầu chỉ có tiền cọc. Với hợp đồng trả trước mà tháng tiền thuê tính từ ngày bắt đầu hợp đồng, hóa đơn đầu gồm cọc và tiền thuê trọn tháng đầu, không phải chia ngày.
 4. Lập biên bản nhận phòng: đồ đạc, ảnh, chỉ số điện nước đầu.
 5. Việc "đăng ký tạm trú" xuất hiện trong danh sách cần chú ý cho đến khi được đánh dấu xong.
 
@@ -252,7 +278,7 @@ Tòa 12 phòng đã có khách đang ở, nên cần một đường nhập riê
 
 ### 8.2 Chu kỳ hàng tháng
 
-Mỗi cơ sở cấu hình ba ngày, mặc định theo nghiên cứu: đọc đồng hồ ngày 25, phát hành ngày 26, hạn đóng ngày 5 tháng sau.
+Mỗi cơ sở cấu hình ngày đọc đồng hồ (mặc định ngày 25) và một lịch đóng tiền mặc định (7.2b; mặc định phát hành ngày 26, hạn đóng ngày 5 tháng sau). Các bước dưới đây tả trường hợp mọi hợp đồng dùng bộ mặc định; hợp đồng có lịch riêng đi qua cùng các bước 3 đến 6 vào ngày phát hành của nó.
 
 1. Đến ngày đọc: danh sách cần chú ý nhắc đọc đồng hồ. Người vận hành nhập chỉ số từng phòng trên điện thoại, kèm ảnh.
 2. Người vận hành chốt kỳ. Hệ thống không cho chốt khi còn phòng đang có hợp đồng mà thiếu chỉ số bắt buộc.
@@ -272,7 +298,7 @@ Tính cho tháng không trọn **(đề xuất)**:
 5. Thông báo gửi đường link hóa đơn cho khách có email. Với Zalo, phần 1 cung cấp nút sao chép tin nhắn và đường link để người vận hành tự gửi.
 6. Qua hạn đóng: hóa đơn chuyển quá hạn, xuất hiện trong danh sách cần chú ý.
 
-Nội dung một hóa đơn tháng **(đề xuất, cần chủ dự án xác nhận khi duyệt)**: tiền thuê của tháng kế tiếp (trả trước) cộng điện, nước và các phí của kỳ vừa chốt (trả sau). Chủ dự án đã chốt tiền thuê đóng theo từng tháng, nhưng chưa nói rõ đóng đầu tháng cho tháng sắp ở hay cuối tháng cho tháng đã ở.
+Nội dung một hóa đơn tháng: tiền thuê theo lịch đóng tiền của hợp đồng (trả trước thì là tháng sắp ở, trả sau thì là tháng vừa ở), cộng điện, nước và các phí của kỳ đọc đồng hồ vừa chốt. Trả trước hay trả sau là một cài đặt (7.2b); mặc định trả trước là đề xuất của người viết.
 
 ### 8.3 Thu tiền
 

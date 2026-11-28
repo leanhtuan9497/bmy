@@ -5,13 +5,13 @@
 | Tệp phác | `docs/ui-mockups/Settings.dc.html` |
 | Thiết bị | Máy tính |
 | Ai dùng | Quản trị (sửa); nhân viên (chỉ xem) |
-| Dịch vụ cấp dữ liệu | Cho thuê (phí, biểu giá, chu kỳ, mẫu hợp đồng), Thông báo (lịch nhắc, mẫu tin nhắn), Tài chính (tài khoản nhận tiền) |
+| Dịch vụ cấp dữ liệu | Cho thuê (phí, biểu giá, ngày đọc đồng hồ, lịch đóng tiền mặc định, mẫu hợp đồng), Thông báo (lịch nhắc, mẫu tin nhắn), Tài chính (tài khoản nhận tiền) |
 | Nghiệp vụ liên quan | [Cấu hình phí và lịch nhắc](../nghiep-vu/11-cau-hinh-phi-va-lich-nhac.md), [Chu kỳ hàng tháng](../nghiep-vu/03-chu-ky-hang-thang.md) |
 | Thời điểm của dữ liệu mẫu | 04/12/2026 10:30 |
 
 ## Mục đích
 
-Đặt các giá trị mặc định của một cơ sở: thu những khoản phí nào và tính ra sao, ba ngày của chu kỳ hàng tháng, nhắc đóng tiền vào những mốc nào, dùng mẫu văn bản nào. Mọi hợp đồng của cơ sở lấy mặc định từ đây; từng hợp đồng có thể ghi đè. Sai ở màn này thì sai trên mọi hóa đơn của kỳ sau, nên chỉ quản trị được sửa.
+Đặt các giá trị mặc định của một cơ sở: thu những khoản phí nào và tính ra sao, ngày đọc đồng hồ, lịch đóng tiền mặc định, nhắc đóng tiền vào những mốc nào, dùng mẫu văn bản nào. Mọi hợp đồng của cơ sở lấy mặc định từ đây; từng hợp đồng có thể ghi đè. Riêng lịch đóng tiền được chép vào hợp đồng lúc tạo, nên sửa ở đây chỉ áp cho hợp đồng mới. Sai ở màn này thì sai trên mọi hóa đơn của kỳ sau, nên chỉ quản trị được sửa.
 
 ## Mở từ đâu, đi tới đâu
 
@@ -28,7 +28,10 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 | Các khoản phí: tên, kiểu tính, đơn giá, ghi chú | Cho thuê: cấu hình phí cấp cơ sở | Bốn khoản: điện, nước, phí dịch vụ, gửi xe |
 | Biểu giá điện bậc thang: bậc, từ, đến, đơn giá, ngày hiệu lực | Cho thuê: bảng giá bậc thang | Kèm dòng "Giá mẫu để minh họa, không phải biểu giá thật"; ngày hiệu lực để `[NGÀY]` |
 | Mẫu văn bản: hợp đồng thuê, phụ lục gia hạn, tin nhắn nhắc đóng tiền | Cho thuê (hai mẫu đầu), Thông báo (mẫu tin nhắn) | Mỗi mẫu một nút "Sửa mẫu" |
-| Chu kỳ hàng tháng: ngày đọc đồng hồ, ngày phát hành, hạn đóng | Cho thuê: cấu hình chu kỳ của cơ sở | Ngày trong tháng; hạn đóng tính sang tháng sau |
+| Đọc đồng hồ: ngày đọc trong tháng | Cho thuê: ngày đọc đồng hồ của cơ sở | Một ô, giá trị mẫu 25; chú thích "Một ngày cho cả cơ sở" |
+| Lịch đóng tiền mặc định: kiểu ngày đóng, ngày đóng, phát hành trước hạn, tiền thuê, tháng tiền thuê | Cho thuê: lịch đóng tiền mặc định của cơ sở (mục 7.2b) | Giá trị mẫu: "Ngày cố định trong tháng", ngày 5, 9 ngày, "Trả trước, cho tháng sắp ở", "Tháng dương lịch". Lựa chọn còn lại của ba ô chọn: "Theo ngày bắt đầu hợp đồng", "Trả sau, cho tháng đã ở", "Tính từ ngày bắt đầu hợp đồng" |
+| Dòng diễn giải lịch đóng tiền | Tính tại giao diện từ các ô ở trên | "Với cài đặt này: phát hành ngày 26, hạn đóng ngày 5 tháng sau." |
+| Chú thích phạm vi áp dụng | Chữ cố định | "Áp dụng cho hợp đồng mới. Từng hợp đồng sửa riêng được; hợp đồng đang chạy không tự đổi." |
 | Lịch nhắc đóng tiền: bật hay tắt, trước hay sau hạn, số ngày, nội dung | Thông báo: lịch nhắc | Bốn mốc mặc định; số ngày là ô sửa được |
 | Tài khoản nhận tiền: ngân hàng, số tài khoản | Tài chính: tài khoản nhận tiền | Một tài khoản cho mọi cơ sở ở phần 1 |
 
@@ -39,7 +42,12 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 | Chọn cơ sở | Chưa có thay đổi dở, hoặc đã xác nhận bỏ | Tải cài đặt của cơ sở đó | ADMIN, STAFF |
 | Thêm, sửa khoản phí | Kiểu tính và đơn giá hợp lệ | Áp dụng từ kỳ chốt kế tiếp; không đổi hóa đơn đã phát hành | ADMIN |
 | Sửa biểu giá điện | Các bậc liền nhau, không chồng, đơn giá dương | Tạo bảng giá mới có ngày hiệu lực; bảng cũ giữ lại (đề xuất) | ADMIN |
-| Sửa ba ngày của chu kỳ | Số từ 1 đến 28 (đề xuất) | Áp dụng từ kỳ kế tiếp | ADMIN |
+| Sửa ngày đọc đồng hồ | Số từ 1 đến 28 (đề xuất) | Áp dụng từ kỳ kế tiếp; áp cho cả cơ sở, không ghi đè theo hợp đồng | ADMIN |
+| Chọn kiểu ngày đóng | Luôn được | "Ngày cố định trong tháng": ô Ngày đóng nhập được. "Theo ngày bắt đầu hợp đồng": ô Ngày đóng không dùng, vì mỗi hợp đồng lấy ngày bắt đầu của mình (đề xuất: khóa ô) | ADMIN |
+| Sửa ngày đóng | Kiểu ngày cố định; số từ 1 đến 28, hoặc "ngày cuối tháng" (mục 7.2b) | Cập nhật dòng diễn giải | ADMIN |
+| Sửa số ngày phát hành trước hạn | Số nguyên từ 0 trở lên (giới hạn trên chưa quyết) | Cập nhật dòng diễn giải | ADMIN |
+| Chọn tiền thuê trả trước hoặc trả sau; chọn kiểu tháng tiền thuê | Luôn được | Cập nhật dòng diễn giải | ADMIN |
+| Lưu lịch đóng tiền mặc định | Giá trị hợp lệ | Lưu bộ mặc định của cơ sở. Chỉ hợp đồng tạo sau nhận bộ mới; hợp đồng đang chạy giữ lịch của mình (mục 7.2b) | ADMIN |
 | Bật, tắt, sửa số ngày của một mốc nhắc | Số ngày từ 0 trở lên | Lưu lịch nhắc của cơ sở | ADMIN |
 | Thêm mốc nhắc | Không trùng mốc đã có | Thêm một dòng mới | ADMIN |
 | Sửa mẫu | Luôn được | Mở trình sửa mẫu (chưa vẽ) | ADMIN |
@@ -53,11 +61,14 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 - Tiền thuê không nằm ở đây; nó lấy từ giá thuê theo giai đoạn của hợp đồng (mục 7.3).
 - Hệ thống không tự kiểm tra tính hợp pháp của đơn giá; người vận hành chịu trách nhiệm (mục 7.3). Cách tính giá điện cho người thuê chưa được xác minh pháp lý (mục 10).
 - Điện dùng chung có thể tách thành khoản phí dịch vụ riêng (mục 7.3). Dữ liệu mẫu gộp internet, rác, điện dùng chung vào "Phí dịch vụ".
-- Mỗi cơ sở ba ngày: đọc đồng hồ 25, phát hành 26, hạn đóng ngày 5 tháng sau là mặc định (mục 8.2). Hạn đóng lấy theo cơ sở; hợp đồng không có ngày thanh toán riêng (mục 7.2).
+- Đọc đồng hồ theo cơ sở, một ngày cho cả tòa, mặc định ngày 25; kỳ đọc đồng hồ và lịch đóng tiền là hai thứ tách nhau (mục 7.2b, 8.2).
+- Lịch đóng tiền là một cài đặt (đã chốt 2026-11-28); cách tổ chức thành bốn giá trị là đề xuất (mục 7.2b): kiểu ngày đóng (ngày cố định 1–28 hoặc ngày cuối tháng; hoặc theo ngày bắt đầu hợp đồng), tiền thuê trả trước hoặc trả sau, số ngày phát hành trước hạn, tháng tiền thuê (tháng dương lịch hoặc tính từ ngày bắt đầu hợp đồng). Mặc định: ngày cố định ngày 5, trả trước, 9 ngày, tháng dương lịch.
+- Cơ sở giữ bộ mặc định; khi tạo hợp đồng, hệ thống chép bộ đó vào hợp đồng và cho sửa riêng. Sửa bộ mặc định không đổi hợp đồng đang chạy (mục 7.2b).
+- Lịch nhắc tính theo hạn đóng của từng hóa đơn, nên không phụ thuộc lịch đóng tiền của hợp đồng (mục 7.2b).
 - Lịch nhắc cấu hình được: trước hạn 3 ngày, đúng hạn, sau hạn 1 và 7 ngày (mục 11b, dòng 3).
 - Tạo tệp hợp đồng từ mẫu, điền sẵn thông tin khách và phòng (mục 11b, dòng 7).
 - Mọi khoản thu về một tài khoản của chủ dự án. Dữ liệu cho phép mỗi cơ sở trỏ về một tài khoản riêng, nhưng phần 1 chỉ cấu hình và đối soát một tài khoản (mục 8.3).
-- Phí và chu kỳ, lịch nhắc, mẫu hợp đồng, tài khoản nhận tiền đều là "cấu hình": chỉ quản trị sửa (mục 6.6).
+- Phí, ngày đọc đồng hồ và lịch đóng tiền mặc định, lịch nhắc, mẫu hợp đồng, tài khoản nhận tiền đều là "cấu hình": chỉ quản trị sửa (mục 6.6).
 
 ## Trạng thái lỗi và trống
 
@@ -76,4 +87,9 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 - Tài khoản nhận tiền hiện ở dạng chỉ xem, chưa có nút sửa. Vì là một tài khoản cho mọi cơ sở, khối này không đổi khi đổi cơ sở; có thể chuyển thành mục cài đặt chung. (đề xuất)
 - Một nút "Lưu thay đổi" ghi vào ba dịch vụ. Không có giao dịch chung giữa các dịch vụ (mục 6.5), nên có thể lưu được phần này mà hỏng phần kia. (đề xuất: lưu riêng từng khối)
 - Chưa vẽ các biểu mẫu: thêm và sửa khoản phí, sửa mẫu văn bản, và cài đặt của Villa.
-- Ngày của chu kỳ có cho phép 29–31 không, và tháng ngắn xử lý thế nào: chưa quyết.
+- Ngày đọc đồng hồ có cho phép 29–31 không, và tháng ngắn xử lý thế nào: chưa quyết. Với ngày đóng kiểu cố định, mục 7.2b đã nêu 1–28 hoặc "ngày cuối tháng"; bản phác mới vẽ ô nhập số, chưa vẽ lựa chọn "ngày cuối tháng".
+- Dòng diễn giải ghi "phát hành ngày 26", nhưng "trước hạn 9 ngày" chỉ ra ngày 26 ở tháng 30 ngày (tháng 31 ngày ra 27, tháng 2 ra 24 hoặc 25). Cần chốt giá trị lưu là số ngày hay ngày phát hành trong tháng; xem [Chu kỳ hàng tháng](../nghiep-vu/03-chu-ky-hang-thang.md) điểm còn mở 17.
+- Khi chọn "Theo ngày bắt đầu hợp đồng", bản phác chưa vẽ ô Ngày đóng bị khóa và dòng diễn giải đổi thế nào. (đề xuất: "Với cài đặt này: hạn đóng là ngày bắt đầu hợp đồng hằng tháng, phát hành trước đó 9 ngày.")
+- Bản phác cho chọn tự do cả bốn giá trị. Có tổ hợp nào bị cấm không (ví dụ ngày cố định đi với tháng tính từ ngày bắt đầu): chưa quyết; xem nghiệp vụ 03 điểm còn mở 18.
+- Chưa có thao tác áp bộ mặc định mới cho các hợp đồng đang chạy chưa sửa riêng; xem [Cấu hình phí và lịch nhắc](../nghiep-vu/11-cau-hinh-phi-va-lich-nhac.md) điểm còn mở 12.
+- Villa không có đồng hồ: khối "Đọc đồng hồ" có hiện không. (đề xuất: ẩn khi cơ sở không có khoản phí theo đồng hồ)

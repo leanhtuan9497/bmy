@@ -89,13 +89,24 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 
       <div style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
         <section aria-labelledby="cyc-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
-          <h2 id="cyc-h" style="margin: 0 0 12px; font-size: 17px; font-weight: 700">Chu kỳ hàng tháng</h2>
-          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
-            <div><label for="d1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Đọc đồng hồ</label><input id="d1" type="text" inputmode="numeric" value="25" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
-            <div><label for="d2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Phát hành</label><input id="d2" type="text" inputmode="numeric" value="26" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
-            <div><label for="d3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Hạn đóng</label><input id="d3" type="text" inputmode="numeric" value="5" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+          <h2 id="cyc-h" style="margin: 0 0 12px; font-size: 17px; font-weight: 700">Đọc đồng hồ</h2>
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px">
+            <div style="flex: 0 0 120px"><label for="d1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày đọc trong tháng</label><input id="d1" type="text" inputmode="numeric" value="25" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div style="flex: 1 1 140px; min-width: 0; min-height: 44px; display: flex; align-items: center; color: #55635C">Một ngày cho cả cơ sở.</div>
           </div>
-          <div style="margin-top: 10px; color: #55635C">Ngày trong tháng. Hạn đóng tính sang tháng sau.</div>
+        </section>
+
+        <section aria-labelledby="pay-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <h2 id="pay-h" style="margin: 0 0 12px; font-size: 17px; font-weight: 700">Lịch đóng tiền mặc định</h2>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+            <div style="grid-column: 1 / -1"><label for="p1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Kiểu ngày đóng</label><select id="p1" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option selected>Ngày cố định trong tháng</option><option>Theo ngày bắt đầu hợp đồng</option></select></div>
+            <div><label for="p2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày đóng</label><input id="p2" type="text" inputmode="numeric" value="5" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div><label for="p4" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Phát hành trước hạn (ngày)</label><input id="p4" type="text" inputmode="numeric" value="9" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div style="grid-column: 1 / -1"><label for="p3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tiền thuê</label><select id="p3" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option selected>Trả trước, cho tháng sắp ở</option><option>Trả sau, cho tháng đã ở</option></select></div>
+            <div style="grid-column: 1 / -1"><label for="p5" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tháng tiền thuê</label><select id="p5" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option selected>Tháng dương lịch</option><option>Tính từ ngày bắt đầu hợp đồng</option></select></div>
+          </div>
+          <div role="status" style="margin-top: 12px; background: #E2F1ED; border-radius: 8px; padding: 8px 12px; color: #0B5A4B; font-weight: 500">Với cài đặt này: hạn đóng ngày 5 hằng tháng, hóa đơn phát hành trước đó 9 ngày (hóa đơn hạn 05/12 phát hành 26/11).</div>
+          <div style="margin-top: 10px; color: #55635C">Áp dụng cho hợp đồng mới. Từng hợp đồng sửa riêng được; hợp đồng đang chạy không tự đổi.</div>
         </section>
 
         <section aria-labelledby="rem-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 12px">

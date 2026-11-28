@@ -87,6 +87,7 @@ Dòng đã nạp từ tệp trước không tạo bản ghi mới.
 - Mọi thanh toán sinh bút toán trong cùng giao dịch (7.4) (không nhãn).
 - Trang hóa đơn công khai chỉ hiện tên khách, tên phòng và nội dung hóa đơn (mục 9) (không nhãn).
 - Tiền cọc thu được không ghi vào doanh thu (mục 5) (không nhãn).
+- Thu tiền và đối soát không phụ thuộc lịch đóng tiền của hợp đồng: quy tắc khớp chỉ nhìn mã hóa đơn và số còn nợ, nên chạy như nhau với hợp đồng trả trước lẫn trả sau. Hạn đóng là của từng hóa đơn, do Cho thuê gửi kèm sự kiện; Tài chính dùng đúng hạn đó để chuyển quá hạn và không tự suy ra, dù hạn là ngày cố định hay theo ngày bắt đầu hợp đồng (7.2b; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -141,7 +142,6 @@ Cho thuê không nghe sự kiện thu tiền nào khác: nó không cần biết
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Không đổi quy tắc khớp, nhưng đổi số tiền trên mọi hóa đơn và do đó mọi dữ liệu thử.
 1. Tên ngân hàng và một tệp sao kê mẫu: cần trước kế hoạch 3 để viết bộ đọc đầu tiên (8.3).
 2. Giới hạn 19 ký tự của nội dung VietQR và việc ngân hàng thêm hoặc cắt nội dung: chưa xác minh (mục 10). Phải thử bằng một giao dịch thật trước khi chốt cách sinh mã.
 3. Một khoản tiền gán cho nhiều hóa đơn. 7.4 nói thanh toán có "phân bổ vào hóa đơn nào" nhưng 8.3 chỉ tả gán vào một hóa đơn. (đề xuất) Cho gán một dòng vào nhiều hóa đơn của cùng một hợp đồng, cũ nhất trước; phần dư vào trả thừa.

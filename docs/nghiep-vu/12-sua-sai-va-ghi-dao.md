@@ -77,6 +77,8 @@ Hóa đơn "đã ghi đảo" là trạng thái cuối. Nó không xóa, vẫn xe
 - Một khoản tiền về không bao giờ được ghi nhận hai lần, kể cả sau khi ghi đảo rồi ghi lại (mục 5) (không nhãn).
 - Lịch sử từng lần sửa chưa có ở phần 1; riêng tiền thì sổ cái là lịch sử đầy đủ (6.6) (không nhãn).
 - Chỉ số mới không nhỏ hơn chỉ số trước vẫn áp dụng khi sửa (7.2) (không nhãn).
+- Tính lại và ghi đảo phải đúng với cả hợp đồng trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: bản tính lại thu đúng tháng tiền thuê và đúng kỳ đọc của hóa đơn gốc, không làm ngày nào bị tính hai lần hoặc bỏ sót. Hóa đơn lẻ của hợp đồng có lịch riêng được tính lại và ghi đảo bằng đúng cơ chế của hóa đơn kỳ (7.2b, 8.2; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Sửa lịch đóng tiền không phải là một thao tác sửa sai: nó không đổi hóa đơn đã phát hành, chỉ có hiệu lực từ hóa đơn chưa phát hành kế tiếp, và phần ngày bị trùng hoặc sót được bù trừ bằng một dòng trên hóa đơn đó (7.2b) (đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -134,7 +136,6 @@ Bảng 6.5 không có sự kiện "hóa đơn đã ghi đảo". Xem điểm còn
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Nếu chủ dự án đổi quyết định sau khi hệ thống đã chạy, mọi hợp đồng cần một kỳ chuyển tiếp; không có thao tác sửa sai nào ở đây làm được việc đó. Thêm một lý do để chốt trước khi xây.
 1. Nhân viên có được tính lại sau phát hành không? Thao tác nằm ở Cho thuê, nhưng hệ quả là một bút toán đảo ở Tài chính, mà 6.6 cấm nhân viên ghi đảo sổ. (đề xuất) Cho thuê kiểm tra: kỳ đã phát hành thì chỉ quản trị tính lại. Muốn vậy Cho thuê phải biết kỳ đã phát hành, tức phải nghe "Hóa đơn đã phát hành"; cách khác là sự kiện tính lại mang vai trò người bấm và Tài chính từ chối, nhưng khi đó Cho thuê đã tăng số lần tính. Chọn cách đầu.
 2. Sửa hóa đơn đầu, hóa đơn cuối, phiếu xử lý cọc và bút toán mở sổ. 8.2 chỉ tả tính lại cho hóa đơn kỳ. (đề xuất) Dùng chung một cơ chế: khóa (hợp đồng, loại hóa đơn, số lần tính); "loại" là kỳ tháng, hóa đơn đầu, hoặc quyết toán. Quyết toán chỉ tính lại được khi cọc chưa hoàn.
 3. Bảng 6.5 thiếu sự kiện "Hóa đơn đã ghi đảo" và "Thanh toán đã ghi đảo". Không có chúng, Thông báo vẫn nhắc khách trả một hóa đơn đã hủy, và việc quá hạn không đóng hoặc không mở lại. (đề xuất) Thêm cả hai; hoặc gộp thành một sự kiện "Hóa đơn được tạo, sửa" mang toàn bộ trạng thái và số phiên bản, đúng kiểu 6.5 khuyên.
@@ -145,3 +146,5 @@ Bảng 6.5 không có sự kiện "hóa đơn đã ghi đảo". Xem điểm còn
 8. Ghi đảo có giới hạn thời gian hay khóa sổ theo tháng không? Phần 3 sẽ lập bảng kê cho chủ nhà từ sổ cái; ghi đảo vào tháng đã lập bảng kê sẽ làm bảng kê cũ sai. (đề xuất) Bút toán đảo luôn ghi vào ngày hôm nay, không ghi lùi; khóa sổ để phần 3 thiết kế.
 9. Có bắt buộc nhập lý do khi ghi đảo và tính lại sau phát hành không? (đề xuất) Bắt buộc, lưu trên bút toán đảo, hiện ở màn Sổ cái.
 10. Số hóa đơn (số chính thức, 7.4) của bản thay thế là số mới hay giữ số cũ? Liên quan nghĩa vụ hóa đơn điện tử chưa xác minh (mục 10). (đề xuất) Số mới, có trường trỏ về hóa đơn bị thay.
+11. Tính lại một hóa đơn sau khi lịch đóng tiền của hợp đồng đã được sửa: dùng lịch nào? 7.2b chỉ nói lịch mới có hiệu lực từ hóa đơn chưa phát hành kế tiếp. (đề xuất) Mỗi lần tính lưu lại lịch đã dùng (tháng tiền thuê, kỳ đọc, hạn đóng); bản tính lại dùng đúng các giá trị đó, không đọc lại lịch hiện tại của hợp đồng.
+12. Nhập nhầm lịch đóng tiền khi tạo hợp đồng, phát hiện sau khi hóa đơn đầu hoặc vài hóa đơn tháng đã phát hành. Sửa lịch chỉ có hiệu lực về sau, nên các hóa đơn cũ vẫn theo lịch sai. (đề xuất) Không có thao tác "áp lịch lùi về trước"; quản trị sửa lịch, hệ thống bù trừ ở hóa đơn kế tiếp, và nếu cần thì tính lại từng hóa đơn cũ bằng tay.

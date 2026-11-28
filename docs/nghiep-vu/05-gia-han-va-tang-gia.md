@@ -1,6 +1,6 @@
 # 5. Gia hạn và tăng giá
 
-Nguồn: bản thiết kế mục 8.4, 7.2, 6.5, 6.8 · Dịch vụ: Cho thuê (chính), Thông báo; Tài sản và Bảo trì cập nhật bản sao · Màn hình: Chi tiết hợp đồng, Danh sách hợp đồng, Lịch phòng
+Nguồn: bản thiết kế mục 8.4, 7.2, 7.2b, 6.5, 6.8 · Dịch vụ: Cho thuê (chính), Thông báo; Tài sản và Bảo trì cập nhật bản sao · Màn hình: Chi tiết hợp đồng, Danh sách hợp đồng, Lịch phòng
 
 ## Mục đích
 
@@ -28,9 +28,21 @@ Kéo dài một hợp đồng sắp hết và đổi giá thuê mà không mất
 | 4a | Người vận hành, Cho thuê | **Gia hạn:** nhập ngày kết thúc mới. Cho thuê sửa ngày kết thúc và dòng lịch chiếm chỗ trong cùng giao dịch; cơ sở dữ liệu từ chối nếu chồng một dòng lịch khác | Cho thuê: hợp đồng (số phiên bản tăng), dòng lịch | "Hợp đồng được tạo, sửa" |
 | 4b | Người vận hành, Cho thuê | **Tăng giá:** thêm một giai đoạn giá thuê mới có ngày bắt đầu áp dụng. Giai đoạn cũ giữ nguyên | Cho thuê: giai đoạn giá mới | "Hợp đồng được tạo, sửa" (xem điểm còn mở 4) |
 | 5 | Thông báo | Thấy ngày kết thúc mới xa hơn 30 ngày: đóng việc "sắp hết hạn" | Việc cần chú ý | Không |
-| 6 | Cho thuê | Từ kỳ chốt có thu tiền thuê của tháng thuộc giai đoạn giá mới, dòng tiền thuê lấy giá mới ([03](03-chu-ky-hang-thang.md)) | Không | "Khoản phải thu của kỳ đã chốt" |
+| 6 | Cho thuê | Từ hóa đơn đầu tiên thu tiền thuê của tháng thuộc giai đoạn giá mới, dòng tiền thuê lấy giá mới ([03](03-chu-ky-hang-thang.md)). Đó là hóa đơn nào thì tùy lịch đóng tiền của hợp đồng, xem bảng dưới | Không | "Khoản phải thu của kỳ đã chốt" |
 
 Gia hạn và tăng giá là hai thao tác độc lập. Thường làm cùng lúc nhưng có thể chỉ làm một.
+
+### Giá mới lên hóa đơn nào (bước 6)
+
+Giá đi theo **tháng được tính tiền thuê**, không theo ngày phát hành. Ví dụ giá mới áp dụng từ 01/01/2027:
+
+| Lịch đóng tiền của hợp đồng (7.2b) | Hóa đơn đầu tiên mang giá mới | Hạn đóng |
+|---|---|---|
+| Trả trước, tháng dương lịch, hạn ngày 5 (bộ mặc định) | Hóa đơn kỳ 12, phát hành 26/12, thu tiền thuê tháng 1 | 05/01 |
+| Trả sau, tháng dương lịch, hạn ngày 5 | Hóa đơn kỳ 1, phát hành cuối tháng 1, thu tiền thuê tháng 1 vừa ở. Hóa đơn kỳ 12 vẫn giá cũ vì thu tháng 12 | 05/02 |
+| Trả trước, đóng theo ngày bắt đầu (ngày 16), tháng tính từ ngày bắt đầu | Tùy cách xử lý tháng tiền thuê vắt qua ngày đổi giá (16/12–15/01), xem điểm còn mở 3 | 16/12 hoặc 16/01 |
+
+Màn gia hạn phải nói đúng hóa đơn nào bắt đầu giá mới theo lịch của chính hợp đồng đó, để người vận hành báo cho khách.
 
 ## Sơ đồ trạng thái
 
@@ -48,6 +60,8 @@ Gia hạn và tăng giá là hai thao tác độc lập. Thường làm cùng l�
 - Sự kiện "được tạo, sửa" mang toàn bộ trạng thái hiện tại và số phiên bản; bên nhận bỏ qua bản cũ hơn (6.5) (không nhãn).
 - Tiền thuê trên hóa đơn lấy từ giá thuê theo giai đoạn, không lấy từ giá niêm yết của phòng (7.3) (không nhãn).
 - Hợp đồng không có ngày kết thúc (không thời hạn) không bao giờ "sắp hết hạn" (suy ra từ 7.2 và 8.4).
+- Giá của một tháng tiền thuê là giá của giai đoạn đang áp dụng cho tháng đó, dù hợp đồng trả trước hay trả sau, hạn đóng cố định hay theo ngày bắt đầu hợp đồng. Trả trước thì giá mới lên hóa đơn phát hành trước ngày áp dụng; trả sau thì lên hóa đơn thu tháng đầu tiên của giá mới, tức muộn hơn một hóa đơn. Không tháng nào bị tính hai giá hoặc tính nhầm giá vì lịch đóng tiền (7.2b, 8.4; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Gia hạn và tăng giá không đổi lịch đóng tiền của hợp đồng; muốn đổi thì sửa riêng, có hiệu lực từ hóa đơn chưa phát hành kế tiếp (7.2b) (đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -71,7 +85,7 @@ Tài chính không nghe gì riêng cho gia hạn và tăng giá.
 ## Ví dụ trong dữ liệu mẫu
 
 - P.102, Vũ Đức Long, hợp đồng 01/01/2026–31/12/2026: tại 04/12 còn 27 ngày, chưa gia hạn, nằm trong việc cần chú ý. Xem [dữ liệu mẫu](../man-hinh/du-lieu-mau.md) mục 4 và mục 11.
-- Gia hạn đang soạn: kết thúc mới 31/12/2027; giá từ 01/01/2027 là 5.800.000 ₫ (tăng 300.000 ₫, 5,5%). Giá mới xuất hiện từ hóa đơn kỳ 12 (phát hành 26/12), vì hóa đơn đó thu tiền thuê tháng 1/2027 (mục 4).
+- Gia hạn đang soạn: kết thúc mới 31/12/2027; giá từ 01/01/2027 là 5.800.000 ₫ (tăng 300.000 ₫, 5,5%). Giá mới xuất hiện từ hóa đơn kỳ 12 (phát hành 26/12), vì hợp đồng dùng bộ mặc định (trả trước) và hóa đơn đó thu tiền thuê tháng 1/2027 (mục 4).
 
 ## Kiểm thử cần có
 
@@ -82,6 +96,8 @@ Tài chính không nghe gì riêng cho gia hạn và tăng giá.
 - Hai giai đoạn giá cùng ngày áp dụng: từ chối.
 - Giai đoạn giá có ngày áp dụng trong quá khứ, trước một kỳ đã chốt: theo quyết định ở điểm còn mở 6.
 - Chốt kỳ sau khi thêm giai đoạn giá: tháng thuộc giai đoạn mới lấy giá mới, tháng trước lấy giá cũ.
+- Giá mới từ 01/01, hợp đồng trả trước: hóa đơn kỳ 12 mang giá mới. Cùng giá đó, hợp đồng trả sau: hóa đơn kỳ 12 (thu tháng 12) vẫn giá cũ, hóa đơn kỳ 1 mang giá mới.
+- Giá mới từ 01/01, hợp đồng đóng theo ngày bắt đầu (ngày 16), tháng tính từ ngày bắt đầu: tháng tiền thuê 16/12–15/01 tính theo quyết định ở điểm còn mở 3; tháng 16/01–15/02 trọn giá mới.
 - Giai đoạn giá bắt đầu giữa tháng: theo quyết định ở điểm còn mở 3.
 - Cảnh báo sắp hết hạn: còn 31 ngày chưa báo; còn 30 ngày báo; chạy việc định kỳ nhiều lần chỉ một sự kiện; máy tắt hai ngày rồi bật lại vẫn báo.
 - Gia hạn xong: việc "sắp hết hạn" biến mất. Một năm sau lại còn 30 ngày: việc xuất hiện lại.
@@ -97,10 +113,9 @@ Tài chính không nghe gì riêng cho gia hạn và tăng giá.
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Với đóng trước, giá áp dụng từ 01/01 lên hóa đơn kỳ 12; với đóng sau, nó lên hóa đơn kỳ 1. Phải báo cho khách đúng hóa đơn nào bắt đầu giá mới.
 1. Ai được gia hạn và tăng giá? 6.6 xếp "giá niêm yết" vào cấu hình (chỉ quản trị) nhưng không nói về giá thuê của hợp đồng. (đề xuất) Nhân viên gia hạn được; đổi giá thuê của hợp đồng chỉ quản trị.
 2. Hợp đồng qua ngày kết thúc mà không gia hạn và không báo trả phòng. Dòng lịch đã hết nên phòng "trống" trên lịch trong khi khách vẫn ở, và phòng có thể bị cho thuê chồng. (đề xuất) Việc "sắp hết hạn" đổi thành "đã hết hạn, chưa xử lý" và ở lại danh sách; chu kỳ hàng tháng vẫn tính tiền cho hợp đồng còn "có hiệu lực"; không tự gia hạn.
-3. Giai đoạn giá bắt đầu giữa tháng. (đề xuất) Tính tiền thuê tháng đó theo ngày cho từng giá, làm tròn từng phần; hoặc chỉ cho ngày áp dụng là ngày 1. Cách thứ hai đơn giản và đủ dùng.
+3. Giai đoạn giá bắt đầu giữa tháng. (đề xuất) Tính tiền thuê tháng đó theo ngày cho từng giá, làm tròn từng phần; hoặc chỉ cho ngày áp dụng là ngày 1. Cách thứ hai đơn giản và đủ dùng với hợp đồng theo tháng dương lịch. Với hợp đồng có tháng tiền thuê tính từ ngày bắt đầu (7.2b), ngày 1 lại rơi giữa tháng tiền thuê. (đề xuất) Ngày áp dụng giá mới phải là ngày đầu của một tháng tiền thuê của hợp đồng đó: ngày 1 với tháng dương lịch, ngày 16 với hợp đồng bắt đầu ngày 16.
 4. Thêm giai đoạn giá có làm tăng số phiên bản và phát "Hợp đồng được tạo, sửa" không? Bên nghe không dùng giá thuê. (đề xuất) Có phát, để mọi thay đổi của hợp đồng đi một đường.
 5. Rút ngắn ngày kết thúc. 8.4 chỉ nói "lùi". (đề xuất) Cho rút ngắn đến không sớm hơn hôm nay; kết thúc sớm đi qua báo trả phòng.
 6. Giai đoạn giá có ngày áp dụng trong quá khứ. (đề xuất) Chỉ quản trị nhập được, và hệ thống liệt kê các kỳ cần tính lại; không tự tính lại.

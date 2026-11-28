@@ -16,7 +16,7 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 
 ## Khi nào bắt đầu, khi nào xong
 
-- Bắt đầu: cơ sở, phòng đã có trong Tài sản; cấu hình phí và ba ngày của chu kỳ đã đặt ([11](11-cau-hinh-phi-va-lich-nhac.md)).
+- Bắt đầu: cơ sở, phòng đã có trong Tài sản; cấu hình phí, ngày đọc đồng hồ và lịch đóng tiền mặc định đã đặt ([11](11-cau-hinh-phi-va-lich-nhac.md)).
 - Xong từng hợp đồng: hợp đồng "có hiệu lực", có dòng lịch, có chỉ số mở đầu, Tài chính đã có số cọc và số nợ mở sổ.
 - Xong cả cơ sở: mọi phòng đang có khách đều đã nhập, trước ngày đọc đồng hồ của kỳ đầu tiên tính trên hệ thống.
 
@@ -25,7 +25,7 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 | # | Ai làm | Làm gì | Dữ liệu thay đổi | Sự kiện phát ra |
 |---|---|---|---|---|
 | 1 | Người vận hành | Nhập khách thuê và người ở cùng | Cho thuê: khách thuê | Không |
-| 2 | Người vận hành | Nhập hợp đồng: phòng, ngày bắt đầu thật (trong quá khứ), ngày kết thúc, giá thuê hiện tại, ghi đè phí nếu có, trạng thái tạm trú | Chưa ghi, còn trên biểu mẫu | Không |
+| 2 | Người vận hành | Nhập hợp đồng: phòng, ngày bắt đầu thật (trong quá khứ), ngày kết thúc, giá thuê hiện tại, ghi đè phí nếu có, lịch đóng tiền đúng như thỏa thuận đang chạy với khách (chép từ bộ mặc định của cơ sở, sửa riêng được), trạng thái tạm trú | Chưa ghi, còn trên biểu mẫu | Không |
 | 3 | Người vận hành | Nhập trạng thái mở đầu: số cọc đang giữ, chỉ số điện nước hiện tại (kèm ngày đọc), số còn nợ nếu có, tiền thuê đã trả đến hết ngày nào | Chưa ghi | Không |
 | 4 | Cho thuê | Lưu trong một giao dịch: hợp đồng "có hiệu lực", dòng lịch chiếm chỗ từ ngày bắt đầu thật, giai đoạn giá, lần đọc đồng hồ mở đầu, mốc "tiền thuê đã trả đến" | Cho thuê: hợp đồng, lịch, chỉ số, bảng chờ gửi | "Hợp đồng được tạo, sửa"; sự kiện mở sổ (thiếu trong 6.5, xem điểm còn mở 1) |
 | 5 | Tài chính | Ghi bút toán mở sổ: cọc đang giữ; số còn nợ vào phải thu của khách. Không tạo yêu cầu thu cọc, không tạo hóa đơn đầu | Tài chính: biến động cọc "nhận" (mở sổ), bút toán | Không |
@@ -49,6 +49,7 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 - Cọc mở sổ nằm ở "cọc đang giữ", không phải doanh thu (mục 5) (không nhãn).
 - Bút toán mở sổ cũng là bút toán chỉ thêm; nhập sai thì ghi đảo, không sửa (mục 5, 7.4) (không nhãn).
 - Chỉ số mở đầu là mốc để tính lượng dùng của kỳ đầu tiên; chỉ số kỳ sau không được nhỏ hơn nó (7.2) (không nhãn).
+- Hợp đồng nhập mang lịch đóng tiền riêng của nó, và mốc "tiền thuê đã trả đến hết ngày nào" phải cho kết quả đúng với cả trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: hóa đơn tháng đầu tiên trên hệ thống thu tiền thuê bắt đầu từ ngày liền sau mốc đó, không thu lại ngày đã trả và không bỏ sót ngày nào. Với trả trước, mốc thường là cuối tháng tiền thuê hiện tại hoặc xa hơn; với trả sau, mốc là cuối tháng tiền thuê gần nhất đã thu (8.1b, 7.2b; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -82,7 +83,9 @@ Không được dùng sự kiện "Hợp đồng có hiệu lực, kèm các kho
 - Sự kiện mở sổ đến hai lần: chỉ một bộ bút toán.
 - Nhập hai hợp đồng chồng ngày trên một phòng: cái thứ hai bị từ chối.
 - Sau khi nhập, chốt kỳ kế tiếp: hợp đồng được tính; lượng điện bằng chỉ số mới trừ chỉ số mở đầu.
-- Tiền thuê đã trả đến hết tháng hiện tại: hóa đơn kỳ đầu thu tiền thuê tháng sau, không thu trùng tháng hiện tại.
+- Tiền thuê đã trả đến hết tháng hiện tại, hợp đồng trả trước: hóa đơn kỳ đầu thu tiền thuê tháng sau, không thu trùng tháng hiện tại.
+- Hợp đồng nhập trả sau, đã trả đến hết tháng trước: hóa đơn kỳ đầu thu tiền thuê tháng hiện tại (tháng vừa ở), không thu tháng sau.
+- Hợp đồng nhập đóng theo ngày bắt đầu (ngày 16), đã trả đến hết ngày 15 tháng sau: hóa đơn đầu tiên trên hệ thống được lập vào ngày phát hành của nó và thu tháng tiền thuê kế tiếp, không trùng.
 - Kỳ đầu kiểm tra lệch (số hợp đồng đã tính so với số hóa đơn nháp) vẫn khớp khi mọi hợp đồng đều là hợp đồng nhập.
 - Hợp đồng nhập đi hết luồng trả phòng: cọc mở sổ được trừ và hoàn đúng.
 - Tên khách có dấu nguyên vẹn sau khi nhập.
@@ -95,7 +98,6 @@ Không được dùng sự kiện "Hợp đồng có hiệu lực, kèm các kho
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Trường "tiền thuê đã trả đến hết ngày nào" chỉ có nghĩa khi biết quy ước này. Nếu đóng sau, hóa đơn kỳ đầu thu tiền thuê của tháng vừa ở, và mốc này quyết định có thu hay không.
 1. Bảng 6.5 không có sự kiện mang trạng thái mở đầu sang Tài chính. (đề xuất) Thêm sự kiện "Hợp đồng nhập, kèm trạng thái mở đầu" (cọc đang giữ, số còn nợ, diễn giải), khóa chống trùng là mã hợp đồng.
 2. Tài khoản đối ứng của bút toán mở sổ. Danh sách tài khoản tối thiểu ở 7.4 không có tài khoản nào dùng được: cọc mở sổ không thể ghi Nợ ngân hàng (tiền không về trong kỳ này), nợ mở sổ không nên ghi Có doanh thu của tháng này. (đề xuất) Thêm một tài khoản "số dư mở sổ".
 3. Tiền thuê đã trả không đến cuối tháng. (đề xuất) Kỳ đầu thu phần còn thiếu của tháng đó theo ngày, cộng tháng kế tiếp; hoặc bắt buộc mốc này là cuối tháng và phần lệch nhập vào "số còn nợ". Cách thứ hai đơn giản hơn.
@@ -104,3 +106,4 @@ Không được dùng sự kiện "Hợp đồng có hiệu lực, kèm các kho
 6. Sửa hoặc xóa một hợp đồng nhập sai. (đề xuất) Cho xóa hẳn khi hợp đồng chưa tham gia kỳ nào và ghi đảo bút toán mở sổ; sau đó thì chỉ sửa bằng các nghiệp vụ thường.
 7. Ai được nhập: nhân viên hay chỉ quản trị? 6.6 không xếp việc này vào "cấu hình", nhưng nó sinh bút toán mở sổ. (đề xuất) Chỉ quản trị.
 8. Biên bản nhận phòng của hợp đồng nhập: không có, hoặc chỉ có trên giấy. Khi trả phòng sẽ thiếu bản để so. (đề xuất) Cho lập biên bản nhận phòng "bổ sung" với ngày lập thật và ghi chú, không bắt buộc.
+9. Màn nhập hợp đồng đang chạy chưa có chỗ đặt lịch đóng tiền, và 8.1b không nhắc tới nó. Mười hợp đồng đang chạy có thể đang đóng theo những ngày khác nhau. (đề xuất) Biểu mẫu nhập có cùng khối "Lịch đóng tiền" như màn Tạo hợp đồng, điền sẵn bộ mặc định của cơ sở; mốc "tiền thuê đã trả đến" được kiểm tra là rơi đúng ranh giới một tháng tiền thuê của lịch đó (xem điểm 3).

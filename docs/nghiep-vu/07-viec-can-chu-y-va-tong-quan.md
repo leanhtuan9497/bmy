@@ -81,6 +81,7 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 - Bên nhận chịu được sự kiện trùng và sai thứ tự (6.5) (không nhãn).
 - Số sự kiện chờ gửi, tuổi sự kiện chờ lâu nhất và số sự kiện trong hàng đợi lỗi được đo; vượt ngưỡng thì cảnh báo (6.5) (không nhãn).
 - Nhân viên thấy mọi cơ sở; chưa phân quyền theo cơ sở (mục 4, 6.6) (không nhãn).
+- Việc cần chú ý và các con số tổng quan phải đúng khi hợp đồng trong một cơ sở có lịch đóng tiền khác nhau. "Hóa đơn chờ phát hành" và "hóa đơn quá hạn" tính theo ngày phát hành và hạn đóng của từng hóa đơn, dù hạn là ngày cố định hay theo ngày bắt đầu hợp đồng; hóa đơn lẻ của hợp đồng có lịch riêng cũng mở và đóng việc như hóa đơn của đợt chung. "Doanh thu đã thu trong tháng" là tiền thu được trong tháng đó, không phải tiền thuê của tháng đó: với bộ mặc định, tiền thu trong tháng 12 của hợp đồng trả trước phần lớn là tiền thuê tháng 12, của hợp đồng trả sau là tiền thuê tháng 11 (7.2b, 8.6, 8.7; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -133,7 +134,6 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 
 ## Điểm còn mở
 
-0. **Tiền thuê đóng trước hay đóng sau** (chưa chốt; thiết kế giả định đóng trước). Với đóng trước, "doanh thu đã thu trong tháng 12" phần lớn là tiền thuê tháng 12 thu đầu tháng; với đóng sau, nó là tiền thuê tháng 11. Cách đọc tổng quan và tỷ lệ thu đổi theo.
 1. Bảng 6.5 thiếu sự kiện để đóng việc "tiền về cần đối soát", và thiếu hẳn sự kiện của Bảo trì (sự cố mới, đã giao, đã xong). (đề xuất) Thêm "Tiền về đã đối soát xong" ở Tài chính và "Sự cố được tạo, sửa" (mang toàn bộ trạng thái) ở Bảo trì.
 2. Tỷ lệ thu chưa có công thức. (đề xuất) Theo kỳ: số tiền đã thu của các hóa đơn kỳ đó chia tổng đã phát hành của kỳ đó, tính cả thu một phần. Dữ liệu mẫu đang tính theo các hóa đơn đã thu đủ (98.299.000 / 112.004.500 = 88%); hai cách cho số khác nhau khi có thu một phần, cần chọn một.
 3. Hóa đơn bị ghi đảo khi đang quá hạn hoặc đang chờ phát hành: không có sự kiện để đóng việc. (đề xuất) Thêm "Hóa đơn đã ghi đảo".
@@ -142,3 +142,5 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 6. "Doanh thu đã thu" là tiền thực thu, còn tài khoản "doanh thu" trên sổ cái ghi khi phát hành hóa đơn (dữ liệu mẫu mục 12). Hai số khác nhau và cùng mang chữ "doanh thu". (đề xuất) Trên giao diện gọi là "Đã thu trong tháng"; tài liệu API ghi rõ nguồn là các bút toán thu tiền.
 7. Tổng quan có tính hóa đơn cuối và hóa đơn đầu vào tỷ lệ thu của kỳ không? (đề xuất) Không; tỷ lệ thu chỉ tính hóa đơn kỳ.
 8. Thứ tự và mức ưu tiên của các việc trong danh sách: để tài liệu màn hình quyết.
+9. Tỷ lệ thu và các số "theo kỳ" gom hóa đơn theo kỳ của cơ sở. Hóa đơn lẻ của hợp đồng có lịch đóng tiền riêng (7.2b) thuộc kỳ nào thì chưa rõ; xem [03](03-chu-ky-hang-thang.md) điểm còn mở 13. (đề xuất) Gom theo kỳ đọc mà hóa đơn lấy điện nước, cùng quy ước với khóa sự kiện.
+10. Việc "hóa đơn chờ phát hành" hiện mở khi có hóa đơn nháp của đợt chung. Hóa đơn lẻ sắp đến ngày phát hành có cần một việc nhắc trước không, hay chỉ mở việc khi hóa đơn nháp đã được lập? 7.2b không nói. (đề xuất) Chỉ mở khi hóa đơn nháp đã lập; mỗi cơ sở một việc, đếm số hóa đơn đang chờ.

@@ -6,7 +6,7 @@ Tệp: `.github/workflows/ci.yml`. Giả định kho mã nằm trên GitHub. Ba 
 
 - Mọi pull request (`test`, `smoke`).
 - Mỗi lần đẩy lên `main` (`test`, `smoke`, rồi `images`).
-- Lượt chạy cũ của cùng một nhánh bị hủy khi có lượt mới.
+- Với pull request, lượt chạy cũ bị hủy khi có lượt mới. Trên `main` không hủy: các lượt xếp hàng chạy lần lượt (GitHub chỉ giữ một lượt chờ mỗi nhóm; lượt chờ cũ hơn bị thay bằng lượt mới), để mỗi commit được chạy trọn có ảnh gắn nhãn mã commit.
 - Quyền mặc định của `GITHUB_TOKEN` là `contents: read`; chỉ `images` có thêm `packages: write`.
 
 ## Các việc
@@ -29,7 +29,7 @@ Các action bên thứ ba ghim theo mã commit đầy đủ, phiên bản ghi tr
 
 ## Bộ nhớ trên máy chạy
 
-Tổng `mem_limit` của cụm là khoảng 4,6 GB (hạ tầng 3,6 GB + hai dịch vụ 1 GB); lúc chạy thật dùng ít hơn (khoảng 2 GB, xem `ha-tang.md`). Máy `ubuntu-latest` có 16 GB RAM với kho công khai, 7 GB với kho riêng (số này ghi theo hiểu biết, chưa tra lại trong tài liệu GitHub; nên kiểm ở lần chạy đầu). Vừa trong cả hai trường hợp. Nếu vẫn thiếu: bỏ trước `grafana`, `prometheus`, `tempo` (khoảng 0,9 GB). Hai dịch vụ ứng dụng phụ thuộc `otel-collector` (`depends_on`), nên giữ bộ thu hoặc sửa phần phụ thuộc đó.
+Tổng `mem_limit` của cụm là 4,5 GB (4 608 MiB: hạ tầng 3 584 MiB + hai dịch vụ 1 024 MiB); lúc chạy thật dùng ít hơn (khoảng 2 GB, xem `ha-tang.md`). Máy `ubuntu-latest` có 16 GB RAM với kho công khai, 7 GB với kho riêng (số này ghi theo hiểu biết, chưa tra lại trong tài liệu GitHub; nên kiểm ở lần chạy đầu). Vừa trong cả hai trường hợp. Nếu vẫn thiếu: bỏ trước `grafana`, `prometheus`, `tempo` (khoảng 0,9 GB). Hai dịch vụ ứng dụng phụ thuộc `otel-collector` (`depends_on`), nên giữ bộ thu hoặc sửa phần phụ thuộc đó.
 
 ## Việc chủ dự án cần làm sau khi đẩy nhánh lên
 

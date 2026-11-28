@@ -7,10 +7,11 @@ on:
   push:
     branches: [main]
 
-# Lượt chạy cũ của cùng một nhánh (hay cùng pull request) bị hủy khi có lượt mới.
+# Pull request: lượt chạy cũ bị hủy khi có lượt mới. Trên main không hủy, các lượt xếp hàng chạy lần lượt,
+# để commit nào trên main cũng có ảnh gắn nhãn mã commit.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

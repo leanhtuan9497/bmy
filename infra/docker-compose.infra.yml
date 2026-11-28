@@ -1,0 +1,196 @@
+# Hạ tầng (không có dịch vụ ứng dụng) cho máy phát triển và CI. Mật khẩu đọc từ infra/.env.
+# Chạy riêng tệp này khi muốn chạy dịch vụ từ IDE:
+#   docker compose -f infra/docker-compose.infra.yml up -d --wait
+# Chạy cả cụm (hạ tầng và dịch vụ): docker compose -f infra/docker-compose.yml up -d --build --wait
+# Mọi cổng chỉ mở trên 127.0.0.1.
+name: bmy
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    mem_limit: 512m
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?thiếu POSTGRES_PASSWORD trong infra/.env}
+      PROPERTY_DB_PASSWORD: ${PROPERTY_DB_PASSWORD:?}
+      LEASING_DB_PASSWORD: ${LEASING_DB_PASSWORD:?}
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      MAINTENANCE_DB_PASSWORD: ${MAINTENANCE_DB_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18: thư mục dữ liệu nằm dưới /var/lib/postgresql/<phiên bản>; gắn volume ở cấp /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./postgres/init.sql:/sql/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    mem_limit: 512m
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    mem_limit: 1g
+    # start-dev: chạy HTTP, chỉ cho máy phát triển và CI. Nhập realm khi khởi động (bỏ qua nếu realm đã có).
+    command: ["start-dev", "--import-realm"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
+      KC_DB_USERNAME: keycloak_db
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      # Issuer cố định theo địa chỉ ngoài; kênh sau (lấy khóa ký) vẫn gọi được bằng keycloak:8080.
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Được thay vào các ${...} trong tệp realm khi nhập.
+      BMY_ADMIN_PASSWORD: ${BMY_ADMIN_PASSWORD:?}
+      BMY_STAFF_PASSWORD: ${BMY_STAFF_PASSWORD:?}
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./keycloak/bmy-realm.json:/opt/keycloak/data/import/bmy-realm.json:ro
+    healthcheck:
+      # Ảnh Keycloak không có curl; hỏi cổng quản lý 9000 bằng /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 40s
+
+  minio:
+    # minio/minio không còn trên Docker Hub; dùng bản fork cộng đồng pgsty/minio (cùng giao diện S3, cùng biến môi trường).
+    # Ghim theo digest của tag RELEASE.2026-08-04T00-00-00Z (tag của fork có thể bị đẩy lại).
+    image: pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    mem_limit: 512m
+    # Thư mục cấp một trong /data là một bucket; tạo sẵn bmy-files thay cho bước mc mb.
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/bmy-files && exec minio server /data --console-address :9001"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || wget -q -O /dev/null http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # --- Theo dõi: dịch vụ gửi dấu vết và số đo bằng OTLP tới bộ thu; bộ thu chuyển dấu vết sang Tempo,
+  # số đo sang Prometheus; xem cả hai trong Grafana. Log vẫn là log của container (có mã dấu vết).
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.166.0
+    mem_limit: 128m
+    command: ["--config", "/etc/otelcol/collector.yaml"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    depends_on:
+      - tempo
+      - prometheus
+    ports:
+      # OTLP qua HTTP, để dịch vụ chạy từ IDE cũng gửi được (BMY_OTLP_ENABLED=true).
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    # Ảnh không có shell nên không có healthcheck.
+
+  tempo:
+    image: grafana/tempo:2.10.10
+    mem_limit: 256m
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      # API tra dấu vết: http://localhost:3200/api/traces/<traceId>
+      - "127.0.0.1:3200:3200"
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+    # Dấu vết nằm trong /tmp của container (giữ 24 giờ), mất khi container bị xóa; đủ cho máy phát triển.
+    # Ảnh không có shell nên không có healthcheck.
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    mem_limit: 256m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      # Nhận số đo đẩy tới bằng OTLP (từ bộ thu) thay cho việc đi lấy.
+      - --web.enable-otlp-receiver
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    # Đo được khoảng 235 MB ngay sau khởi động; 256m quá sát.
+    mem_limit: 384m
+    depends_on:
+      - tempo
+      - prometheus
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      # Chỉ cho máy phát triển (cổng chỉ mở trên 127.0.0.1): vào thẳng, không đăng nhập.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  minio-data:
+  prometheus-data:

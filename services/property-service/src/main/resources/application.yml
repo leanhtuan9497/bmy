@@ -17,3 +17,28 @@ spring:
           jwk-set-uri: ${BMY_JWK_SET_URI}
 server:
   port: 8101
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  # Dấu vết: mọi yêu cầu đều lấy mẫu (lượng nhỏ). Mã dấu vết vào log dạng [traceId-spanId] theo mặc định.
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        # Chỉ xuất khi có bộ thu (Docker Compose đặt BMY_OTLP_ENABLED=true); test và IDE không gửi đi đâu.
+        enabled: ${BMY_OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${BMY_OTLP_URL:http://localhost:4318}/v1/traces
+  otlp:
+    metrics:
+      export:
+        enabled: ${BMY_OTLP_ENABLED:false}
+        url: ${BMY_OTLP_URL:http://localhost:4318}/v1/metrics
+        step: 30s

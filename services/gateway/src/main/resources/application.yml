@@ -1,6 +1,9 @@
 spring:
   application:
     name: gateway
+  # Chép ngữ cảnh dấu vết của Reactor sang MDC, để log trong luồng phản ứng cũng có mã dấu vết.
+  reactor:
+    context-propagation: auto
   security:
     oauth2:
       resourceserver:
@@ -25,6 +28,26 @@ management:
     web:
       exposure:
         include: health
+  # Dấu vết: mọi yêu cầu đều lấy mẫu. Gateway gửi tiêu đề traceparent sang dịch vụ, nên một yêu cầu
+  # là một dấu vết có chặng của gateway và của dịch vụ. Mã dấu vết vào log dạng [traceId-spanId].
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        # Chỉ xuất khi có bộ thu (Docker Compose đặt BMY_OTLP_ENABLED=true); test và IDE không gửi đi đâu.
+        enabled: ${BMY_OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${BMY_OTLP_URL:http://localhost:4318}/v1/traces
+  otlp:
+    metrics:
+      export:
+        enabled: ${BMY_OTLP_ENABLED:false}
+        url: ${BMY_OTLP_URL:http://localhost:4318}/v1/metrics
+        step: 30s
 
 bmy:
   gateway:

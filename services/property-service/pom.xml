@@ -36,6 +36,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
+        <!-- /actuator/health cho Docker Compose. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- Dấu vết (Micrometer Tracing qua OpenTelemetry) và số đo, xuất bằng OTLP; mã dấu vết trong log. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-opentelemetry</artifactId>
+        </dependency>
         <!-- Bảng chờ gửi, lượt Flyway chung (và các phần dùng chung về sau). -->
         <dependency>
             <groupId>vn.bmy</groupId>

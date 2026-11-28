@@ -25,6 +25,12 @@ export BMY_JWK_SET_URI=http://localhost:8081/realms/bmy/protocol/openid-connect/
 | `spring.jpa.hibernate.ddl-auto` | `validate` (cấu trúc chỉ đổi bằng Flyway) |
 | `...jwt.issuer-uri` / `jwk-set-uri` | biến `BMY_ISSUER_URI` / `BMY_JWK_SET_URI` (bắt buộc, xem `libs-common.md`) |
 | `server.port` | `8101` |
+| `management.endpoints.web.exposure.include` | `health` (`/actuator/health`, không cần mã; healthcheck của Docker) |
+| `management.tracing.sampling.probability` | `1.0` |
+| `management.tracing.export.otlp.enabled`, `management.otlp.metrics.export.enabled` | biến `BMY_OTLP_ENABLED`, mặc định `false` |
+| `management.opentelemetry.tracing.export.otlp.endpoint` / `management.otlp.metrics.export.url` | `${BMY_OTLP_URL}/v1/traces` / `/v1/metrics`, mặc định `http://localhost:4318` |
+
+Trong Docker Compose, địa chỉ PostgreSQL và RabbitMQ đổi bằng `SPRING_DATASOURCE_URL`, `SPRING_RABBITMQ_*` (xem `ha-tang.md`). Dấu vết, số đo và mã dấu vết trong log: `ha-tang.md`, mục "Theo dõi".
 
 ## Chạy test
 

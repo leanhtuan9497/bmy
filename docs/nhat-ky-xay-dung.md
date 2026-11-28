@@ -246,3 +246,36 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Chưa có gateway trong Docker Compose và chưa có Dockerfile (task CI hoặc triển khai).
 - Khi dừng WireMock cuối lớp test, Reactor Netty ghi `WARN ... PrematureCloseException` cho các kết nối đang nằm trong vùng chờ; vô hại.
 - Bộ lọc CORS của Spring trả 403 thân rỗng (không phải problem+json) cho nguồn không được phép.
+
+## Task 10: Đóng gói, theo dõi và kiểm tra từ đầu đến cuối (2026-11-28)
+**Đã làm:** Dockerfile hai giai đoạn cho `property-service` và `gateway` (ảnh chạy chỉ có JRE 25, người dùng không phải root, `TZ=Asia/Ho_Chi_Minh`, `-XX:MaxRAMPercentage=75`); `.dockerignore` ở thư mục gốc. Compose tách hai tệp: `infra/docker-compose.infra.yml` (hạ tầng và bộ theo dõi) và `infra/docker-compose.yml` (`include` tệp hạ tầng, thêm hai dịch vụ). Bộ theo dõi: bộ thu OpenTelemetry, Tempo (dấu vết), Prometheus (số đo), Grafana. Hai dịch vụ xuất dấu vết và số đo qua OTLP; log có `[traceId-spanId]`. Kịch bản `infra/smoke.sh`. `README.md` đầy đủ. Tài liệu: `ha-tang.md` (viết lại), thêm mục cấu hình theo dõi trong `property-service.md` và `gateway.md`.
+**Cách chạy và kiểm:**
+- `docker compose -f infra/docker-compose.yml up -d --build --wait`: mọi container `Healthy`.
+- `bash infra/smoke.sh`: in `OK`, thoát 0, cả trên cụm sạch (bước 8 `"units":1`, bước 9 đúng 4 tin) lẫn khi chạy lại ngay sau đó (kiểm theo số đếm phát lại trả về).
+- Lấy mã dấu vết từ dòng log `23505` của property-service, `curl http://localhost:3200/api/traces/<mã>` (hoặc qua Grafana): có chặng của `gateway` và `property-service`.
+- `./mvnw -q verify`: đạt (events 2, common 61, property-service 57, gateway 23 test).
+**Quyết định:**
+- Spring Boot 4.2: dùng `spring-boot-starter-opentelemetry` (Micrometer Tracing cầu nối OpenTelemetry, bộ xuất OTLP, Micrometer OTLP). Tên thuộc tính lấy từ siêu dữ liệu trong jar: `management.opentelemetry.tracing.export.otlp.endpoint`, `management.tracing.export.otlp.enabled`, `management.otlp.metrics.export.url`/`enabled`. Xuất chỉ bật khi `BMY_OTLP_ENABLED=true`, để test và IDE không gửi đi đâu (đã kiểm: log `verify` không có lỗi nối 4318).
+- Lấy mẫu 100% dấu vết: lượng yêu cầu nhỏ. Xem lại khi lên máy chủ thật.
+- Gateway: `spring.reactor.context-propagation: auto` để log WebFlux có mã dấu vết; Spring Cloud Gateway tự gửi `traceparent` sang dịch vụ, không phải viết mã.
+- Log để ở `docker compose logs`, không thêm Loki: giữ bộ theo dõi nhỏ. Số đo đi Prometheus bằng OTLP (`--web.enable-otlp-receiver`), không cần cấu hình đi lấy.
+- Bộ thu 0.166: tên bộ xuất mới `otlp_grpc`, `otlp_http` (tên cũ `otlp`, `otlphttp` còn chạy nhưng báo lỗi thời).
+- Tempo 2.10.10 (không lên 3.x, kiến trúc mới), lưu trong `/tmp` của container, giữ 24 giờ: ảnh không có shell và chạy bằng uid 10001 nên volume có tên sẽ thuộc root.
+- Chỉ chạy hạ tầng bằng tệp riêng (`docker-compose.infra.yml`) thay cho profile: để lệnh `up` của brief chạy toàn bộ mà không cần cờ `--profile`.
+- Dockerfile: bộ đệm Maven bằng `--mount=type=cache` của BuildKit; chép cả `services/` vì Maven đọc pom của mọi module trong danh sách. Tách jar thành lớp bằng `-Djarmode=tools extract --layers`. `-DskipTests` biên dịch cả test nhưng không chạy.
+- Ảnh Temurin Alpine đã là UTF-8 (kiểm bằng `-XshowSettings:properties`); vẫn đặt rõ `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`. Dòng log tiếng Việt trong container đúng byte UTF-8 (kiểm bằng `grep` chuỗi có dấu). Lỗi dấu trên màn hình Windows (Task 4) là của bảng điều khiển Windows, không phải của dịch vụ.
+- Gateway chạy với `--enable-native-access=ALL-UNNAMED` (Netty nạp thư viện gốc, JDK 25 cảnh báo).
+- Grafana vào thẳng không đăng nhập (vai trò Admin cho khách vô danh), vì cổng chỉ mở trên 127.0.0.1 và chỉ dùng trên máy phát triển. `mem_limit` 384m (đo ~235 MB lúc chạy).
+- `smoke.sh` không cần jq: tách trường JSON bằng `grep`/`sed`; thân yêu cầu gửi qua tệp (`--data-binary @tệp`) để chữ có dấu giữ nguyên byte trong Git Bash. Khai báo lại exchange `bmy.events` (giống hệt ứng dụng) trước khi gắn hàng đợi tạm. Hàng đợi tạm phải bền vì RabbitMQ 4.4 cấm hàng đợi không bền, không độc quyền; có `x-expires` 10 phút.
+- Theo các nhận xét để lại từ review trước: mọi cổng hạ tầng mở trên `127.0.0.1`; MinIO ghim theo digest; `ha-tang.md` nói rõ đổi mật khẩu phải `down -v`.
+**Khác với kế hoạch:**
+- Thêm tệp ngoài brief: `.dockerignore`, `infra/docker-compose.infra.yml`, `infra/otel/collector.yaml`, `infra/tempo/tempo.yaml`, `infra/grafana/datasources.yaml`; sửa `pom.xml` của hai dịch vụ (starter OpenTelemetry; property-service thêm actuator vì healthcheck cần `/actuator/health`).
+- Thêm Tempo và Prometheus bên cạnh bộ thu và Grafana (Grafana cần nơi lưu dấu vết và số đo).
+- Bước 8, 9 của `smoke.sh` kiểm đúng nguyên văn brief trên cụm sạch; trên cụm đã có dữ liệu kiểm theo số đếm phát lại trả về.
+- Bước đỏ: brief dự đoán thất bại ở bước 2; đúng vậy (`không gọi được http://localhost:8080/...`), khi hạ tầng chạy mà chưa có dịch vụ.
+**Còn treo:**
+- Chọn kho lưu tệp cho máy chủ thật (MinIO bản fork cộng đồng chỉ dùng trên máy phát triển).
+- Tempo lưu dấu vết của mọi lần healthcheck (mỗi dịch vụ 10 giây một lần); có thể lọc bằng `ObservationPredicate` nếu thấy ồn.
+- Dấu vết chưa có chặng cho truy vấn SQL và cho việc đẩy sự kiện lên RabbitMQ (tiến trình đẩy chạy ngoài yêu cầu nên là dấu vết riêng).
+- Grafana chưa có bảng điều khiển dựng sẵn; dùng Explore.
+- Cấu hình theo dõi cho máy chủ thật (đăng nhập Grafana, tỉ lệ lấy mẫu, nơi lưu lâu dài) để kế hoạch triển khai.

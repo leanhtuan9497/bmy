@@ -95,6 +95,10 @@ Thân `application/problem+json`, cùng dạng với dịch vụ (`libs-common.m
 
 Chỉ mở `health` (`/actuator/health`, không cần mã). Các đường khác (`/actuator/info`, `/actuator/gateway/...`) không được mở; gọi không mã thì 401.
 
+## Dấu vết và số đo
+
+`spring-boot-starter-opentelemetry`. Gateway mở một chặng cho mỗi yêu cầu và gửi tiêu đề `traceparent` sang dịch vụ (quan sát của Spring Cloud Gateway bật sẵn), nên dịch vụ nối chặng của mình vào cùng dấu vết. `spring.reactor.context-propagation: auto` đưa mã dấu vết vào log của luồng phản ứng. Cấu hình xuất giống dịch vụ: `BMY_OTLP_ENABLED` (mặc định `false`), `BMY_OTLP_URL` (mặc định `http://localhost:4318`). Chi tiết và cách tìm một dấu vết: `ha-tang.md`, mục "Theo dõi".
+
 ## Chạy
 
 ```bash

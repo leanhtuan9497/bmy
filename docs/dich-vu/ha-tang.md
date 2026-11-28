@@ -1,34 +1,119 @@
 # Hạ tầng chạy trên máy
 
-Docker Compose cho máy phát triển và CI: `infra/docker-compose.yml`. Không dùng cho máy chủ thật (realm và mật khẩu khác, do kế hoạch triển khai làm).
+Docker Compose cho máy phát triển và CI. Không dùng cho máy chủ thật (realm và mật khẩu khác, do kế hoạch triển khai làm).
+
+| Tệp | Có gì |
+|---|---|
+| `infra/docker-compose.infra.yml` | hạ tầng: PostgreSQL, RabbitMQ, Keycloak, MinIO và bộ theo dõi (bộ thu OpenTelemetry, Tempo, Prometheus, Grafana) |
+| `infra/docker-compose.yml` | cả cụm: `include` tệp hạ tầng, thêm `property-service` và `gateway` |
+
+Cả hai tệp cùng tên dự án `bmy`, nên dùng chung container và volume.
 
 ## Dịch vụ và cổng
 
-| Dịch vụ | Ảnh | Cổng trên máy | Ghi chú |
-|---|---|---|---|
-| postgres | `postgres:18-alpine` | 5432 | Sáu database và sáu tài khoản cùng tên: `property_db`, `leasing_db`, `finance_db`, `notification_db`, `maintenance_db`, `keycloak_db`. Tài khoản chỉ vào được database của mình. |
-| rabbitmq | `rabbitmq:4.4-management-alpine` | 5672, 15672 (quản trị) | Exchange `bmy.events` do ứng dụng khai báo. |
-| keycloak | `quay.io/keycloak/keycloak:26.8.2` | 8081 (trong mạng Docker: `keycloak:8080`) | Realm `bmy`, chế độ `start-dev`. |
-| minio | `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` | 9000 (S3), 9001 (giao diện) | Bucket `bmy-files`. Fork cộng đồng, vì `minio/minio` không còn trên Docker Hub. |
+Mọi cổng chỉ mở trên `127.0.0.1`, không mở ra mạng ngoài.
 
-Mỗi dịch vụ có `healthcheck`, `mem_limit` và `TZ=Asia/Ho_Chi_Minh`.
+| Dịch vụ | Ảnh | Cổng trên máy | Giới hạn bộ nhớ | Ghi chú |
+|---|---|---|---|---|
+| postgres | `postgres:18-alpine` | 5432 | 512m | Sáu database và sáu tài khoản cùng tên: `property_db`, `leasing_db`, `finance_db`, `notification_db`, `maintenance_db`, `keycloak_db`. Tài khoản chỉ vào được database của mình. |
+| rabbitmq | `rabbitmq:4.4-management-alpine` | 5672, 15672 (quản trị) | 512m | Exchange `bmy.events` do ứng dụng khai báo. |
+| keycloak | `quay.io/keycloak/keycloak:26.8.2` | 8081 (trong mạng Docker: `keycloak:8080`) | 1g | Realm `bmy`, chế độ `start-dev`. |
+| minio | `pgsty/minio@sha256:b6bf...2372` (tag `RELEASE.2026-08-04T00-00-00Z`) | 9000 (S3), 9001 (giao diện) | 512m | Bucket `bmy-files`. Fork cộng đồng, vì `minio/minio` không còn trên Docker Hub; ghim theo digest vì tag của fork có thể bị đẩy lại. |
+| otel-collector | `otel/opentelemetry-collector:0.166.0` | 4318 (OTLP HTTP) | 128m | Nhận dấu vết và số đo, chuyển đi. Cấu hình `infra/otel/collector.yaml`. |
+| tempo | `grafana/tempo:2.10.10` | 3200 (API) | 256m | Lưu dấu vết 24 giờ trong container; mất khi container bị xóa. Cấu hình `infra/tempo/tempo.yaml`. |
+| prometheus | `prom/prometheus:v3.16.0` | 9090 | 256m | Nhận số đo qua OTLP (`--web.enable-otlp-receiver`), giữ 7 ngày. |
+| grafana | `grafana/grafana:13.3.2` | 3000 | 384m | Nguồn dữ liệu Tempo và Prometheus cài sẵn (`infra/grafana/datasources.yaml`). Vào thẳng không đăng nhập (chỉ máy phát triển). |
+| property-service | dựng từ `services/property-service/Dockerfile` | không mở | 512m | Gọi qua gateway. |
+| gateway | dựng từ `services/gateway/Dockerfile` | 8080 | 512m | Cổng vào duy nhất của API. |
+
+Mỗi dịch vụ có `mem_limit` và `TZ=Asia/Ho_Chi_Minh`. Có `healthcheck` trừ bộ thu và Tempo (ảnh không có shell để chạy lệnh kiểm).
+
+Tổng giới hạn bộ nhớ hiện tại khoảng 4,5 GB. Khi đủ năm dịch vụ (mỗi dịch vụ 512m) khoảng 6,5 GB, trong khoảng 6 đến 7,5 GB mà thiết kế ước (mục 6.8). Đo lúc vừa chạy smoke: Keycloak ~650 MB, property-service ~310 MB, gateway ~230 MB, Grafana ~235 MB, các thành phần khác dưới 120 MB.
 
 ## Biến môi trường (`infra/.env`, không đưa vào git)
 
-Sao từ `infra/.env.example`. Biến: `POSTGRES_PASSWORD`, `<DỊCH_VỤ>_DB_PASSWORD` (property, leasing, finance, notification, maintenance, keycloak), `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`, `BMY_ADMIN_PASSWORD`, `BMY_STAFF_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (tối thiểu 8 ký tự). Thiếu biến nào, `docker compose` báo lỗi ngay.
+Sao từ `infra/.env.example`. Biến: `POSTGRES_PASSWORD`, `<DỊCH_VỤ>_DB_PASSWORD` (property, leasing, finance, notification, maintenance, keycloak), `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`, `BMY_ADMIN_PASSWORD`, `BMY_STAFF_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (tối thiểu 8 ký tự). Thiếu biến nào, `docker compose` báo lỗi ngay. Tùy chọn: `BMY_WEB_ORIGIN` (nguồn CORS của gateway, mặc định `http://localhost:5173`).
 
-Dịch vụ ứng dụng nối vào PostgreSQL bằng `jdbc:postgresql://localhost:5432/<tên>_db`, tài khoản `<tên>_db` và mật khẩu `<TÊN>_DB_PASSWORD`.
+Dịch vụ chạy từ IDE nối vào PostgreSQL bằng `jdbc:postgresql://localhost:5432/<tên>_db`, tài khoản `<tên>_db` và mật khẩu `<TÊN>_DB_PASSWORD`.
 
-## Chạy và dừng
+**Đổi mật khẩu.** `init.sql` của PostgreSQL và tệp realm của Keycloak chỉ được đọc lần đầu, khi volume còn trống. Đổi bất kỳ `*_DB_PASSWORD`, `BMY_ADMIN_PASSWORD` hay `BMY_STAFF_PASSWORD` trong `.env` sau đó thì phải `down -v` rồi chạy lại (mất dữ liệu trên máy).
+
+## Chạy cả cụm
 
 ```bash
 cp infra/.env.example infra/.env     # rồi điền mật khẩu
-docker compose -f infra/docker-compose.yml up -d --wait
+docker compose -f infra/docker-compose.yml up -d --build --wait
+bash infra/smoke.sh
 docker compose -f infra/docker-compose.yml down        # dừng, giữ dữ liệu
 docker compose -f infra/docker-compose.yml down -v     # dừng và xóa dữ liệu
 ```
 
-`init.sql` chỉ chạy lần đầu khi volume PostgreSQL còn trống; đổi mật khẩu trong `.env` sau đó thì phải `down -v`. Cổng bận thì `up` báo lỗi; cổng nằm cố định trong tệp compose.
+`--wait` chờ mọi container `healthy` (hoặc đang chạy, với container không có healthcheck). Cổng bận thì `up` báo lỗi; cổng nằm cố định trong tệp compose.
+
+### Chỉ chạy hạ tầng
+
+Để chạy dịch vụ từ IDE (gỡ lỗi, sửa nhanh), chỉ khởi động tệp hạ tầng:
+
+```bash
+docker compose -f infra/docker-compose.infra.yml up -d --wait
+```
+
+Rồi chạy dịch vụ như trong `property-service.md` và `gateway.md`. Muốn dịch vụ chạy từ IDE cũng gửi dấu vết và số đo: đặt `BMY_OTLP_ENABLED=true` (bộ thu nghe ở `localhost:4318`). Đang chạy cả cụm mà muốn thay một dịch vụ bằng bản trong IDE: `docker compose -f infra/docker-compose.yml stop property-service`.
+
+## Dịch vụ ứng dụng trong Compose
+
+Dockerfile dựng hai giai đoạn, ngữ cảnh là thư mục gốc kho mã (cần pom gốc và `libs/`):
+
+1. `eclipse-temurin:25.0.5.1_2-jdk-alpine`: `./mvnw -pl services/<tên> -am package -DskipTests` (biên dịch cả mã test, không chạy test; test chạy ở CI), rồi tách tệp jar thành các lớp (`-Djarmode=tools extract --layers`) để lớp thư viện ít đổi nằm dưới. Bộ đệm Maven là bộ đệm của BuildKit (`--mount=type=cache`), không nằm trong ảnh.
+2. `eclipse-temurin:25.0.5.1_2-jre-alpine`: chỉ JRE, chạy bằng người dùng `bmy` (uid 10001), `TZ=Asia/Ho_Chi_Minh`, `java -XX:MaxRAMPercentage=75 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar app.jar`. Gateway thêm `--enable-native-access=ALL-UNNAMED` (Netty nạp thư viện gốc).
+
+`.dockerignore` ở thư mục gốc loại `.env`, `.git`, `target/`, `.superpowers/`, `docs/`, `infra/`, `image.png` khỏi ngữ cảnh dựng. Ảnh không chứa bí mật; mật khẩu đi vào bằng biến môi trường lúc chạy.
+
+Hai dịch vụ chờ PostgreSQL, RabbitMQ và Keycloak `healthy` rồi mới khởi động. Healthcheck gọi `/actuator/health` (bằng `wget` có sẵn trong ảnh Alpine). Biến môi trường:
+
+| Biến | property-service | gateway |
+|---|---|---|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres:5432/property_db` | |
+| `PROPERTY_DB_PASSWORD` | từ `.env` | |
+| `SPRING_RABBITMQ_HOST`, `_USERNAME`, `_PASSWORD` | `rabbitmq`, từ `.env` | |
+| `BMY_ISSUER_URI` | `http://localhost:8081/realms/bmy` | như bên trái |
+| `BMY_JWK_SET_URI` | `http://keycloak:8080/realms/bmy/protocol/openid-connect/certs` | như bên trái |
+| `BMY_PROPERTY_URL` | | `http://property-service:8101` |
+| `BMY_WEB_ORIGIN` | | từ `.env`, mặc định `http://localhost:5173` |
+| `BMY_OTLP_ENABLED`, `BMY_OTLP_URL` | `true`, `http://otel-collector:4318` | như bên trái |
+
+Thêm dịch vụ mới vào Compose: chép khối `property-service` trong `docker-compose.yml`, đổi tên, database, cổng; thêm `BMY_<TÊN>_URL` cho gateway.
+
+## Theo dõi
+
+Mỗi dịch vụ Java có `spring-boot-starter-actuator` và `spring-boot-starter-opentelemetry` (Micrometer Tracing qua OpenTelemetry, xuất OTLP).
+
+- **Dấu vết.** Mọi yêu cầu được lấy mẫu (`management.tracing.sampling.probability: 1.0`). Gateway gửi tiêu đề `traceparent` (W3C) sang dịch vụ, nên một yêu cầu qua gateway là một dấu vết có chặng của `gateway` và của `property-service`. Dịch vụ gửi tới bộ thu (`.../v1/traces`), bộ thu chuyển sang Tempo.
+- **Số đo.** Micrometer đẩy số đo qua OTLP mỗi 30 giây (`.../v1/metrics`), bộ thu chuyển sang Prometheus. Nhãn `job` là tên dịch vụ. Ví dụ: `http_server_requests_*`, `bmy_outbox_pending`.
+- **Log.** Vẫn là log của container (`docker compose logs`), không gom về đâu. Mỗi dòng log trong một yêu cầu có `[traceId-spanId]` sau tên luồng, ví dụ `[87c591eb0bd8934d746973cadaa7b8bd-685fa6456b4555e0]`; dòng ngoài yêu cầu (khởi động, việc định kỳ) để trống. Gateway bật `spring.reactor.context-propagation: auto` để log trong luồng phản ứng cũng có mã.
+- **Bật, tắt.** Xuất chỉ bật khi `BMY_OTLP_ENABLED=true` (Compose đặt). Test và dịch vụ chạy từ IDE mặc định không gửi gì, nhưng log vẫn có mã dấu vết. Địa chỉ bộ thu: `BMY_OTLP_URL` (mặc định `http://localhost:4318`).
+
+### Tìm một dấu vết
+
+1. Lấy mã dấu vết: phần trước dấu `-` trong `[...]` của dòng log, ví dụ `docker compose -f infra/docker-compose.yml logs property-service | grep 23505`.
+2. Grafana http://localhost:3000 → Explore → nguồn Tempo → loại truy vấn TraceQL, dán mã dấu vết. Hoặc tìm theo dịch vụ: `{resource.service.name="gateway"}`.
+3. Không có trình duyệt: `curl http://localhost:3200/api/traces/<mã>` trả JSON; các giá trị `service.name` trong đó là `gateway` và `property-service`.
+
+Trong Tempo còn có dấu vết của các lần healthcheck (`http get /actuator/health`, mỗi dịch vụ 10 giây một lần); lọc theo tên chặng nếu thấy ồn.
+
+## Kiểm tra từ đầu đến cuối (`infra/smoke.sh`)
+
+```bash
+bash infra/smoke.sh
+```
+
+Cần bash và curl (không cần jq); chạy được trong Git Bash trên Windows và trên Linux. Đọc mật khẩu từ `infra/.env`. In `OK` và thoát mã 0 khi mọi bước đạt; bước sai thì in `SAI: ...` kèm mã HTTP và thân phản hồi, thoát mã 1.
+
+Các bước: lấy mã cho `admin@bmy.test`; tạo hàng đợi tạm `bmy-smoke-<thời điểm>` gắn `bmy.events` với khóa `property.#`; tạo chủ nhà `Chủ nhà thử nghiệm` (201), cơ sở `APARTMENT_BUILDING` (201), phòng `P.101` giá `5500000` (201); hàng đợi có đúng 3 tin (`property.owner.upserted.v1`, `property.property.upserted.v1`, `property.unit.upserted.v1`); tạo lại phòng (409 `UNIT_CODE_DUPLICATE`); không mã (401); `staff@bmy.test` tạo chủ nhà (403) và liệt kê (200, có tên chủ nhà); phát lại toàn bộ (202); hàng đợi có thêm các tin phát lại.
+
+Chạy lại được nhiều lần: mỗi lần tạo cơ sở mới, nên `P.101` không trùng giữa các lần. Trên cụm sạch (sau `down -v`) bước 8 kiểm đúng `"units":1` và bước 9 đúng 4 tin (ba khóa trên và `property.unit-items.replaced.v1`). Trên cụm đã có dữ liệu, kịch bản in ra số đếm phát lại trả về và kiểm đúng số tin theo từng khóa: chủ nhà, cơ sở, phòng mỗi bản một tin, thêm một tin đồ đạc cho mỗi phòng. Tiến trình đẩy chạy mỗi giây, nên kịch bản đợi tin tối đa 30 giây (`BMY_SMOKE_WAIT`) rồi đợi thêm 3 giây để bắt tin thừa. Hàng đợi tạm bị xóa khi kịch bản kết thúc (và tự hết hạn sau 10 phút nếu kịch bản bị ngắt).
+
+Đổi địa chỉ: `BMY_GATEWAY_URL`, `BMY_KEYCLOAK_URL`, `BMY_RABBIT_API_URL`, `BMY_ENV_FILE`.
 
 ## Keycloak
 

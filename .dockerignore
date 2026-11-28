@@ -1,0 +1,18 @@
+# Ngữ cảnh dựng ảnh là thư mục gốc. Chỉ cần pom, Maven Wrapper, libs/ và services/.
+# Không bao giờ đưa bí mật, lịch sử git hay tệp đã dựng vào ngữ cảnh.
+**/.env
+**/.env.*
+.git
+.gitignore
+.gitattributes
+**/target
+.superpowers
+.claude
+.idea
+.vscode
+docs
+infra
+image.png
+**/*.iml
+**/*.log
+**/node_modules

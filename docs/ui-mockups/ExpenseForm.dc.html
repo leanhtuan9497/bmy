@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Ghi khoản chi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #5B6660; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5; padding: 24px 16px; display: flex; align-items: flex-start; justify-content: center">
+  <div role="dialog" aria-modal="true" aria-labelledby="ef-h" style="width: 100%; max-width: 520px; box-sizing: border-box; background: #FFFFFF; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+    <div>
+      <h1 id="ef-h" style="margin: 0; font-size: 20px; font-weight: 700">Ghi khoản chi</h1>
+      <div style="color: #55635C">Khoản chi nhập tay, gắn với một cơ sở hoặc một phòng</div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 12px">
+      <div><label for="e1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày chi</label><input id="e1" type="text" value="01/12/2026" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+      <div><label for="e2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tên khoản chi</label><input id="e2" type="text" value="Internet tháng 12" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+      <div><label for="e3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Loại</label><select id="e3" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Vận hành</option><option>Sửa chữa</option><option>Bảo trì</option><option>Khác</option></select></div>
+      <div><label for="e4" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Số tiền (₫)</label><input id="e4" type="text" inputmode="numeric" value="880.000" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-size: 17px; font-weight: 700; color: #17211D"></div>
+    </div>
+
+    <div>
+      <label for="e5" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Gắn với (chọn một: cả cơ sở hoặc một phòng)</label>
+      <select id="e5" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D">
+        <option>Apartment (cả tòa)</option>
+        <option>Apartment · P.101</option>
+        <option>Apartment · P.102</option>
+        <option>Apartment · P.103</option>
+        <option>Apartment · P.104</option>
+        <option>Apartment · P.201</option>
+        <option>Apartment · P.202</option>
+        <option>Apartment · P.203</option>
+        <option>Apartment · P.204</option>
+        <option>Apartment · P.301</option>
+        <option>Apartment · P.304</option>
+        <option>Apartment · P.305</option>
+        <option>Apartment · P.401</option>
+        <option>Villa (nguyên căn)</option>
+      </select>
+      <div style="font-size: 13px; color: #55635C; margin-top: 4px">Thuộc chủ nhà: <span style="font-weight: 600; color: #17211D">[TÊN CỦA BẠN]</span> · suy ra từ cơ sở, không nhập tay</div>
+    </div>
+
+    <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px">
+      <legend style="padding: 0; font-size: 13px; color: #55635C; margin-bottom: 6px">Trả bằng</legend>
+      <label style="flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 2px solid #0E6B5A; border-radius: 10px; padding: 0 14px; background: #F3FAF8"><input type="radio" name="how" checked><span style="font-weight: 600">Chuyển khoản</span></label>
+      <label style="flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 1px solid #DDE3DE; border-radius: 10px; padding: 0 14px"><input type="radio" name="how"><span style="font-weight: 600">Tiền mặt</span></label>
+    </fieldset>
+
+    <div><label for="e6" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ghi chú</label><input id="e6" type="text" value="Gói dùng chung cả tòa" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+    <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Đính kèm ảnh chứng từ</button>
+
+    <div role="note" style="background: #FFF1DC; border: 1px solid #F0CF9B; border-radius: 10px; padding: 10px 14px; color: #5E2E00">Khoản chi sinh từ sự cố được tạo tự động khi đóng sự cố, không cần nhập ở đây. Sau khi lưu không sửa được số tiền; nếu sai thì hủy khoản chi rồi ghi lại.</div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button type="button" style="flex: 2 1 220px; min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Lưu khoản chi 880.000 ₫</button>
+      <a href="Expenses.dc.html" style="flex: 1 1 110px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Hủy</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

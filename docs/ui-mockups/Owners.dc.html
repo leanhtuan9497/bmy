@@ -46,7 +46,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
               <div style="color: #55635C">{{o.contact}}</div>
               <div>{{o.props}}</div>
             </div>
-            <div style="flex: 0 0 auto; text-align: right"><div style="color: #55635C; font-size: 13px">Đã thu tháng 11</div><div style="font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums">{{o.income}}</div></div>
+            <div style="flex: 0 0 auto; text-align: right"><div style="color: #55635C; font-size: 13px">Đã thu tháng 12 (đến 04/12)</div><div style="font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums">{{o.income}}</div></div>
           </article>
         </sc-for>
         <div role="note" style="background: #E8EBE9; border-radius: 12px; padding: 12px 16px; color: #3D4943">Bảng kê gửi chủ nhà, phí vận hành và tài khoản xem riêng cho chủ nhà thuộc phần 3. Ở phần 1, chủ nhà chỉ dùng để gắn cơ sở và gom số liệu.</div>
@@ -55,9 +55,21 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       <aside aria-labelledby="od-h" style="flex: 2 1 320px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
         <h2 id="od-h" style="margin: 0; font-size: 17px; font-weight: 700">Sửa chủ nhà</h2>
         <div><label for="w1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Họ tên hoặc tên pháp nhân</label><input id="w1" type="text" value="[TÊN CHỦ NHÀ KHÁC]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
-        <div><label for="w2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Điện thoại</label><input id="w2" type="text" inputmode="tel" value="[SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+        <div><label for="w0" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Loại</label><select id="w0" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Chính chủ dự án</option><option selected>Chủ bên ngoài</option></select></div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+        <div><label for="w2"style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Điện thoại</label><input id="w2" type="text" inputmode="tel" value="[SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
         <div><label for="w3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Email</label><input id="w3" type="email" value="[EMAIL]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
-        <div><label for="w4" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ghi chú</label><textarea id="w4" rows="3" style="box-sizing: border-box; width: 100%; border: 1px solid #8A968F; border-radius: 8px; padding: 10px 12px; font: inherit; color: #17211D">Gửi vận hành từ 01/2027, chỉ quan tâm doanh thu cuối tháng.</textarea></div>
+        </div>
+        <div><label for="w4" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ghi chú</label><textarea id="w4" rows="2" style="box-sizing: border-box; width: 100%; border: 1px solid #8A968F; border-radius: 8px; padding: 10px 12px; font: inherit; color: #17211D">Gửi vận hành từ 01/2027, chỉ quan tâm doanh thu cuối tháng.</textarea></div>
+        <fieldset style="margin: 0; border: 1px solid #DDE3DE; border-radius: 12px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 12px">
+          <legend style="padding: 0 6px; font-weight: 700">Tài khoản ngân hàng của chủ nhà</legend>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+          <div><label for="w5"style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngân hàng</label><input id="w5" type="text" value="[NGÂN HÀNG CỦA CHỦ NHÀ]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+          <div><label for="w6" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Số tài khoản</label><input id="w6" type="text" inputmode="numeric" value="[SỐ TÀI KHOẢN]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+          </div>
+          <div><label for="w7"style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tên chủ tài khoản</label><input id="w7" type="text" value="[TÊN CHỦ TÀI KHOẢN]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+          <div style="color: #55635C">Chỉ quản trị thấy. Dùng để trả tiền cho chủ nhà ở phần 3; không phải tài khoản thu tiền của khách.</div>
+        </fieldset>
         <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Lưu</button>
         <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #A3261F; font: inherit; font-weight: 600">Ngừng dùng chủ nhà này</button>
         <p style="margin: 0; color: #55635C">Chủ nhà còn cơ sở đang hoạt động thì không ngừng dùng được.</p>
@@ -71,8 +83,8 @@ class Component extends DCLogic {
 renderVals() {
 return {
 owners: [
-{ name: '[TÊN CỦA BẠN]', tag: 'Chính bạn', bg: '#E2F1ED', fg: '#0B5A4B', border: '#DDE3DE', contact: '[SỐ ĐIỆN THOẠI] · [EMAIL]', props: '2 cơ sở: Apartment 12 phòng · Villa 3 phòng ngủ', income: '68.400.000 ₫' },
-{ name: '[TÊN CHỦ NHÀ KHÁC]', tag: 'Gửi vận hành · chưa bắt đầu', bg: '#FFF1DC', fg: '#8A4200', border: '#0E6B5A', contact: '[SỐ ĐIỆN THOẠI] · [EMAIL]', props: 'Chưa có cơ sở · dữ liệu mẫu để minh họa', income: '0 ₫' }
+{ name: '[TÊN CỦA BẠN]', tag: 'Chính chủ dự án', bg: '#E2F1ED', fg: '#0B5A4B', border: '#DDE3DE', contact: '[SỐ ĐIỆN THOẠI] · [EMAIL]', props: '2 cơ sở: Apartment 12 phòng · Villa 3 phòng ngủ', income: '79.124.000 ₫' },
+{ name: '[TÊN CHỦ NHÀ KHÁC]', tag: 'Chủ bên ngoài · chưa bắt đầu', bg: '#FFF1DC', fg: '#8A4200', border: '#0E6B5A', contact: '[SỐ ĐIỆN THOẠI] · [EMAIL]', props: 'Chưa có cơ sở · dữ liệu mẫu để minh họa', income: '0 ₫' }
 ]
 };
 }

@@ -31,7 +31,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
     <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
       <div>
         <h1 style="margin: 0; font-size: 26px; font-weight: 700">Apartment 12 phòng</h1>
-        <div style="color: #55635C">Chủ nhà: [TÊN CỦA BẠN] · [ĐỊA CHỈ CƠ SỞ] · 11 / 12 phòng đang thuê</div>
+        <div style="color: #55635C">Chủ nhà: [TÊN CỦA BẠN] · [ĐỊA CHỈ CƠ SỞ] · 10 / 12 phòng đang thuê</div>
       </div>
       <div style="display: flex; flex-wrap: wrap; gap: 8px">
         <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 16px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font: inherit; font-weight: 600">Apartment 12 phòng</button>
@@ -69,15 +69,16 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           <dt style="color: #55635C">Cọc đang giữ</dt><dd style="margin: 0; text-align: right">{{sel.deposit}}</dd>
           <dt style="color: #55635C">Số người ở</dt><dd style="margin: 0; text-align: right">{{sel.people}}</dd>
           <dt style="color: #55635C">Tạm trú</dt><dd style="margin: 0; text-align: right">{{sel.residence}}</dd>
-          <dt style="color: #55635C">Điện kỳ trước</dt><dd style="margin: 0; text-align: right">{{sel.power}}</dd>
-          <dt style="color: #55635C">Nước kỳ trước</dt><dd style="margin: 0; text-align: right">{{sel.water}}</dd>
-          <dt style="color: #55635C">Công nợ</dt><dd style="margin: 0; font-weight: 700; text-align: right; color: {{sel.noteColor}}">{{sel.debt}}</dd>
+          <dt style="color: #55635C">Điện kỳ 11</dt><dd style="margin: 0; text-align: right">{{sel.power}}</dd>
+          <dt style="color: #55635C">Nước kỳ 11</dt><dd style="margin: 0; text-align: right">{{sel.water}}</dd>
+          <dt style="color: #55635C">Công nợ</dt><dd style="margin: 0; font-weight: 700; text-align: right; color: {{sel.debtColor}}">{{sel.debt}}</dd>
         </dl>
         <div style="display: flex; flex-wrap: wrap; gap: 8px">
-          <button type="button" style="flex: 1 1 130px; min-height: 44px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Xem hợp đồng</button>
-          <button type="button" style="flex: 1 1 130px; min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Hóa đơn của phòng</button>
-          <button type="button" style="flex: 1 1 130px; min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Lập biên bản bàn giao</button>
-          <button type="button" style="flex: 1 1 130px; min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Báo trả phòng</button>
+          <a href="ContractDetail.dc.html" style="flex: 1 1 130px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 0 10px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Xem hợp đồng</a>
+          <a href="InvoiceDetail.dc.html" style="flex: 1 1 130px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 0 10px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Hóa đơn của phòng</a>
+          <a href="Checkin.dc.html" style="flex: 1 1 130px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 0 10px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Lập biên bản bàn giao</a>
+          <a href="MoveOutNotice.dc.html" style="flex: 1 1 130px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 0 10px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Báo trả phòng</a>
+          <a href="Tickets.dc.html" style="flex: 1 1 130px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 0 10px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Sự cố của phòng</a>
         </div>
       </aside>
     </div>
@@ -92,38 +93,37 @@ var picked = (this.state && this.state.picked) || '203';
 var S = {
 ok: { status: 'Đang thuê', bg: '#E2F1ED', fg: '#0B5A4B' },
 late: { status: 'Quá hạn', bg: '#FDE7E4', fg: '#A3261F' },
-end: { status: 'Sắp trả', bg: '#FFF1DC', fg: '#8A4200' },
+end: { status: 'Sắp hết hạn', bg: '#FFF1DC', fg: '#8A4200' },
 free: { status: 'Trống', bg: '#E8EBE9', fg: '#3D4943' }
 };
+function room(code, kind, tenant, rent, note, people, term, deposit, residence, power, water, debt) {
+return { code: code, kind: kind, tenant: tenant, rent: rent, note: note, people: people, term: term, deposit: deposit, residence: residence, power: power, water: water, debt: debt };
+}
 var data = [
-['101', 'ok', 'Nguyễn Hoài An', '5.500.000 ₫', 'HĐ đến 30/06/2027', '0 ₫'],
-['102', 'end', 'Vũ Đức Long', '5.500.000 ₫', 'Hết hạn 16/12/2026', '0 ₫'],
-['103', 'ok', 'Đỗ Thanh Tâm', '5.800.000 ₫', 'HĐ đến 31/03/2027', '0 ₫'],
-['104', 'ok', 'Lê Thu Hà', '5.800.000 ₫', 'HĐ đến 31/08/2027', '0 ₫'],
-['201', 'end', 'Bùi Gia Huy', '6.000.000 ₫', 'Trả phòng 30/11/2026', '0 ₫'],
-['202', 'ok', 'Phạm Quốc Bảo', '6.000.000 ₫', 'HĐ đến 31/05/2027', '0 ₫'],
-['203', 'late', 'Hoàng Mai Chi', '6.000.000 ₫', 'Nợ 6.480.000 ₫', '6.480.000 ₫'],
-['204', 'ok', 'Đặng Anh Tú', '6.200.000 ₫', 'HĐ đến 31/01/2027', '0 ₫'],
-['301', 'ok', 'Trần Minh Khôi', '6.500.000 ₫', 'HĐ đến 30/09/2027', '0 ₫'],
-['304', 'ok', 'Ngô Bảo Trân', '6.500.000 ₫', 'Chưa đăng ký tạm trú', '0 ₫'],
-['305', 'late', 'Lý Nhật Nam', '5.800.000 ₫', 'Nợ 6.120.000 ₫', '6.120.000 ₫'],
-['401', 'free', 'Chưa có khách', 'Niêm yết 7.000.000 ₫', 'Trống từ 01/11/2026', '0 ₫']
+room('101', 'ok', 'Nguyễn Hoài An', '5.500.000 ₫', 'HĐ đến 30/06/2027', '1 người', '01/07/2025 – 30/06/2027', '5.500.000 ₫', 'Đã đăng ký', '112 kWh · 230.000 ₫', '9 m³ · 153.000 ₫', '0 ₫'),
+room('102', 'end', 'Vũ Đức Long', '5.500.000 ₫', 'Hết hạn 31/12/2026 · chưa gia hạn', '1 người', '01/01/2026 – 31/12/2026', '5.500.000 ₫', 'Đã đăng ký 05/01/2026', '96 kWh · 192.000 ₫', '8 m³ · 136.000 ₫', '0 ₫'),
+room('103', 'ok', 'Đỗ Thanh Tâm', '5.800.000 ₫', 'HĐ đến 31/03/2027', '2 người', '01/04/2026 – 31/03/2027', '5.800.000 ₫', 'Đã đăng ký', '141 kWh · 302.500 ₫', '11 m³ · 187.000 ₫', '0 ₫'),
+room('104', 'ok', 'Lê Thu Hà', '5.800.000 ₫', 'HĐ đến 31/08/2027', '2 người', '01/09/2026 – 31/08/2027', '5.800.000 ₫', 'Đã đăng ký', '128 kWh · 270.000 ₫', '10 m³ · 170.000 ₫', '0 ₫'),
+room('201', 'free', 'Chưa có khách', 'Niêm yết 6.000.000 ₫', 'Trống từ 01/12 · khách cũ chờ hoàn cọc', 'Không có', 'Bùi Gia Huy đã trả phòng 30/11/2026 · chờ xử lý cọc', '6.000.000 ₫ · chờ hoàn 4.467.000 ₫', 'Không có', 'Không có hóa đơn kỳ · tính ở quyết toán', 'Không có hóa đơn kỳ · tính ở quyết toán', '0 ₫'),
+room('202', 'ok', 'Phạm Quốc Bảo', '6.000.000 ₫', 'HĐ đến 31/05/2027', '2 người', '01/06/2026 – 31/05/2027', '6.000.000 ₫', 'Đã đăng ký', '133 kWh · 282.500 ₫', '10 m³ · 170.000 ₫', '0 ₫'),
+room('203', 'late', 'Hoàng Mai Chi', '6.000.000 ₫', 'Nợ quá hạn 6.457.500 ₫', '2 người', '01/05/2026 – 30/04/2027', '6.000.000 ₫', 'Đã đăng ký 03/05/2026', '145 kWh · 312.500 ₫', '11 m³ · 187.000 ₫', '13.257.000 ₫ · trong đó quá hạn 6.457.500 ₫'),
+room('204', 'ok', 'Đặng Anh Tú', '6.200.000 ₫', 'HĐ đến 31/01/2027', '1 người', '01/02/2026 – 31/01/2027', '6.200.000 ₫', 'Đã đăng ký', '118 kWh · 245.000 ₫', '9 m³ · 153.000 ₫', '0 ₫'),
+room('301', 'ok', 'Trần Minh Khôi', '6.500.000 ₫', 'HĐ đến 30/09/2027', '2 người', '01/10/2026 – 30/09/2027', '6.500.000 ₫', 'Đã đăng ký', '156 kWh · 340.000 ₫', '12 m³ · 204.000 ₫', '0 ₫'),
+room('304', 'ok', 'Ngô Bảo Trân', '6.500.000 ₫', 'Chưa đăng ký tạm trú', '1 người', '16/11/2026 – 15/11/2027', '6.500.000 ₫', 'Chưa đăng ký', '30 kWh · 60.000 ₫', '2 m³ · 34.000 ₫', '0 ₫'),
+room('305', 'late', 'Lý Nhật Nam', '5.800.000 ₫', 'Nợ quá hạn 6.565.000 ₫', '2 người', '01/08/2026 – 31/07/2027', '5.800.000 ₫', 'Đã đăng ký', '262 kWh · 636.000 ₫', '10 m³ · 170.000 ₫', '13.471.000 ₫ · trong đó quá hạn 6.565.000 ₫'),
+room('401', 'free', 'Chưa có khách', 'Niêm yết 7.000.000 ₫', 'Trống từ 01/11 · có hợp đồng nháp', 'Không có', 'Nháp: Mai Khánh Linh · 10/12/2026 – 09/12/2027', '0 ₫', 'Không có', 'Không có', 'Không có', '0 ₫')
 ];
 var rooms = data.map(function (d) {
-var s = S[d[1]];
-var isSel = d[0] === picked;
+var s = S[d.kind];
+var isSel = d.code === picked;
 return {
-code: d[0], status: s.status, bg: s.bg, fg: s.fg, tenant: d[2], rent: d[3], note: d[4], debt: d[5],
-noteColor: d[1] === 'late' ? '#A3261F' : (d[1] === 'end' ? '#8A4200' : '#55635C'),
+code: d.code, status: s.status, bg: s.bg, fg: s.fg, tenant: d.tenant, rent: d.rent, note: d.note, debt: d.debt,
+noteColor: d.kind === 'late' ? '#A3261F' : (d.kind === 'end' ? '#8A4200' : '#55635C'),
+debtColor: d.kind === 'late' ? '#A3261F' : '#17211D',
 border: isSel ? '#0E6B5A' : '#DDE3DE',
 pressed: isSel ? 'true' : 'false',
-term: d[1] === 'free' ? 'Không có' : '01/03/2026 – ' + (d[4].indexOf('/') > 0 ? d[4].slice(-10) : '28/02/2027'),
-deposit: d[1] === 'free' ? '0 ₫' : d[3],
-people: d[1] === 'free' ? '0' : '2 người',
-residence: d[0] === '304' ? 'Chưa đăng ký' : (d[1] === 'free' ? 'Không có' : 'Đã đăng ký'),
-power: d[1] === 'free' ? 'Không có' : '138 kWh',
-water: d[1] === 'free' ? 'Không có' : '10 m³',
-pick: function () { self.setState({ picked: d[0] }); }
+term: d.term, deposit: d.deposit, people: d.people, residence: d.residence, power: d.power, water: d.water,
+pick: function () { self.setState({ picked: d.code }); }
 };
 });
 var sel = rooms.filter(function (r) { return r.code === picked; })[0] || rooms[0];

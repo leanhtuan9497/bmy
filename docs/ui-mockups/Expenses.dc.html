@@ -33,20 +33,30 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
         <h1 style="margin: 0; font-size: 26px; font-weight: 700">Chi phí · tháng 11/2026</h1>
         <div style="color: #55635C">Mọi cơ sở · mỗi khoản gắn với một phòng hoặc một cơ sở, từ đó biết thuộc chủ nhà nào</div>
       </div>
-      <button type="button" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Ghi khoản chi</button>
+      <a href="ExpenseForm.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Ghi khoản chi</a>
     </header>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+      <div role="group" aria-label="Chọn tháng" style="display: flex; align-items: center; gap: 8px">
+        <button type="button" aria-label="Tháng trước, tháng 10/2026" style="min-width: 44px; min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-size: 18px; font-weight: 600">‹</button>
+        <div style="min-width: 132px; text-align: center; font-weight: 700">Tháng 11/2026</div>
+        <button type="button" aria-label="Tháng sau, tháng 12/2026" style="min-width: 44px; min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-size: 18px; font-weight: 600">›</button>
+      </div>
+      <div><label for="f1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Cơ sở</label><select id="f1" style="min-width: 180px; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Mọi cơ sở</option><option>Apartment 12 phòng</option><option>Villa 3 phòng ngủ</option></select></div>
+      <div><label for="f2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chủ nhà</label><select id="f2" style="min-width: 180px; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Mọi chủ nhà</option><option>[TÊN CỦA BẠN]</option><option>[TÊN CHỦ NHÀ KHÁC]</option></select></div>
+    </div>
 
     <section aria-label="Tổng hợp tháng" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
       <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Tổng chi</div><div style="font-size: 26px; font-weight: 700">7.250.000 ₫</div><div style="color: #55635C">6 khoản</div></div>
-      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Vận hành chung</div><div style="font-size: 26px; font-weight: 700">3.950.000 ₫</div><div style="color: #55635C">Điện chung, internet, vệ sinh</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Vận hành chung</div><div style="font-size: 26px; font-weight: 700">3.950.000 ₫</div><div style="color: #55635C">3 khoản · điện chung, internet, vệ sinh</div></div>
       <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Sửa chữa và bảo trì</div><div style="font-size: 26px; font-weight: 700">3.300.000 ₫</div><div style="color: #55635C">3 khoản · 2 khoản từ sự cố</div></div>
-      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Thu về trừ chi phí</div><div style="font-size: 26px; font-weight: 700">61.150.000 ₫</div><div style="color: #55635C">Đã thu 68.400.000 ₫</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Ai chịu</div><div style="font-size: 20px; font-weight: 700">Chủ nhà 7.130.000 ₫</div><div style="font-weight: 600">Khách 120.000 ₫</div><div style="color: #55635C">Đã tính vào hóa đơn kỳ 11 của P.102</div></div>
     </section>
 
     <section aria-labelledby="ex-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
-      <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE"><h2 id="ex-h" style="margin: 0; font-size: 17px; font-weight: 700">Các khoản chi</h2></div>
+      <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE"><h2 id="ex-h" style="margin: 0; font-size: 17px; font-weight: 700">Các khoản chi</h2><div style="color: #55635C">Khoản chi đã ghi không sửa số tiền được. Muốn sửa thì hủy (ghi đảo) rồi ghi lại.</div></div>
       <div style="overflow-x: auto">
-        <table style="width: 100%; min-width: 780px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+        <table style="width: 100%; min-width: 820px; border-collapse: collapse; font-variant-numeric: tabular-nums">
           <thead>
             <tr style="text-align: left; color: #55635C; font-size: 13px">
               <th scope="col" style="padding: 10px 20px; font-weight: 600">Ngày</th>
@@ -54,23 +64,25 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Loại</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Gắn với</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Chứng từ</th>
-              <th scope="col" style="padding: 10px 20px; font-weight: 600; text-align: right">Số tiền</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600; text-align: right">Số tiền</th>
+              <th scope="col" style="padding: 10px 20px 10px 12px; font-weight: 600"><span style="position: absolute; left: -9999px">Thao tác</span></th>
             </tr>
           </thead>
           <tbody>
             <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
               <tr style="border-top: 1px solid #EDF0ED">
                 <td style="padding: 12px 20px; white-space: nowrap">{{r.date}}</td>
-                <th scope="row" style="padding: 12px; text-align: left; font-weight: 600">{{r.name}}<div style="font-weight: 400; color: #55635C; font-size: 13px">{{r.note}}</div></th>
+                <th scope="row" style="padding: 12px; text-align: left; font-weight: 600">{{r.name}}<div style="font-weight: 400; color: #55635C; font-size: 13px">{{r.note}} <a href="TicketDetail.dc.html" aria-hidden="{{r.linkHidden}}" tabindex="{{r.linkTab}}" aria-label="{{r.linkLabel}}" style="font-weight: 600">{{r.link}}</a></div></th>
                 <td style="padding: 12px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #E8EBE9; color: #3D4943">{{r.kind}}</span></td>
                 <td style="padding: 12px">{{r.target}}</td>
                 <td style="padding: 12px">{{r.proof}}</td>
-                <td style="padding: 12px 20px; text-align: right; font-weight: 700; white-space: nowrap">{{r.amount}}</td>
+                <td style="padding: 12px; text-align: right; font-weight: 700; white-space: nowrap">{{r.amount}}</td>
+                <td style="padding: 12px 20px 12px 12px; text-align: right"><a href="Expenses.dc.html" aria-label="{{r.cancelLabel}}" style="font-size: 13px; font-weight: 600">Hủy</a></td>
               </tr>
             </sc-for>
           </tbody>
           <tfoot>
-            <tr style="border-top: 2px solid #DDE3DE; font-weight: 700"><th scope="row" colspan="5" style="padding: 14px 20px; text-align: left">Tổng tháng 11</th><td style="padding: 14px 20px; text-align: right">7.250.000 ₫</td></tr>
+            <tr style="border-top: 2px solid #DDE3DE; font-weight: 700"><th scope="row" colspan="5" style="padding: 14px 20px; text-align: left">Tổng tháng 11</th><td style="padding: 14px 12px; text-align: right; white-space: nowrap">7.250.000 ₫</td><td></td></tr>
           </tfoot>
         </table>
       </div>
@@ -81,17 +93,24 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
 class Component extends DCLogic {
 renderVals() {
-function r(date, name, note, kind, target, proof, amount) {
-return { date: date, name: name, note: note, kind: kind, target: target, proof: proof, amount: amount };
+function r(date, name, note, kind, target, proof, amount, fromTicket) {
+return {
+date: date, name: name, note: note, kind: kind, target: target, proof: proof, amount: amount,
+link: fromTicket ? 'sự cố' : '',
+linkLabel: fromTicket ? 'Mở sự cố sinh ra khoản chi: ' + name : '',
+linkHidden: fromTicket ? 'false' : 'true',
+linkTab: fromTicket ? '0' : '-1',
+cancelLabel: 'Hủy khoản chi ' + name + ' ngày ' + date
+};
 }
 return {
 rows: [
-r('20/11', 'Bảo trì máy bơm nước', 'Thay phớt và vệ sinh bồn', 'Bảo trì', 'Apartment (cả tòa)', 'Có ảnh hóa đơn', '3.000.000 ₫'),
-r('15/11', 'Điện khu vực chung', 'Hành lang, máy bơm, camera', 'Vận hành', 'Apartment (cả tòa)', 'Có ảnh hóa đơn', '1.870.000 ₫'),
-r('13/11', 'Sửa vòi sen', 'Từ sự cố khách báo ngày 12/11', 'Sửa chữa', 'P.203', 'Có ảnh', '180.000 ₫'),
-r('09/11', 'Thay bản lề tủ quần áo', 'Lỗi do khách, đã tính vào hóa đơn', 'Sửa chữa', 'P.102', 'Có ảnh', '120.000 ₫'),
-r('05/11', 'Internet tháng 11', 'Gói dùng chung cả tòa', 'Vận hành', 'Apartment (cả tòa)', 'Chưa có', '880.000 ₫'),
-r('03/11', 'Vệ sinh khu vực chung', 'Thuê ngoài, 4 buổi', 'Vận hành', 'Apartment (cả tòa)', 'Có ảnh', '1.200.000 ₫')
+r('20/11', 'Bảo trì máy bơm nước', 'Thay phớt và vệ sinh bồn', 'Bảo trì', 'Apartment (cả tòa)', 'Có ảnh hóa đơn', '3.000.000 ₫', false),
+r('15/11', 'Điện khu vực chung', 'Hành lang, máy bơm, camera', 'Vận hành', 'Apartment (cả tòa)', 'Có ảnh hóa đơn', '1.870.000 ₫', false),
+r('13/11', 'Sửa vòi sen', 'Chủ nhà chịu · khách báo ngày 12/11 · từ', 'Sửa chữa', 'P.203', 'Có ảnh', '180.000 ₫', true),
+r('09/11', 'Thay bản lề tủ quần áo', 'Lỗi do khách, đã tính vào hóa đơn kỳ 11 của P.102 · từ', 'Sửa chữa', 'P.102', 'Có ảnh', '120.000 ₫', true),
+r('05/11', 'Internet tháng 11', 'Gói dùng chung cả tòa', 'Vận hành', 'Apartment (cả tòa)', 'Chưa có', '880.000 ₫', false),
+r('03/11', 'Vệ sinh khu vực chung', 'Thuê ngoài, 4 buổi', 'Vận hành', 'Apartment (cả tòa)', 'Có ảnh', '1.200.000 ₫', false)
 ]
 };
 }

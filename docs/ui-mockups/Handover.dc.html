@@ -33,18 +33,22 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
         <h1 style="margin: 0; font-size: 26px; font-weight: 700">Biên bản trả phòng · P.201</h1>
         <div style="color: #55635C">Bùi Gia Huy · nhận phòng 01/03/2026 · trả phòng 30/11/2026</div>
       </div>
-      <span style="padding: 4px 12px; border-radius: 999px; font-weight: 600; background: #FFF1DC; color: #8A4200">Chờ khách ký</span>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <span style="padding: 4px 12px; border-radius: 999px; font-weight: 600; background: #FFF1DC; color: #8A4200">Chờ khách ký</span>
+        <a href="HandoverMobile.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 600; text-decoration: none">Mở trên điện thoại</a>
+      </div>
     </header>
 
     <section aria-labelledby="cmp-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
       <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
-        <h2 id="cmp-h" style="margin: 0; font-size: 17px; font-weight: 700">So sánh lúc nhận và lúc trả</h2>
+        <h2 id="cmp-h" style="margin: 0; font-size: 17px; font-weight: 700">So sánh lúc nhận và lúc trả, theo khu vực</h2>
       </div>
       <div style="overflow-x: auto">
-        <table style="width: 100%; min-width: 820px; border-collapse: collapse">
+        <table style="width: 100%; min-width: 900px; border-collapse: collapse">
           <thead>
             <tr style="text-align: left; color: #55635C; font-size: 13px">
-              <th scope="col" style="padding: 10px 20px; font-weight: 600">Hạng mục</th>
+              <th scope="col" style="padding: 10px 20px; font-weight: 600">Khu vực</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Hạng mục</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Lúc nhận · 01/03/2026</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Lúc trả · 30/11/2026</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Đánh giá</th>
@@ -54,9 +58,10 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           <tbody>
             <sc-for list="{{ items }}" as="i" hint-placeholder-count="6">
               <tr style="border-top: 1px solid #EDF0ED; background: {{i.rowBg}}">
-                <th scope="row" style="padding: 12px 20px; text-align: left; font-weight: 700">{{i.name}}</th>
-                <td style="padding: 12px"><div style="display: flex; align-items: center; gap: 10px"><div role="img" aria-label="Ảnh lúc nhận" style="flex: 0 0 56px; height: 44px; border-radius: 6px; background: #CBD5CF"></div><span>{{i.before}}</span></div></td>
-                <td style="padding: 12px"><div style="display: flex; align-items: center; gap: 10px"><div role="img" aria-label="Ảnh lúc trả" style="flex: 0 0 56px; height: 44px; border-radius: 6px; background: #CBD5CF"></div><span>{{i.after}}</span></div></td>
+                <td style="padding: 12px 20px; font-weight: 600; color: {{i.areaFg}}; white-space: nowrap">{{i.area}}</td>
+                <th scope="row" style="padding: 12px; text-align: left; font-weight: 700">{{i.name}}</th>
+                <td style="padding: 12px"><div style="display: flex; align-items: center; gap: 10px"><div role="img" aria-label="Chỗ đặt ảnh lúc nhận, chụp 01/03" style="flex: 0 0 72px; height: 44px; border: 2px dashed #8A968F; border-radius: 6px; background: #F4F6F3; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #3D4943">ảnh 01/03</div><span>{{i.before}}</span></div></td>
+                <td style="padding: 12px"><div style="display: flex; align-items: center; gap: 10px"><div role="img" aria-label="Chỗ đặt ảnh lúc trả, chụp 30/11" style="flex: 0 0 72px; height: 44px; border: 2px dashed #8A968F; border-radius: 6px; background: #F4F6F3; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #3D4943">ảnh 30/11</div><span>{{i.after}}</span></div></td>
                 <td style="padding: 12px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{i.bg}}; color: {{i.fg}}">{{i.verdict}}</span></td>
                 <td style="padding: 12px 20px; text-align: right; font-weight: 600; white-space: nowrap">{{i.cost}}</td>
               </tr>
@@ -70,21 +75,22 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       <section aria-labelledby="mt-h" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
         <h2 id="mt-h" style="margin: 0 0 10px; font-size: 17px; font-weight: 700">Chỉ số cuối</h2>
         <dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px">
-          <dt>Điện · kỳ trước 5.210</dt><dd style="margin: 0; font-weight: 600; text-align: right">5.475 · dùng 265 kWh</dd>
-          <dt>Nước · kỳ trước 402</dt><dd style="margin: 0; font-weight: 600; text-align: right">416 · dùng 14 m³</dd>
+          <dt>Điện · 25/10: 5.210</dt><dd style="margin: 0; font-weight: 600; text-align: right">5.475 · dùng 265 kWh</dd>
+          <dt>Nước · 25/10: 402</dt><dd style="margin: 0; font-weight: 600; text-align: right">416 · dùng 14 m³</dd>
         </dl>
         <div style="margin-top: 10px; color: #55635C">Ảnh đồng hồ chụp lúc 09:40 ngày 30/11/2026.</div>
       </section>
       <section aria-labelledby="sg-h" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 10px">
         <h2 id="sg-h" style="margin: 0; font-size: 17px; font-weight: 700">Chữ ký của khách</h2>
         <div role="img" aria-label="Ô để khách ký trên màn hình" style="flex: 1 1 auto; min-height: 96px; border: 2px dashed #8A968F; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #3D4943; font-weight: 600">Khách ký tại đây</div>
+        <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Ký và khóa biên bản</button>
         <div style="color: #55635C">Sau khi ký, biên bản bị khóa và không sửa được nữa.</div>
       </section>
       <section aria-labelledby="nx-h" style="flex: 1 1 260px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 10px">
         <h2 id="nx-h" style="margin: 0; font-size: 17px; font-weight: 700">Tổng khấu trừ</h2>
         <div style="font-size: 26px; font-weight: 700">350.000 ₫</div>
         <div style="color: #55635C">Hao mòn tự nhiên không bị trừ cọc.</div>
-        <a href="Settlement.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 700; text-decoration: none">Sang quyết toán</a>
+        <a href="Settlement.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 600; text-decoration: none">Sang quyết toán</a>
       </section>
     </div>
   </main>
@@ -96,17 +102,17 @@ renderVals() {
 var ok = { verdict: 'Bình thường', bg: '#E2F1ED', fg: '#0B5A4B', rowBg: '#FFFFFF' };
 var wear = { verdict: 'Hao mòn tự nhiên', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF' };
 var dmg = { verdict: 'Hư hỏng do khách', bg: '#FDE7E4', fg: '#A3261F', rowBg: '#FFF8F7' };
-function i(v, name, before, after, cost) {
-return { verdict: v.verdict, bg: v.bg, fg: v.fg, rowBg: v.rowBg, name: name, before: before, after: after, cost: cost };
+function i(v, area, first, name, before, after, cost) {
+return { verdict: v.verdict, bg: v.bg, fg: v.fg, rowBg: v.rowBg, area: area, areaFg: first ? '#17211D' : '#8A968F', name: name, before: before, after: after, cost: cost };
 }
 return {
 items: [
-i(ok, 'Giường và nệm', 'Tốt', 'Tốt', '0 ₫'),
-i(ok, 'Máy lạnh', 'Chạy tốt', 'Chạy tốt', '0 ₫'),
-i(dmg, 'Rèm cửa', 'Mới', 'Rách một bên', '350.000 ₫'),
-i(wear, 'Tường', 'Sơn mới', 'Vài vết xước nhẹ', '0 ₫'),
-i(ok, 'Tủ quần áo', 'Tốt', 'Tốt', '0 ₫'),
-i(ok, 'Chìa khóa (2 chiếc)', 'Đã giao 2', 'Đã nhận lại 2', '0 ₫')
+i(ok, 'Phòng ngủ', true, 'Giường và nệm', 'Tốt', 'Tốt', '0 ₫'),
+i(ok, 'Phòng ngủ', false, 'Tủ quần áo', 'Tốt', 'Tốt', '0 ₫'),
+i(dmg, 'Phòng ngủ', false, 'Rèm cửa', 'Mới', 'Rách một bên', '350.000 ₫'),
+i(wear, 'Phòng ngủ', false, 'Tường', 'Sơn mới', 'Vài vết xước nhẹ', '0 ₫'),
+i(ok, 'Thiết bị điện', true, 'Máy lạnh', 'Chạy tốt', 'Chạy tốt', '0 ₫'),
+i(ok, 'Giao nhận', true, 'Chìa khóa (2 chiếc)', 'Đã giao 2', 'Đã nhận lại 2', '0 ₫')
 ]
 };
 }

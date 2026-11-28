@@ -31,7 +31,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
     <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
       <div>
         <h1 style="margin: 0; font-size: 26px; font-weight: 700">Hợp đồng</h1>
-        <div style="color: #55635C">Mọi cơ sở · 12 đang hiệu lực · 1 sắp hết hạn · 1 đã báo trả phòng</div>
+        <div style="color: #55635C">Mọi cơ sở · 11 đang hiệu lực · 1 sắp hết hạn · 1 chờ xử lý cọc</div>
       </div>
       <div style="display: flex; flex-wrap: wrap; gap: 8px">
         <a href="ImportContract.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 600; text-decoration: none">Nhập hợp đồng đang chạy</a>
@@ -45,7 +45,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
         <a role="tab" aria-selected="false" href="Tenants.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Khách thuê</a>
       </div>
       <div role="group" aria-label="Lọc theo trạng thái" style="display: flex; flex-wrap: wrap; gap: 8px">
-        <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 14px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font: inherit; font-weight: 600">Đang chạy · 13</button>
+        <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 14px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font: inherit; font-weight: 600">Đang chạy · 12</button>
         <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Nháp · 1</button>
         <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Đã kết thúc · 3</button>
       </div>
@@ -65,7 +65,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
             </tr>
           </thead>
           <tbody>
-            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="13">
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="12">
               <tr style="border-top: 1px solid #EDF0ED; background: {{r.rowBg}}">
                 <th scope="row" style="text-align: left; padding: 11px 20px; font-weight: 400"><span style="font-weight: 700">{{r.code}}</span> · {{r.tenant}}</th>
                 <td style="padding: 11px 12px">{{r.term}}</td>
@@ -86,14 +86,14 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 class Component extends DCLogic {
 renderVals() {
 var ok = { state: 'Đang hiệu lực', bg: '#E2F1ED', fg: '#0B5A4B', rowBg: '#FFFFFF', action: 'Xem', href: 'ContractDetail.dc.html' };
-var soon = { state: 'Hết hạn sau 21 ngày', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1', action: 'Gia hạn', href: 'ContractDetail.dc.html' };
-var out = { state: 'Đã báo trả phòng', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF', action: 'Quyết toán', href: 'Settlement.dc.html' };
+var soon = { state: 'Hết hạn sau 27 ngày', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1', action: 'Gia hạn', href: 'ContractDetail.dc.html' };
+var out = { state: 'Chờ xử lý cọc', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1', action: 'Hoàn cọc', href: 'Settlement.dc.html' };
 function r(s, code, tenant, term, rent) {
 return { state: s.state, bg: s.bg, fg: s.fg, rowBg: s.rowBg, action: s.action, href: s.href, code: code, tenant: tenant, term: term, rent: rent, deposit: rent };
 }
 return {
 rows: [
-r(soon, 'P.102', 'Vũ Đức Long', '17/12/2025 – 16/12/2026', '5.500.000 ₫'),
+r(soon, 'P.102', 'Vũ Đức Long', '01/01/2026 – 31/12/2026', '5.500.000 ₫'),
 r(out, 'P.201', 'Bùi Gia Huy', '01/03/2026 – 30/11/2026', '6.000.000 ₫'),
 r(ok, 'P.101', 'Nguyễn Hoài An', '01/07/2025 – 30/06/2027', '5.500.000 ₫'),
 r(ok, 'P.103', 'Đỗ Thanh Tâm', '01/04/2026 – 31/03/2027', '5.800.000 ₫'),
@@ -102,7 +102,7 @@ r(ok, 'P.202', 'Phạm Quốc Bảo', '01/06/2026 – 31/05/2027', '6.000.000 �
 r(ok, 'P.203', 'Hoàng Mai Chi', '01/05/2026 – 30/04/2027', '6.000.000 ₫'),
 r(ok, 'P.204', 'Đặng Anh Tú', '01/02/2026 – 31/01/2027', '6.200.000 ₫'),
 r(ok, 'P.301', 'Trần Minh Khôi', '01/10/2026 – 30/09/2027', '6.500.000 ₫'),
-r(ok, 'P.304', 'Ngô Bảo Trân', '18/11/2026 – 17/11/2027', '6.500.000 ₫'),
+r(ok, 'P.304', 'Ngô Bảo Trân', '16/11/2026 – 15/11/2027', '6.500.000 ₫'),
 r(ok, 'P.305', 'Lý Nhật Nam', '01/08/2026 – 31/07/2027', '5.800.000 ₫'),
 r(ok, 'Villa', 'Gia đình ông Park', '01/09/2026 – 28/02/2027', '45.000.000 ₫')
 ]

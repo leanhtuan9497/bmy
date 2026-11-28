@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Sổ cái</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <a href="Reconcile.dc.html" style="font-weight: 600">‹ Thu tiền và đối soát</a>
+      <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">Sổ cái</h1>
+      <div style="color: #55635C">Ghi kép, chỉ thêm. Sai thì ghi đảo, không sửa và không xóa.</div>
+    </header>
+
+    <section aria-label="Bộ lọc" style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 14px 20px">
+      <div><label for="f-from" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Từ ngày</label><input id="f-from" type="text" value="01/11/2026" style="box-sizing: border-box; width: 130px; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+      <div><label for="f-to" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Đến ngày</label><input id="f-to" type="text" value="04/12/2026" style="box-sizing: border-box; width: 130px; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+      <div><label for="f-fac" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Cơ sở</label><select id="f-fac" style="height: 44px; padding: 0 12px; border: 1px solid #8A968F; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit"><option selected>Tất cả cơ sở</option><option>Apartment 12 phòng</option><option>Villa 3 phòng ngủ</option></select></div>
+      <div><label for="f-own" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chủ nhà</label><select id="f-own" style="height: 44px; padding: 0 12px; border: 1px solid #8A968F; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit"><option selected>Tất cả chủ nhà</option><option>[TÊN CỦA BẠN]</option><option>[TÊN CHỦ NHÀ KHÁC]</option></select></div>
+      <div><label for="f-acc" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tài khoản</label><select id="f-acc" style="height: 44px; padding: 0 12px; border: 1px solid #8A968F; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit"><option selected>Tất cả tài khoản</option><option>Phải thu của khách</option><option>Tiền mặt</option><option>Ngân hàng</option><option>Doanh thu</option><option>Cọc đang giữ</option><option>Tiền khách trả thừa</option><option>Chi phí</option></select></div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-labelledby="e-h" style="flex: 3 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
+          <h2 id="e-h" style="margin: 0; font-size: 17px; font-weight: 700">Bút toán</h2>
+          <span style="color: #55635C">Trích 9 bút toán để minh họa · mới nhất ở trên</span>
+        </div>
+        <div style="overflow-x: auto">
+          <table style="width: 100%; min-width: 900px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+            <thead>
+              <tr style="text-align: left; color: #55635C; font-size: 13px">
+                <th scope="col" style="padding: 10px 12px 10px 20px; font-weight: 600">Thời điểm</th>
+                <th scope="col" style="padding: 10px 12px; font-weight: 600">Diễn giải</th>
+                <th scope="col" style="padding: 10px 12px; font-weight: 600">Nợ</th>
+                <th scope="col" style="padding: 10px 12px; font-weight: 600">Có</th>
+                <th scope="col" style="padding: 10px 12px; font-weight: 600; text-align: right">Số tiền</th>
+                <th scope="col" style="padding: 10px 12px; font-weight: 600">Phòng</th>
+                <th scope="col" style="padding: 10px 12px; font-weight: 600">Người ghi</th>
+                <th scope="col" style="padding: 10px 20px 10px 12px; font-weight: 600">Chứng từ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{ entries }}" as="e" hint-placeholder-count="9">
+                <tr style="border-top: 1px solid #EDF0ED; vertical-align: top; background: {{e.rowBg}}">
+                  <td style="padding: 10px 12px 10px 20px; white-space: nowrap; border-left: 4px solid {{e.edge}}">{{e.when}}</td>
+                  <th scope="row" style="padding: 10px 12px; text-align: left; font-weight: 600"><span style="text-decoration: {{e.strike}}">{{e.what}}</span> <span style="display: {{e.tagShow}}; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{e.tagBg}}; color: {{e.tagFg}}">{{e.tag}}</span><div style="font-weight: 400; font-size: 13px; color: #55635C">{{e.ref}}</div></th>
+                  <td style="padding: 10px 12px">{{e.debit}}</td>
+                  <td style="padding: 10px 12px">{{e.credit}}</td>
+                  <td style="padding: 10px 12px; text-align: right; font-weight: 700; white-space: nowrap">{{e.amount}}</td>
+                  <td style="padding: 10px 12px; white-space: nowrap">{{e.room}}</td>
+                  <td style="padding: 10px 12px">{{e.by}}</td>
+                  <td style="padding: 10px 20px 10px 12px"><a href="{{e.docHref}}" style="font-weight: 600; white-space: nowrap">{{e.doc}}</a></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <aside aria-labelledby="b-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px">
+          <h2 id="b-h" style="margin: 0; font-size: 17px; font-weight: 700">Số dư các tài khoản</h2>
+          <div style="color: #55635C; margin-bottom: 6px">Tại 04/12/2026 10:30</div>
+          <sc-for list="{{ accounts }}" as="a" hint-placeholder-count="6">
+            <div style="display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #EDF0ED">
+              <div><div style="font-weight: 600">{{a.name}}</div><div style="font-size: 13px; color: #55635C">{{a.kind}}</div></div>
+              <div style="text-align: right; font-weight: {{a.weight}}; color: {{a.fg}}; font-variant-numeric: tabular-nums">{{a.balance}}</div>
+            </div>
+          </sc-for>
+        </aside>
+
+        <aside role="note" aria-label="Cách dùng màn này" style="background: #E8EBE9; border: 1px solid #DDE3DE; border-radius: 12px; padding: 14px 18px; color: #3D4943">
+          <div style="font-weight: 700; margin-bottom: 4px">Màn này chỉ để xem và đối chiếu</div>
+          <div>Mọi bút toán sinh ra từ nghiệp vụ ở màn khác: phát hành hóa đơn, ghi thu, nạp sao kê, quyết toán, ghi chi. Không có nút tạo hay sửa bút toán ở đây.</div>
+          <div style="margin-top: 6px">Nút "Ghi đảo" nằm ở <a href="InvoiceDetail.dc.html">chi tiết hóa đơn</a> và ở <a href="Reconcile.dc.html">danh sách tiền về</a>.</div>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+function fmt(n) { return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫'; }
+var me = '[TÊN CỦA BẠN]';
+var auto = 'Hệ thống · nạp sao kê';
+// kind: '' bình thường, 'reversed' dòng gốc đã bị ghi đảo, 'reversal' dòng ghi đảo
+function e(kind, when, what, ref, debit, credit, amount, room, by, doc, docHref) {
+var pair = kind !== '';
+return {
+when: when, what: what, ref: ref, debit: debit, credit: credit, amount: fmt(amount), room: room, by: by, doc: doc, docHref: docHref,
+tag: kind === 'reversed' ? 'Đã ghi đảo' : (kind === 'reversal' ? 'Ghi đảo' : ''),
+tagShow: pair ? 'inline-block' : 'none',
+tagBg: kind === 'reversal' ? '#FDE7E4' : '#E8EBE9',
+tagFg: kind === 'reversal' ? '#A3261F' : '#3D4943',
+strike: kind === 'reversed' ? 'line-through' : 'none',
+rowBg: pair ? '#FFF7F5' : '#FFFFFF',
+edge: pair ? '#A3261F' : '#FFFFFF'
+};
+}
+// Bút toán theo du-lieu-mau.md, mục 12
+var entries = [
+e('', '04/12 10:02', 'Thu HD2611P301, sao kê', '', 'Ngân hàng', 'Phải thu của khách', 7344000, 'P.301', auto, 'Lần nạp 04/12', 'StatementImport.dc.html'),
+e('', '03/12 20:41', 'Thu HD2611P104, sao kê', '', 'Ngân hàng', 'Phải thu của khách', 6540000, 'P.104', auto, 'Lần nạp 04/12', 'StatementImport.dc.html'),
+e('', '03/12 08:30', 'Thu HD2611P202, ghi tay', 'Chuyển khoản, chưa nạp sao kê lúc ghi', 'Ngân hàng', 'Phải thu của khách', 6752500, 'P.202', me, 'Tiền về', 'Reconcile.dc.html'),
+e('reversal', '01/12 15:25', 'Ghi đảo bút toán 01/12 15:10', 'Đảo dòng ngay bên dưới. Lý do: ghi thu tay nhầm cho HD2611P204, khách đã chuyển khoản.', 'Phải thu của khách', 'Tiền mặt', 6898000, 'P.204', me, 'Tiền về', 'Reconcile.dc.html'),
+e('reversed', '01/12 15:10', 'Thu HD2611P204, ghi tay tiền mặt', 'Bị đảo bởi bút toán 01/12 15:25 ngay bên trên.', 'Tiền mặt', 'Phải thu của khách', 6898000, 'P.204', me, 'Tiền về', 'Reconcile.dc.html'),
+e('', '01/12 09:00', 'Chi Internet tháng 12', '', 'Chi phí', 'Ngân hàng', 880000, 'Apartment (cả tòa)', me, 'Khoản chi', 'Expenses.dc.html'),
+e('', '30/11 11:20', 'Trừ cọc P.201 vào hóa đơn cuối', '', 'Cọc đang giữ', 'Phải thu của khách', 1533000, 'P.201', me, 'Quyết toán', 'Settlement.dc.html'),
+e('', '30/11 11:20', 'Hóa đơn cuối HDC2611P201', '', 'Phải thu của khách', 'Doanh thu', 1533000, 'P.201', me, 'Quyết toán', 'Settlement.dc.html'),
+e('', '26/11 09:15', 'Phát hành 11 hóa đơn kỳ 11', 'Apartment 10 hóa đơn và Villa 1 hóa đơn', 'Phải thu của khách', 'Doanh thu', 112004500, 'Nhiều phòng', me, 'Kỳ 11/2026', 'Billing.dc.html')
+];
+// Cọc đang giữ = cọc của 11 hợp đồng đang hiệu lực + phần còn giữ của P.201 (du-lieu-mau.md, mục 4 và 7)
+var deposits = [5500000, 5500000, 5800000, 5800000, 6000000, 6000000, 6200000, 6500000, 6500000, 5800000, 45000000];
+var held = 4467000;
+deposits.forEach(function (d) { held += d; });
+function acc(name, kind, balance) {
+return { name: name, kind: kind, balance: balance === null ? 'xem theo khoảng ngày' : fmt(balance),
+weight: balance === null ? 400 : 700, fg: balance === null ? '#55635C' : '#17211D' };
+}
+var accounts = [
+acc('Phải thu của khách', 'Tài sản', 26728000),
+acc('Tiền mặt và ngân hàng', 'Tài sản', null),
+acc('Doanh thu', 'Doanh thu', null),
+acc('Cọc đang giữ', 'Nợ phải trả · 12 hợp đồng', held),
+acc('Tiền khách trả thừa', 'Nợ phải trả', null),
+acc('Chi phí', 'Chi phí', null)
+];
+return { entries: entries, accounts: accounts };
+}
+}
+</script>
+</body>
+</html>

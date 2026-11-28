@@ -43,8 +43,9 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
     <div style="display: flex; flex-wrap: wrap; gap: 16px; color: #3D4943">
       <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: #0E6B5A"></span>Hợp đồng dài hạn</span>
       <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: #F2C879; border: 1px solid #8A4200"></span>Sắp kết thúc</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: #E8EBE9; border: 1px solid #8A968F"></span>Đã kết thúc</span>
       <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; background: #1D4F91"></span>Đặt ngắn hạn (phần 2)</span>
-      <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 2px; height: 16px; background: #A3261F"></span>Hôm nay 25/11</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 2px; height: 16px; background: #A3261F"></span>Hôm nay 04/12</span>
     </div>
 
     <section aria-label="Lịch chiếm chỗ theo phòng" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; overflow-x: auto">
@@ -69,7 +70,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
             <div style="flex: 1 1 auto; position: relative; background-image: linear-gradient(to right, #EDF0ED 1px, transparent 1px); background-size: 16.6667% 100%">
               <div title="{{r.aTitle}}" style="position: absolute; top: 8px; height: 30px; left: {{r.aLeft}}; width: {{r.aWidth}}; box-sizing: border-box; border-radius: 6px; background: {{r.aBg}}; color: {{r.aFg}}; border: 1px solid {{r.aBorder}}; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.aLabel}}</div>
               <div title="{{r.bTitle}}" style="position: absolute; top: 8px; height: 30px; left: {{r.bLeft}}; width: {{r.bWidth}}; display: {{r.bDisplay}}; box-sizing: border-box; border-radius: 6px; background: {{r.bBg}}; color: {{r.bFg}}; border: 1px solid {{r.bBorder}}; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.bLabel}}</div>
-              <div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: 30.2%; width: 2px; background: #A3261F"></div>
+              <div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: 35.16%; width: 2px; background: #A3261F"></div>
             </div>
           </div>
         </sc-for>
@@ -87,23 +88,24 @@ function pct(d) { return (Math.max(0, Math.min(TOTAL, d)) / TOTAL * 100).toFixed
 var K = {
 long: { bg: '#0E6B5A', fg: '#FFFFFF', border: '#0E6B5A' },
 end: { bg: '#F2C879', fg: '#3F2100', border: '#8A4200' },
+done: { bg: '#E8EBE9', fg: '#3D4943', border: '#8A968F' },
 short: { bg: '#1D4F91', fg: '#FFFFFF', border: '#1D4F91' }
 };
 function bar(from, to, kind, label) { return { from: from, to: to, k: K[kind], label: label }; }
 var src = [
-['Villa', 'Nguyên căn · 3 phòng ngủ', bar(0, 151, 'long', 'Gia đình ông Park · đến 28/02'), bar(155, 162, 'short', '7 đêm')],
+['Villa', 'Nguyên căn · 3 phòng ngủ', bar(0, 151, 'long', 'Gia đình ông Park · đến 28/02/2027'), bar(155, 162, 'short', '7 đêm · ví dụ của phần 2')],
 ['P.101', 'Nguyễn Hoài An', bar(0, 182, 'long', 'đến 30/06/2027'), null],
-['P.102', 'Vũ Đức Long', bar(0, 77, 'end', 'hết hạn 16/12'), null],
+['P.102', 'Vũ Đức Long', bar(0, 92, 'end', 'hết hạn 31/12/2026 · chưa gia hạn'), null],
 ['P.103', 'Đỗ Thanh Tâm', bar(0, 182, 'long', 'đến 31/03/2027'), null],
 ['P.104', 'Lê Thu Hà', bar(0, 182, 'long', 'đến 31/08/2027'), null],
-['P.201', 'Bùi Gia Huy', bar(0, 61, 'end', 'trả phòng 30/11'), bar(66, 182, 'long', 'Khách mới từ 06/12')],
+['P.201', 'Trống từ 01/12', bar(0, 61, 'done', 'Bùi Gia Huy · đã trả phòng 30/11'), null],
 ['P.202', 'Phạm Quốc Bảo', bar(0, 182, 'long', 'đến 31/05/2027'), null],
 ['P.203', 'Hoàng Mai Chi', bar(0, 182, 'long', 'đến 30/04/2027'), null],
 ['P.204', 'Đặng Anh Tú', bar(0, 123, 'long', 'đến 31/01/2027'), null],
 ['P.301', 'Trần Minh Khôi', bar(0, 182, 'long', 'đến 30/09/2027'), null],
-['P.304', 'Ngô Bảo Trân', bar(48, 182, 'long', 'từ 18/11 · đến 17/11/2027'), null],
+['P.304', 'Ngô Bảo Trân', bar(46, 182, 'long', 'từ 16/11 · đến 15/11/2027'), null],
 ['P.305', 'Lý Nhật Nam', bar(0, 182, 'long', 'đến 31/07/2027'), null],
-['P.401', 'Trống từ 01/11', bar(0, 31, 'end', 'kết thúc 31/10'), null]
+['P.401', 'Trống từ 01/11', bar(0, 31, 'done', 'kết thúc 31/10'), null]
 ];
 var rows = src.map(function (d) {
 var a = d[2];

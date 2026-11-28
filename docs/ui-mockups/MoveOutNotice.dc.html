@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Báo trả phòng</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #5B6660; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5; padding: 24px 16px; display: flex; align-items: flex-start; justify-content: center">
+  <div role="dialog" aria-modal="true" aria-labelledby="mo-h" style="width: 100%; max-width: 520px; box-sizing: border-box; background: #FFFFFF; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+    <div>
+      <h1 id="mo-h" style="margin: 0; font-size: 20px; font-weight: 700">Báo trả phòng</h1>
+      <div style="color: #55635C">P.201 · Bùi Gia Huy · hợp đồng 01/03/2026 – 30/11/2026</div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+      <div><label for="n1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày khách báo</label><input id="n1" type="text" value="31/10/2026" style="box-sizing: border-box; width: 100%; height: 48px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+      <div><label for="n2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày ra dự kiến</label><input id="n2" type="text" value="30/11/2026" style="box-sizing: border-box; width: 100%; height: 48px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+    </div>
+    <div style="color: #55635C">Báo trước 30 ngày. Ngày ra trùng ngày kết thúc hợp đồng.</div>
+
+    <div><label for="n3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Lý do (tùy chọn)</label><select id="n3" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Không ghi lý do</option><option>Hết hạn hợp đồng, không gia hạn</option><option>Chuyển chỗ ở</option><option>Lý do khác</option></select></div>
+    <div><label for="n4" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ghi chú</label><input id="n4" type="text" placeholder="Ví dụ: khách hẹn giờ bàn giao" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+
+    <section aria-labelledby="mo-do-h" style="background: #E2F1ED; border: 1px solid #B9DAD1; border-radius: 10px; padding: 10px 14px; color: #0B5A4B">
+      <h2 id="mo-do-h" style="margin: 0 0 4px; font-size: 14px; font-weight: 700">Sau khi ghi nhận, hệ thống sẽ</h2>
+      <ul style="margin: 0; padding-left: 18px">
+        <sc-for list="{{ effects }}" as="e" hint-placeholder-count="4">
+          <li>{{e.text}}</li>
+        </sc-for>
+      </ul>
+    </section>
+
+    <div role="note" style="background: #FFF1DC; border: 1px solid #F0CF9B; border-radius: 10px; padding: 10px 14px; color: #5E2E00">Nếu ngày ra trước ngày kết thúc hợp đồng (30/11/2026): hệ thống không tự tính phạt; nếu có, nhập thành khoản phát sinh khi quyết toán.</div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button type="button" style="flex: 2 1 220px; min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Ghi nhận báo trả phòng</button>
+      <a href="ContractDetail.dc.html" style="flex: 1 1 110px; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; box-sizing: border-box; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Hủy</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":760}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+effects: [
+{ text: 'Chuyển hợp đồng sang "đã báo kết thúc".' },
+{ text: 'Hiện P.201 là "sắp trả" trên lịch phòng, từ 01/12/2026 nhận được khách mới.' },
+{ text: 'Kỳ 11/2026 không lập hóa đơn kỳ cho phòng này; điện, nước và phí tính một lần ở quyết toán trả phòng.' },
+{ text: 'Đưa việc "lập biên bản trả phòng" vào danh sách cần chú ý vào ngày ra 30/11/2026.' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

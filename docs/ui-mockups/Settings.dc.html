@@ -28,20 +28,30 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
     <a href="Settings.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Cài đặt</a>
   </nav>
   <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
-    <header>
-      <h1 style="margin: 0; font-size: 26px; font-weight: 700">Cài đặt · Apartment 12 phòng</h1>
-      <div style="color: #55635C">Áp dụng mặc định cho mọi hợp đồng của cơ sở này. Từng hợp đồng có thể sửa riêng.</div>
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700">Cài đặt · Apartment 12 phòng</h1>
+        <div style="color: #55635C">Áp dụng mặc định cho mọi hợp đồng của cơ sở này. Từng hợp đồng có thể sửa riêng.</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <div role="group" aria-label="Chọn cơ sở" style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 16px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font: inherit; font-weight: 600">Apartment 12 phòng</button>
+          <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Villa 3 phòng ngủ</button>
+        </div>
+        <button type="button" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Lưu thay đổi</button>
+      </div>
     </header>
 
     <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
-      <section aria-labelledby="fee-h" style="flex: 3 1 480px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+      <div style="flex: 3 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+      <section aria-labelledby="fee-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
           <h2 id="fee-h" style="margin: 0; font-size: 17px; font-weight: 700">Các khoản phí</h2>
           <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm khoản phí</button>
         </div>
-        <sc-for list="{{ fees }}" as="f" hint-placeholder-count="5">
+        <sc-for list="{{ fees }}" as="f" hint-placeholder-count="4">
           <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #EDF0ED">
-            <div style="flex: 1 1 140px; font-weight: 700">{{f.name}}</div>
+            <div style="flex: 1 1 140px"><div style="font-weight: 700">{{f.name}}</div><div style="color: #55635C; font-size: 13px">{{f.note}}</div></div>
             <div style="flex: 1 1 180px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E8EBE9; color: #3D4943">{{f.how}}</span></div>
             <div style="flex: 1 1 160px; text-align: right">{{f.price}}</div>
             <button type="button" style="min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Sửa</button>
@@ -50,18 +60,32 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
         <div style="padding: 16px 20px 20px">
           <h3 style="margin: 0 0 4px; font-size: 15px; font-weight: 700">Biểu giá điện bậc thang</h3>
           <div style="color: #55635C; margin-bottom: 10px">Hiệu lực từ [NGÀY]. Nhập theo biểu giá hiện hành của ngành điện; hệ thống không tự kiểm tra tính hợp pháp của đơn giá.</div>
+          <div role="note" style="background: #FFF1DC; color: #8A4200; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-weight: 600">Giá mẫu để minh họa, không phải biểu giá thật.</div>
           <div style="overflow-x: auto">
             <table style="width: 100%; min-width: 420px; border-collapse: collapse">
               <thead><tr style="text-align: left; color: #55635C; font-size: 13px"><th scope="col" style="padding: 8px 0; font-weight: 600">Bậc</th><th scope="col" style="padding: 8px 0; font-weight: 600">Từ kWh</th><th scope="col" style="padding: 8px 0; font-weight: 600">Đến kWh</th><th scope="col" style="padding: 8px 0; font-weight: 600; text-align: right">Đơn giá</th></tr></thead>
               <tbody>
-                <sc-for list="{{ tiers }}" as="t" hint-placeholder-count="5">
-                  <tr style="border-top: 1px solid #EDF0ED"><th scope="row" style="padding: 9px 0; text-align: left; font-weight: 600">{{t.n}}</th><td style="padding: 9px 0">{{t.from}}</td><td style="padding: 9px 0">{{t.to}}</td><td style="padding: 9px 0; text-align: right">[ĐƠN GIÁ] ₫</td></tr>
+                <sc-for list="{{ tiers }}" as="t" hint-placeholder-count="3">
+                  <tr style="border-top: 1px solid #EDF0ED"><th scope="row" style="padding: 9px 0; text-align: left; font-weight: 600">{{t.n}}</th><td style="padding: 9px 0">{{t.from}}</td><td style="padding: 9px 0">{{t.to}}</td><td style="padding: 9px 0; text-align: right">{{t.price}}</td></tr>
                 </sc-for>
               </tbody>
             </table>
           </div>
         </div>
       </section>
+
+      <section aria-labelledby="tpl-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+        <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
+          <h2 id="tpl-h" style="margin: 0; font-size: 17px; font-weight: 700">Mẫu văn bản</h2>
+        </div>
+        <sc-for list="{{ templates }}" as="m" hint-placeholder-count="3">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #EDF0ED">
+            <div style="flex: 1 1 240px; min-width: 0"><div style="font-weight: 700">{{m.name}}</div><div style="color: #55635C">{{m.note}}</div></div>
+            <button type="button" style="min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Sửa mẫu</button>
+          </div>
+        </sc-for>
+      </section>
+      </div>
 
       <div style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
         <section aria-labelledby="cyc-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
@@ -76,15 +100,23 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 
         <section aria-labelledby="rem-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 12px">
           <h2 id="rem-h" style="margin: 0 0 4px; font-size: 17px; font-weight: 700">Lịch nhắc đóng tiền</h2>
+          <div style="color: #55635C; margin-bottom: 4px">Số ngày tính từ hạn đóng. Bỏ dấu chọn để tạm tắt một mốc.</div>
           <sc-for list="{{ reminders }}" as="r" hint-placeholder-count="4">
-            <label style="display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid #EDF0ED"><input type="checkbox" checked style="width: 20px; height: 20px"><span style="flex: 1 1 auto"><span style="font-weight: 600">{{r.when}}</span><br><span style="color: #55635C">{{r.what}}</span></span></label>
+            <div style="display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 0; border-bottom: 1px solid #EDF0ED">
+              <input type="checkbox" checked aria-label="{{r.onLabel}}" style="flex: 0 0 auto; width: 20px; height: 20px">
+              <label for="{{r.id}}" style="flex: 0 0 76px; font-weight: 600">{{r.side}}</label>
+              <input id="{{r.id}}" type="text" inputmode="numeric" value="{{r.days}}" style="flex: 0 0 52px; box-sizing: border-box; width: 52px; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 8px; font: inherit; font-weight: 600; text-align: center; color: #17211D">
+              <span style="flex: 0 0 auto">ngày</span>
+              <span style="flex: 1 1 auto; min-width: 0; color: #55635C">{{r.what}}</span>
+            </div>
           </sc-for>
+          <button type="button" style="margin-top: 10px; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm mốc nhắc</button>
         </section>
 
         <section aria-labelledby="bank-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
           <h2 id="bank-h" style="margin: 0 0 8px; font-size: 17px; font-weight: 700">Tài khoản nhận tiền</h2>
           <div style="font-weight: 600">[NGÂN HÀNG CỦA BẠN] · [SỐ TÀI KHOẢN]</div>
-          <div style="color: #55635C">Dùng cho mã QR trên hóa đơn và để khớp tiền về khi bạn nạp tệp sao kê.</div>
+          <div style="color: #55635C">Một tài khoản cho mọi cơ sở ở phần 1. Dùng cho mã QR trên hóa đơn và để khớp tiền về khi bạn nạp tệp sao kê.</div>
         </section>
       </div>
     </div>
@@ -96,24 +128,26 @@ class Component extends DCLogic {
 renderVals() {
 return {
 fees: [
-{ name: 'Điện', how: 'Theo đồng hồ, bậc thang', price: 'Theo biểu giá bên dưới' },
-{ name: 'Nước', how: 'Theo đồng hồ, một giá', price: '[ĐƠN GIÁ] ₫ / m³' },
-{ name: 'Phí dịch vụ', how: 'Cố định mỗi tháng', price: '300.000 ₫ / phòng' },
-{ name: 'Rác', how: 'Theo đầu người', price: '[ĐƠN GIÁ] ₫ / người' },
-{ name: 'Gửi xe', how: 'Cố định mỗi tháng', price: '[ĐƠN GIÁ] ₫ / xe' }
+{ name: 'Điện', how: 'Theo đồng hồ, bậc thang', price: 'Theo biểu giá bên dưới', note: 'Giá mẫu' },
+{ name: 'Nước', how: 'Theo đồng hồ, một giá', price: '17.000 ₫ / m³', note: 'Giá mẫu' },
+{ name: 'Phí dịch vụ', how: 'Cố định mỗi tháng', price: '300.000 ₫ / phòng', note: 'Gồm internet, rác, điện dùng chung' },
+{ name: 'Gửi xe', how: 'Cố định mỗi tháng', price: '100.000 ₫ / xe', note: 'Chưa hợp đồng nào đăng ký' }
 ],
 tiers: [
-{ n: 'Bậc 1', from: '0', to: '[NGƯỠNG]' },
-{ n: 'Bậc 2', from: '[NGƯỠNG]', to: '[NGƯỠNG]' },
-{ n: 'Bậc 3', from: '[NGƯỠNG]', to: '[NGƯỠNG]' },
-{ n: 'Bậc 4', from: '[NGƯỠNG]', to: '[NGƯỠNG]' },
-{ n: 'Bậc 5', from: '[NGƯỠNG]', to: 'trở lên' }
+{ n: 'Bậc 1', from: '0', to: '100', price: '2.000 ₫' },
+{ n: 'Bậc 2', from: '101', to: '200', price: '2.500 ₫' },
+{ n: 'Bậc 3', from: '201', to: 'trở lên', price: '3.000 ₫' }
+],
+templates: [
+{ name: 'Mẫu hợp đồng thuê', note: 'Điền sẵn thông tin khách và phòng khi tạo hợp đồng' },
+{ name: 'Mẫu phụ lục gia hạn', note: 'Dùng khi gia hạn hoặc tăng giá' },
+{ name: 'Mẫu tin nhắn nhắc đóng tiền', note: 'Dùng cho email và cho nút sao chép tin nhắn Zalo' }
 ],
 reminders: [
-{ when: 'Trước hạn 3 ngày', what: 'Nhắc nhẹ kèm đường link hóa đơn' },
-{ when: 'Đúng ngày hạn', what: 'Nhắc hôm nay là hạn đóng' },
-{ when: 'Sau hạn 1 ngày', what: 'Báo quá hạn, hỏi lý do' },
-{ when: 'Sau hạn 7 ngày', what: 'Báo cho bạn để gọi điện trực tiếp' }
+{ id: 'rm1', side: 'Trước hạn', days: '3', what: 'Nhắc nhẹ kèm đường link hóa đơn', onLabel: 'Bật mốc nhắc trước hạn 3 ngày' },
+{ id: 'rm2', side: 'Đúng hạn', days: '0', what: 'Nhắc hôm nay là hạn đóng', onLabel: 'Bật mốc nhắc đúng hạn' },
+{ id: 'rm3', side: 'Sau hạn', days: '1', what: 'Báo quá hạn, hỏi lý do', onLabel: 'Bật mốc nhắc sau hạn 1 ngày' },
+{ id: 'rm4', side: 'Sau hạn', days: '7', what: 'Báo cho bạn để gọi điện trực tiếp', onLabel: 'Bật mốc nhắc sau hạn 7 ngày' }
 ]
 };
 }

@@ -1,0 +1,75 @@
+# 13. Quyết toán trả phòng
+
+| | |
+|---|---|
+| Tệp phác | `docs/ui-mockups/Settlement.dc.html` |
+| Thiết bị | Máy tính |
+| Ai dùng | Quản trị, nhân viên |
+| Dịch vụ cấp dữ liệu | Cho thuê (quyết toán, trạng thái hợp đồng, các bước), Tài chính (hóa đơn cuối, cọc, số dư trả thừa, phiếu xử lý cọc) |
+| Nghiệp vụ liên quan | [Trả phòng và xử lý cọc](../nghiep-vu/06-tra-phong-va-xu-ly-coc.md), [Sửa sai và ghi đảo](../nghiep-vu/12-sua-sai-va-ghi-dao.md) |
+| Thời điểm của dữ liệu mẫu | 04/12/2026 10:30; P.201, quyết toán đã chốt, chưa hoàn cọc (`du-lieu-mau.md`, mục 7) |
+
+## Mục đích
+
+Màn này dẫn người vận hành qua phần tiền của việc trả phòng: xem các khoản khách còn phải trả, chốt quyết toán, rồi xử lý cọc. Ở thời điểm của dữ liệu mẫu, quyết toán đã chốt và việc còn lại là ghi nhận đã hoàn cọc. Thanh bước cho thấy phòng đã trống và hợp đồng đang chờ gì, để không ai tưởng phòng còn bị giữ vì chưa hoàn cọc.
+
+## Mở từ đâu, đi tới đâu
+
+- Mở từ: việc "cọc chờ hoàn" ở Tổng quan; thao tác "Hoàn cọc" ở Danh sách hợp đồng; nút "Sang quyết toán" ở Biên bản trả phòng.
+- Đi tới: Chi tiết hóa đơn (`InvoiceDetail`, "Xem hóa đơn cuối"); Biên bản trả phòng (`Handover`, liên kết ở dòng tiêu đề).
+
+## Hiển thị
+
+| Thông tin | Lấy từ đâu | Ghi chú |
+|---|---|---|
+| Phòng, khách, thời hạn hợp đồng, biên bản trả phòng | Cho thuê | |
+| Dòng trạng thái: hợp đồng chờ xử lý cọc, phòng trống từ ngày nào | Cho thuê: trạng thái hợp đồng, dòng lịch đã đóng | |
+| Thanh 5 bước kèm ngày hoàn thành | Cho thuê (bước 1–3, 5), Tài chính (bước 4) | Báo trả phòng · Biên bản và chỉ số cuối · Chốt quyết toán · Xử lý cọc · Kết thúc hợp đồng |
+| Các khoản còn phải trả: điện, nước, phí dịch vụ, bồi thường, tiền thuê | Trước khi chốt: Cho thuê tính. Sau khi chốt: các dòng của hóa đơn cuối ở Tài chính | Dòng theo đồng hồ kèm chỉ số đầu, cuối và khoảng ngày |
+| Mã hóa đơn cuối, tổng còn phải trả | Tài chính: hóa đơn cuối | |
+| Dòng "Quyết toán đã chốt ngày ..." | Cho thuê | Thay cho nút thêm khoản phát sinh |
+| Xử lý tiền cọc: cọc đang giữ, trừ các khoản, số dư trả thừa, số hoàn cho khách | Tài chính: cọc, số dư trả thừa, phiếu xử lý cọc (mục 7.4) | |
+| Hình thức hoàn | Người dùng chọn | Chuyển khoản hoặc tiền mặt |
+
+## Thao tác
+
+| Thao tác | Điều kiện được làm | Hệ thống làm gì | Ai được làm |
+|---|---|---|---|
+| Thêm khoản phát sinh, chốt quyết toán | Quyết toán chưa chốt (trạng thái này chưa vẽ) | Xem "Quy tắc và kiểm tra" | ADMIN, STAFF |
+| Xem hóa đơn cuối | Quyết toán đã chốt | Mở Chi tiết hóa đơn | ADMIN, STAFF |
+| Ghi nhận đã hoàn cọc | Hợp đồng chờ xử lý cọc; cọc còn dư sau khi trừ | Tài chính ghi biến động hoàn cọc và bút toán, phát sự kiện "cọc đã xử lý xong"; Cho thuê chuyển hợp đồng sang đã kết thúc | ADMIN, STAFF |
+| Ghi nhận khách đã đóng | Cọc không đủ (trạng thái này chỉ có dòng chú thích) | Tài chính ghi thanh toán phần thiếu, rồi như trên | ADMIN, STAFF |
+| Gửi bảng quyết toán cho khách | Quyết toán đã chốt | Gửi email nếu khách có email, hoặc cho sao chép nội dung để tự gửi (đề xuất, theo cách làm ở mục 8.2) | ADMIN, STAFF |
+| Sửa quyết toán đã chốt | Chỉ bằng ghi đảo hóa đơn cuối | Xem nghiệp vụ Sửa sai và ghi đảo | Chỉ ADMIN (mục 6.6) |
+
+## Quy tắc và kiểm tra
+
+- Cho thuê tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, bồi thường nhập tay (mục 8.5, bước 3).
+- Khi chốt, trong cùng một giao dịch: Cho thuê đóng dòng lịch ở ngày ra, chuyển hợp đồng sang "chờ xử lý cọc", phát sự kiện "quyết toán trả phòng đã chốt". Phòng trống từ hôm sau, không chờ hoàn cọc (mục 8.5, bước 4).
+- Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách, hoặc khách đóng thêm nếu thiếu (mục 8.5, bước 5).
+- Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận sự kiện "cọc đã xử lý xong" từ Tài chính (mục 8.5, bước 6).
+- Số dư trả thừa của hợp đồng được hoàn cùng với cọc (mục 7.4).
+- Hóa đơn đã phát hành không sửa, không xóa; chỉ hủy bằng ghi đảo (mục 7.4). Vì vậy sau khi chốt không còn nút thêm khoản.
+- Nhân viên không ghi đảo sổ (mục 6.6).
+- Cọc là nợ phải trả, không phải doanh thu; mỗi biến động (nhận, trừ, hoàn) sinh bút toán trong cùng giao dịch (mục 7.4).
+- Việc "cọc chờ hoàn" nằm trong danh sách cần chú ý cho đến khi ghi nhận xong (mục 8.6).
+
+## Trạng thái lỗi và trống
+
+- Chưa có biên bản trả phòng đã ký: màn dừng ở bước 2, không cho chốt (đề xuất).
+- Sau khi chốt mà Tài chính chưa kịp tạo hóa đơn cuối (sự kiện đến chậm vài giây): khối xử lý cọc ghi "đang tạo hóa đơn cuối", nút ghi nhận tạm khóa (đề xuất).
+- Cọc không đủ: khối bên phải đổi thành "Khách phải đóng thêm" và nút "Ghi nhận khách đã đóng" (mới có chú thích, chưa vẽ).
+- Số hoàn bằng 0: nút thành "Xác nhận không phải hoàn" (đề xuất).
+- Bấm ghi nhận hai lần hoặc dịch vụ trả lời chậm: không được ghi hai lần hoàn cọc.
+- Không đủ quyền (nhân viên muốn sửa sau khi chốt): ghi rõ cần quản trị ghi đảo.
+
+## Điểm còn mở
+
+- Màn phác chỉ vẽ trạng thái sau khi chốt. Trạng thái trước khi chốt (thêm khoản phát sinh, nút "Chốt quyết toán") và trạng thái cọc không đủ chưa vẽ.
+- Trừ cọc vào hóa đơn cuối xảy ra lúc nào: sổ cái mẫu (`du-lieu-mau.md`, mục 12) ghi trừ cọc ngay lúc chốt, trước khi hoàn. Mục 8.5 không nói rõ; cần chốt để hóa đơn cuối không hiện là "còn nợ" trong những ngày chờ hoàn cọc.
+- Hóa đơn cuối đã được cọc trả đủ thì có vào công nợ và tỷ lệ thu không: chưa nói.
+- Ghi đảo hóa đơn cuối thì hợp đồng quay về trạng thái nào, dòng lịch có mở lại không: bản thiết kế chưa có luồng này (mục 8.2 chỉ nói về hóa đơn kỳ).
+- Ghi nhận hoàn cọc bằng chuyển khoản có khớp với dòng tiền ra trong sao kê không: phần nạp sao kê hiện bỏ qua tiền ra (đề xuất: chưa khớp ở phần 1).
+- Khách ra trước hạn hợp đồng: hệ thống không tự tính phạt; nếu có thì nhập thành khoản phát sinh trước khi chốt (đề xuất, xem màn 33).
+- "Gửi bảng quyết toán cho khách" chưa có trong bản thiết kế; kênh gửi và mẫu nội dung chưa định.
+- Liên kết "Xem hóa đơn cuối" trỏ tới màn mẫu Chi tiết hóa đơn, màn đó đang hiện một hóa đơn kỳ khác.

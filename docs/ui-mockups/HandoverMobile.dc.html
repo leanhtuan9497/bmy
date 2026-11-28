@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Biên bản bàn giao (điện thoại)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 15px; line-height: 1.45; display: flex; flex-direction: column">
+  <header style="background: #17211D; color: #FFFFFF; padding: 18px 20px 16px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+      <div>
+        <div style="font-size: 13px; color: #D5DDD8">Bùi Gia Huy · trả phòng 30/11/2026</div>
+        <h1 style="margin: 0; font-size: 21px; font-weight: 700">Biên bản trả phòng · P.201</h1>
+      </div>
+      <div style="text-align: right"><div style="font-weight: 700; font-size: 17px">3 / 4</div><div style="font-size: 12px; color: #D5DDD8">khu vực</div></div>
+    </div>
+    <div role="img" aria-label="Đã xong 3 trên 4 khu vực" style="height: 6px; border-radius: 3px; background: #3D4943; margin-top: 12px"><div style="width: 75%; height: 6px; border-radius: 3px; background: #6FCFB9"></div></div>
+  </header>
+
+  <div style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 20px; display: flex; flex-direction: column; gap: 12px">
+    <div role="group" aria-label="Chuyển khu vực" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{ areas }}" as="a" hint-placeholder-count="4">
+        <button type="button" aria-label="{{a.label}}" aria-pressed="{{a.pressed}}" style="min-height: 44px; border-radius: 8px; border: 2px solid {{a.border}}; background: {{a.bg}}; color: {{a.fg}}; font: inherit; font-size: 13px; font-weight: 600; padding: 0 8px">{{a.name}}</button>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+      <h2 style="margin: 0; font-size: 22px; font-weight: 700">Phòng ngủ</h2>
+      <span style="color: #55635C">4 hạng mục · đang làm</span>
+    </div>
+
+    <sc-for list="{{ itemsBefore }}" as="i" hint-placeholder-count="2">
+      <section aria-label="{{i.name}}" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+          <div><h3 style="margin: 0; font-size: 16px; font-weight: 700">{{i.name}}</h3><div style="font-size: 12px; color: #55635C">Lúc nhận 01/03/2026: {{i.before}}</div></div>
+          <button type="button" aria-label="Chụp ảnh {{i.name}}" style="flex: 0 0 auto; min-height: 44px; padding: 0 10px; border: 1px dashed #8A968F; border-radius: 8px; background: #F4F6F3; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600">Chụp ảnh · {{i.photos}}</button>
+        </div>
+        <div role="group" aria-label="Đánh giá {{i.name}}" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+          <button type="button" aria-pressed="{{i.okOn}}" style="min-height: 44px; border-radius: 8px; border: 2px solid {{i.okBorder}}; background: {{i.okBg}}; color: {{i.okFg}}; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Bình thường</button>
+          <button type="button" aria-pressed="{{i.wearOn}}" style="min-height: 44px; border-radius: 8px; border: 2px solid {{i.wearBorder}}; background: {{i.wearBg}}; color: {{i.wearFg}}; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Hao mòn</button>
+          <button type="button" aria-pressed="false" style="min-height: 44px; border-radius: 8px; border: 2px solid #C9D2CC; background: #FFFFFF; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Hư hỏng</button>
+        </div>
+      </section>
+    </sc-for>
+
+    <section aria-label="Rèm cửa" style="background: #FFF8F7; border: 1px solid #F1C4BE; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+        <div><h3 style="margin: 0; font-size: 16px; font-weight: 700">Rèm cửa</h3><div style="font-size: 12px; color: #55635C">Lúc nhận 01/03/2026: Mới</div></div>
+        <button type="button" aria-label="Chụp ảnh Rèm cửa" style="flex: 0 0 auto; min-height: 44px; padding: 0 10px; border: 1px dashed #8A968F; border-radius: 8px; background: #F4F6F3; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600">Chụp ảnh · 2 ảnh</button>
+      </div>
+      <div role="group" aria-label="Đánh giá Rèm cửa" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+        <button type="button" aria-pressed="false" style="min-height: 44px; border-radius: 8px; border: 2px solid #C9D2CC; background: #FFFFFF; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Bình thường</button>
+        <button type="button" aria-pressed="false" style="min-height: 44px; border-radius: 8px; border: 2px solid #C9D2CC; background: #FFFFFF; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Hao mòn</button>
+        <button type="button" aria-pressed="true" style="min-height: 44px; border-radius: 8px; border: 2px solid #A3261F; background: #FDE7E4; color: #A3261F; font: inherit; font-size: 13px; font-weight: 700; padding: 0">Hư hỏng</button>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 130px; gap: 8px">
+        <div><label for="hm-note" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tình trạng lúc trả</label><input id="hm-note" type="text" value="Rách một bên" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D; background: #FFFFFF"></div>
+        <div><label for="hm-cost" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Khấu trừ (₫)</label><input id="hm-cost" type="text" inputmode="numeric" value="350.000" style="box-sizing: border-box; width: 100%; height: 44px; border: 2px solid #A3261F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 700; color: #17211D; background: #FFFFFF"></div>
+      </div>
+    </section>
+
+    <sc-for list="{{ itemsAfter }}" as="i" hint-placeholder-count="1">
+      <section aria-label="{{i.name}}" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+          <div><h3 style="margin: 0; font-size: 16px; font-weight: 700">{{i.name}}</h3><div style="font-size: 12px; color: #55635C">Lúc nhận 01/03/2026: {{i.before}}</div></div>
+          <button type="button" aria-label="Chụp ảnh {{i.name}}" style="flex: 0 0 auto; min-height: 44px; padding: 0 10px; border: 1px dashed #8A968F; border-radius: 8px; background: #F4F6F3; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600">Chụp ảnh · {{i.photos}}</button>
+        </div>
+        <div role="group" aria-label="Đánh giá {{i.name}}" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+          <button type="button" aria-pressed="{{i.okOn}}" style="min-height: 44px; border-radius: 8px; border: 2px solid {{i.okBorder}}; background: {{i.okBg}}; color: {{i.okFg}}; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Bình thường</button>
+          <button type="button" aria-pressed="{{i.wearOn}}" style="min-height: 44px; border-radius: 8px; border: 2px solid {{i.wearBorder}}; background: {{i.wearBg}}; color: {{i.wearFg}}; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Hao mòn</button>
+          <button type="button" aria-pressed="false" style="min-height: 44px; border-radius: 8px; border: 2px solid #C9D2CC; background: #FFFFFF; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600; padding: 0">Hư hỏng</button>
+        </div>
+      </section>
+    </sc-for>
+
+    <section aria-labelledby="hm-sign-h" style="background: #E2F1ED; border: 1px solid #B9DAD1; border-radius: 14px; padding: 12px 14px; color: #0B5A4B">
+      <h3 id="hm-sign-h" style="margin: 0 0 4px; font-size: 14px; font-weight: 700">Bước ký</h3>
+      <div style="font-size: 13px">Khách ký bằng ngón tay trên màn hình này. Sau khi ký, biên bản bị khóa và không sửa được nữa.</div>
+    </section>
+
+    <div style="font-size: 13px; color: #55635C">Màn này dùng chung cho biên bản nhận phòng và trả phòng. Khi nhận phòng không có dòng "lúc nhận" và ô khấu trừ.</div>
+  </div>
+
+  <footer style="background: #FFFFFF; border-top: 1px solid #DDE3DE; padding: 12px 20px 20px; display: flex; align-items: center; gap: 12px">
+    <div style="flex: 0 0 auto"><div style="font-size: 12px; color: #55635C">Tổng khấu trừ</div><div style="font-size: 18px; font-weight: 700; white-space: nowrap">350.000 ₫</div></div>
+    <button type="button" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 700">Sang bước ký</button>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+function area(name, state) {
+var cur = state === 'cur';
+return {
+name: name,
+label: name + (cur ? ', đang làm' : ', đã xong'),
+pressed: cur ? 'true' : 'false',
+border: cur ? '#0E6B5A' : '#B9DAD1',
+bg: cur ? '#FFFFFF' : '#E2F1ED',
+fg: '#0B5A4B'
+};
+}
+function item(name, before, verdict, photos) {
+var ok = verdict === 'ok';
+var wear = verdict === 'wear';
+return {
+name: name,
+before: before,
+photos: photos,
+okOn: ok ? 'true' : 'false',
+okBorder: ok ? '#0E6B5A' : '#C9D2CC',
+okBg: ok ? '#E2F1ED' : '#FFFFFF',
+okFg: ok ? '#0B5A4B' : '#3D4943',
+wearOn: wear ? 'true' : 'false',
+wearBorder: wear ? '#3D4943' : '#C9D2CC',
+wearBg: wear ? '#E8EBE9' : '#FFFFFF',
+wearFg: '#3D4943'
+};
+}
+return {
+areas: [
+area('Phòng ngủ', 'cur'),
+area('Thiết bị điện', 'done'),
+area('Giao nhận', 'done'),
+area('Chỉ số cuối', 'done')
+],
+itemsBefore: [
+item('Giường và nệm', 'Tốt', 'ok', '1 ảnh'),
+item('Tủ quần áo', 'Tốt', 'ok', '1 ảnh')
+],
+itemsAfter: [
+item('Tường', 'Sơn mới', 'wear', '1 ảnh')
+]
+};
+}
+}
+</script>
+</body>
+</html>

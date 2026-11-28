@@ -32,16 +32,16 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       <div>
         <a href="Reconcile.dc.html" style="font-weight: 600">‹ Thu tiền và đối soát</a>
         <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">Kết quả nạp sao kê</h1>
-        <div style="color: #55635C">Tệp [TÊN TỆP SAO KÊ] · [NGÂN HÀNG CỦA BẠN] · các giao dịch từ 21/11 đến 25/11/2026</div>
+        <div style="color: #55635C">Tệp [TÊN TỆP SAO KÊ] · [NGÂN HÀNG CỦA BẠN] · nạp 04/12/2026 lúc 10:05 · các giao dịch từ 01/12 đến 04/12/2026</div>
       </div>
       <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 600">Nạp tệp khác</button>
     </header>
 
     <section aria-label="Tóm tắt tệp" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px">
-      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Dòng đọc được</div><div style="font-size: 26px; font-weight: 700">14</div><div style="color: #55635C">0 dòng lỗi định dạng</div></div>
-      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Tự khớp hóa đơn</div><div style="font-size: 26px; font-weight: 700; color: #0B5A4B">5</div><div style="color: #55635C">33.310.000 ₫</div></div>
-      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Cần bạn đối soát</div><div style="font-size: 26px; font-weight: 700; color: #8A4200">1</div><div style="color: #55635C">4.500.000 ₫</div></div>
-      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Bỏ qua</div><div style="font-size: 26px; font-weight: 700">8</div><div style="color: #55635C">5 tiền ra · 3 dòng đã nạp lần trước</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Dòng đọc được</div><div style="font-size: 26px; font-weight: 700">12</div><div style="color: #55635C">7 tiền vào · 5 tiền ra · 0 dòng lỗi</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Tự khớp hóa đơn</div><div style="font-size: 26px; font-weight: 700; color: #0B5A4B">3</div><div style="color: #55635C">20.473.500 ₫</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Cần bạn đối soát</div><div style="font-size: 26px; font-weight: 700; color: #8A4200">2</div><div style="color: #55635C">11.252.500 ₫</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Bỏ qua</div><div style="font-size: 26px; font-weight: 700">7</div><div style="color: #55635C">5 tiền ra · 2 dòng đã nạp trước</div></div>
     </section>
 
     <section aria-labelledby="r-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
@@ -58,7 +58,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
             </tr>
           </thead>
           <tbody>
-            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
               <tr style="border-top: 1px solid #EDF0ED; background: {{r.rowBg}}">
                 <td style="padding: 11px 20px; white-space: nowrap">{{r.when}}</td>
                 <th scope="row" style="padding: 11px 12px; text-align: left; font-weight: 600">{{r.note}}</th>
@@ -73,7 +73,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
     </section>
 
     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
-      <a href="Reconcile.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 700; text-decoration: none">Đối soát 1 khoản còn lại</a>
+      <a href="Reconcile.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 700; text-decoration: none">Đối soát 2 khoản còn lại</a>
       <span style="color: #55635C">Nạp lại cùng tệp này không tạo khoản thu trùng: mỗi dòng được nhận diện bằng số tham chiếu của ngân hàng.</span>
     </div>
   </main>
@@ -85,18 +85,17 @@ renderVals() {
 var ok = { state: 'Tự khớp', bg: '#E2F1ED', fg: '#0B5A4B', rowBg: '#FFFFFF' };
 var need = { state: 'Cần đối soát', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1' };
 var dup = { state: 'Đã nạp trước đó', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF' };
+var twin = { state: 'Nghi trùng khoản ghi tay', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1' };
 function r(s, when, note, amount, result) { return { state: s.state, bg: s.bg, fg: s.fg, rowBg: s.rowBg, when: when, note: note, amount: amount, result: result }; }
 return {
 rows: [
-r(ok, '25/11 10:02', 'HD2611P301', '7.180.000 ₫', 'P.301 · Trần Minh Khôi · thu đủ'),
-r(need, '25/11 09:14', 'chuyen tien phong', '4.500.000 ₫', 'Không có mã hóa đơn'),
-r(ok, '24/11 20:41', 'HD2611P104 le thu ha', '6.420.000 ₫', 'P.104 · Lê Thu Hà · thu đủ'),
-r(ok, '23/11 19:12', 'HD2611P103', '6.611.000 ₫', 'P.103 · Đỗ Thanh Tâm · thu đủ'),
-r(ok, '22/11 07:55', 'HD2611P204', '6.919.000 ₫', 'P.204 · Đặng Anh Tú · thu đủ'),
-r(ok, '21/11 16:30', 'HD2611P101', '6.180.000 ₫', 'P.101 · Nguyễn Hoài An · thu đủ'),
-r(dup, '21/11 09:05', 'HD2611P304', '3.120.000 ₫', 'Bỏ qua, đã ghi nhận từ tệp ngày 21/11'),
-r(dup, '21/11 08:47', 'HD2611P102', '6.152.000 ₫', 'Bỏ qua, đã ghi nhận từ tệp ngày 21/11'),
-r(dup, '21/11 08:10', 'HD2611VILLA', '45.000.000 ₫', 'Bỏ qua, đã ghi nhận từ tệp ngày 21/11')
+r(ok, '04/12 10:02', 'HD2611P301', '7.344.000 ₫', 'P.301 · Trần Minh Khôi · thu đủ'),
+r(need, '04/12 09:14', 'chuyen tien phong', '4.500.000 ₫', 'Không có mã hóa đơn'),
+r(ok, '03/12 20:41', 'HD2611P104 le thu ha', '6.540.000 ₫', 'P.104 · Lê Thu Hà · thu đủ'),
+r(twin, '03/12 08:27', 'HD2611P202', '6.752.500 ₫', 'Hóa đơn này đã được ghi tay là đã thu (03/12 08:30); chờ bạn xác nhận là cùng một khoản'),
+r(ok, '02/12 19:12', 'HD2611P103', '6.589.500 ₫', 'P.103 · Đỗ Thanh Tâm · thu đủ'),
+r(dup, '01/12 08:10', 'HD2611VILLA', '45.000.000 ₫', 'Bỏ qua, đã nạp từ tệp ngày 02/12'),
+r(dup, '01/12 07:55', 'HD2611P204', '6.898.000 ₫', 'Bỏ qua, đã nạp từ tệp ngày 02/12')
 ]
 };
 }

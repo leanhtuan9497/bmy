@@ -6,7 +6,7 @@ Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
 
 ## Trạng thái
 
-Đã xong thiết kế, 28 màn phác giao diện và kế hoạch 1. **Chưa có dòng mã nào.** Việc kế tiếp là thực hiện kế hoạch 1.
+Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ, và kế hoạch 1. **Chưa có dòng mã nào.** Việc kế tiếp là thực hiện kế hoạch 1.
 
 ## Đọc trước khi làm
 
@@ -16,7 +16,9 @@ Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
 | `docs/superpowers/plans/2026-11-25-ke-hoach-1-nen-va-property-service.md` | Kế hoạch 1 (11 việc): nền, thư viện chung, property-service, gateway, CI. |
 | `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md` | Nghiên cứu vận hành và phần mềm cùng loại; lý do đằng sau nhiều quyết định. |
 | `docs/architecture/kien-truc-he-thong.html` | Sơ đồ kiến trúc và các luồng chính. Mở bằng trình duyệt. |
-| `docs/ui-mockups/` | Mã nguồn 28 màn phác (tệp `.dc.html`, chỉ số trong `canvas.json`). Dữ liệu là mẫu. |
+| `docs/ui-mockups/` | Mã nguồn 33 màn phác (tệp `.dc.html`, chỉ số trong `canvas.json`). |
+| `docs/man-hinh/` | Mỗi màn hình một tệp: mục đích, dữ liệu hiển thị, thao tác, quy tắc, trạng thái lỗi. `du-lieu-mau.md` là kịch bản số liệu chung của mọi màn phác. |
+| `docs/nghiep-vu/` | Mỗi nghiệp vụ một tệp: các bước, trạng thái, quy tắc, sự kiện, ngoại lệ, kiểm thử cần có. |
 
 Bản xem trực tuyến (riêng tư, cần chủ dự án cấp quyền):
 - Giao diện: https://claude.ai/artifact/8M45WHpGXYdx7cdSEaFChJ
@@ -43,6 +45,14 @@ Bản xem trực tuyến (riêng tư, cần chủ dự án cấp quyền):
 - Leasing tính "khách nợ gì và vì sao", kể cả các khoản của hóa đơn đầu; Finance giữ hóa đơn, thanh toán và sổ cái ghi kép chỉ thêm, không sửa.
 - Chạy bằng Docker Compose trên một máy chủ; chưa dùng Kubernetes.
 
+## Tài liệu phải đi cùng thay đổi
+
+Chủ dự án yêu cầu mỗi màn hình và mỗi nghiệp vụ có tài liệu để bảo trì. Trong cùng một commit:
+
+- Sửa hoặc thêm một màn hình (bản phác hay mã giao diện): sửa tệp tương ứng trong `docs/man-hinh/`, theo khung `docs/man-hinh/MAU-TAI-LIEU.md`. Màn mới thì thêm vào `docs/man-hinh/README.md`.
+- Sửa một quy tắc hay một luồng nghiệp vụ: sửa bản thiết kế trước, rồi tệp tương ứng trong `docs/nghiep-vu/`.
+- Số liệu trên màn phác lấy từ `docs/man-hinh/du-lieu-mau.md`; cần số mới thì thêm vào tệp đó trước.
+
 ## Quy ước
 
 - Tiền: đồng Việt Nam, kiểu `long`, không có phần lẻ.
@@ -68,8 +78,9 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 ## Điểm còn mở
 
 - Tiền thuê đóng đầu tháng cho tháng sắp ở hay cuối tháng cho tháng đã ở. Thiết kế đang giả định đóng trước. Cần chốt trước kế hoạch 2.
-- Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.5, 6.6, 6.8, 8.1, 8.5) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
-- Giao diện phác còn thiếu so với bản thiết kế: thao tác ghi đảo, trạng thái lỗi và trống, biên bản bàn giao trên điện thoại, vài biểu mẫu; số liệu mẫu giữa các màn còn lệch nhau.
+- Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.3, 6.5, 6.6, 6.8, 7.2, 7.4, 8.1, 8.5, 10, 12) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
+- Bảng sự kiện ở mục 6.5 còn thiếu (sự kiện của Bảo trì, mở sổ cho hợp đồng nhập, hóa đơn ghi đảo, thanh toán đã ghi nhận) và nhiều quy tắc của Cho thuê chưa chốt (làm tròn khi chia ngày, hóa đơn kỳ của phòng đã báo trả, trả phòng trước hạn, hợp đồng hết hạn không gia hạn, quyền của nhân viên khi tính lại). Danh sách đầy đủ ở `docs/nghiep-vu/README.md`, mục "Điểm còn mở chung", và cuối từng tệp nghiệp vụ. Cần chốt trước kế hoạch 2.
+- Các màn phác chưa được xem lại bằng mắt sau đợt sửa 2026-11-28 (mới qua kiểm tra cơ học: liên kết, ràng buộc dữ liệu, cú pháp).
 - Tên ngân hàng và một tệp sao kê mẫu: cần trước kế hoạch 3 để viết bộ đọc tệp.
 - Nơi đặt kho mã và CI: kế hoạch 1 đang giả định GitHub và GitHub Actions.
 - Pháp lý chưa xác minh, cần hỏi kế toán hoặc luật sư: ngưỡng thuế cho thuê 2026, hóa đơn điện tử, cách tính giá điện cho người thuê theo Nghị định 133/2026, quy định giữ tiền hộ chủ nhà.

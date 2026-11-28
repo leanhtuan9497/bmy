@@ -1,0 +1,74 @@
+# 4. Đọc đồng hồ
+
+| | |
+|---|---|
+| Tệp phác | `docs/ui-mockups/Meter.dc.html` |
+| Thiết bị | Điện thoại |
+| Ai dùng | Quản trị, nhân viên (đứng tại phòng, trước đồng hồ) |
+| Dịch vụ cấp dữ liệu | Cho thuê |
+| Nghiệp vụ liên quan | [Chu kỳ hằng tháng](../nghiep-vu/03-chu-ky-hang-thang.md) |
+| Thời điểm của dữ liệu mẫu | 25/11/2026 15:00 (đang đọc dở; xem `du-lieu-mau.md` mục 1 và 5) |
+
+## Mục đích
+
+Nhập chỉ số điện và nước của từng phòng trong ngày đọc đồng hồ, mỗi lần đọc kèm một ảnh. Màn này giúp tránh hai sai sót: gõ nhầm số, và bỏ sót phòng. Lượng dùng và số của kỳ trước hiện ngay cạnh ô nhập để người đọc thấy số bất thường khi còn đứng trước đồng hồ.
+
+## Mở từ đâu, đi tới đâu
+
+- Mở từ: mục "Đồng hồ" trên thanh dưới của các màn điện thoại; việc "đến ngày đọc đồng hồ" ở Tổng quan (điện thoại).
+- Đi tới: Tổng quan (điện thoại) qua "‹ Tổng quan"; phòng trước hoặc phòng kế tiếp trong cùng màn.
+
+## Hiển thị
+
+| Thông tin | Lấy từ đâu | Ghi chú |
+|---|---|---|
+| Bộ chọn cơ sở, tên kỳ, ngày đọc | Cho thuê: kỳ tính tiền của cơ sở (7.2) | |
+| Tiến độ "đã nhập / tổng số phòng" và thanh tiến độ | Cho thuê: số phòng đang có hợp đồng và số phòng đã đủ chỉ số của kỳ | Tổng là số phòng có khách, không phải số phòng của tòa |
+| Phòng đang nhập, khách đứng tên, số người | Cho thuê: hợp đồng | |
+| Chỉ số kỳ trước của từng đồng hồ | Cho thuê: lần đọc gần nhất (7.2 "Đồng hồ và chỉ số") | |
+| Ô chỉ số mới | Người dùng nhập | Bàn phím số |
+| "Dùng trong kỳ" và lượng dùng kỳ trước | Tính tại chỗ: chỉ số mới trừ chỉ số trước | Đây là chỗ cảnh báo bất thường (11b mục 4) |
+| Trạng thái ảnh: "Chụp ảnh" hoặc "Đã có ảnh" | Cho thuê: ảnh của lần đọc | |
+| "Số đọc từ ảnh" và kết quả so với số nhập | Cho thuê, tính năng đọc số từ ảnh | Gắn nhãn "Thử nghiệm · làm sau phần 1" |
+| Lưới các phòng trong kỳ | Cho thuê | Ba kiểu: đã nhập, đang nhập, chưa nhập |
+
+Số liệu mẫu: `du-lieu-mau.md` mục 5, bảng "Chỉ số dùng trên màn".
+
+## Thao tác
+
+| Thao tác | Điều kiện | Hệ thống làm gì | Ai được làm |
+|---|---|---|---|
+| Chọn cơ sở | Luôn được | Nạp danh sách phòng của kỳ đang mở ở cơ sở đó | ADMIN, STAFF |
+| Nhập chỉ số | Kỳ còn mở | Tính lượng dùng, so với kỳ trước | ADMIN, STAFF |
+| Chụp ảnh | Luôn được | Mở máy ảnh, lưu ảnh kèm lần đọc | ADMIN, STAFF |
+| Lưu và sang phòng kế | Đủ chỉ số và ảnh của các đồng hồ bắt buộc | Ghi lần đọc (đồng hồ, ngày, chỉ số, ảnh, người đọc), chuyển sang phòng chưa nhập kế tiếp | ADMIN, STAFF |
+| Phòng trước | Không ở phòng đầu | Quay lại phòng trước | ADMIN, STAFF |
+| Bấm một phòng trong lưới | Luôn được | Nhảy đến phòng đó | ADMIN, STAFF |
+
+## Quy tắc và kiểm tra
+
+- Mỗi lần đọc ghi: đồng hồ, ngày đọc, chỉ số, ảnh, người đọc (7.2).
+- Chỉ số mới không được nhỏ hơn chỉ số trước, trừ khi ghi rõ là thay đồng hồ (7.2).
+- Người vận hành nhập chỉ số từng phòng trên điện thoại, kèm ảnh (8.2 bước 1). Bản phác coi ảnh là bắt buộc.
+- Cảnh báo chỉ số bất thường so với các kỳ trước ngay khi nhập (11b mục 4).
+- Số đọc từ ảnh chỉ để đối chiếu; số người nhập là số chính thức. Tính năng này làm sau khi phần 1 chạy thật, sau một đợt thử độ chính xác (11b mục 5).
+- Không chốt được kỳ khi còn phòng có hợp đồng mà thiếu chỉ số bắt buộc (8.2 bước 2), nên tiến độ ở đầu màn phải đếm đúng.
+- Màn phải dùng được khi mạng chậm (mục 9).
+
+## Trạng thái lỗi và trống
+
+- Chưa đến ngày đọc hoặc kỳ đã chốt: hiện kỳ gần nhất ở chế độ chỉ xem, không có nút lưu (đề xuất).
+- Chỉ số nhỏ hơn kỳ trước: báo lỗi tại ô nhập, kèm lựa chọn "đã thay đồng hồ" (đề xuất về cách hiển thị; quy tắc ở 7.2).
+- Lượng dùng cao bất thường: cảnh báo vàng, vẫn cho lưu (đề xuất).
+- Chưa có ảnh: nút lưu khóa, dòng nhắc dưới ô nhập nói rõ lý do.
+- Mất mạng lúc lưu: giữ số và ảnh trên máy, báo "chưa gửi được", gửi lại khi có mạng (đề xuất; bản thiết kế chỉ nêu ràng buộc mạng chậm).
+- Mẫu chung ở màn 30 (`States`).
+
+## Điểm còn mở
+
+- Ngưỡng "bất thường" là bao nhiêu phần trăm chưa có trong bản thiết kế. Dữ liệu mẫu có một trường hợp cao hơn 90%.
+- Thao tác "thay đồng hồ" chưa vẽ.
+- Bản thiết kế nói đọc đồng hồ "kèm ảnh" nhưng không nói rõ thiếu ảnh thì có chặn lưu không. Bản phác chặn (đề xuất).
+- Dòng "Số đọc từ ảnh" vẫn nằm trên bản phác dù thuộc phần làm sau; khi xây phần 1 thì ẩn dòng này.
+- Phòng có khách sắp trả (đã báo kết thúc) vẫn được đọc trong ngày đọc chung; số của họ dùng cho quyết toán hay chỉ để tham khảo chưa nói rõ.
+- Lưu khi mất mạng cần quyết định ở kế hoạch giao diện.

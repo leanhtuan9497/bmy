@@ -31,7 +31,11 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
     <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
       <div>
         <h1 style="margin: 0; font-size: 26px; font-weight: 700">Kỳ tháng 11/2026</h1>
-        <div style="color: #55635C">Apartment 12 phòng · hạn đóng 05/12/2026</div>
+        <div style="color: #55635C">Đã chốt 25/11 lúc 17:40 · phát hành ngày 26/11 · hạn đóng 05/12/2026</div>
+      </div>
+      <div>
+        <label for="fac" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Cơ sở</label>
+        <select id="fac" style="min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 600"><option selected>Apartment 12 phòng</option><option>Villa 3 phòng ngủ</option></select>
       </div>
       <div style="display: flex; flex-wrap: wrap; gap: 8px">
         <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Kỳ trước</button>
@@ -68,13 +72,15 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #C98A2B; border-radius: 8px; background: #FFFFFF; color: #5E2E00; font: inherit; font-weight: 600">Sửa chỉ số và tính lại</button>
     </div>
 
+    <div role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #E2F1ED; border: 1px solid #B9DAD1; border-radius: 12px; padding: 10px 16px; color: #0B5A4B"><strong>Đối chiếu:</strong> 10 hợp đồng được tính · 10 hóa đơn nháp · khớp</div>
+
     <section aria-labelledby="tbl-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
       <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
         <h2 id="tbl-h" style="margin: 0; font-size: 17px; font-weight: 700">Hóa đơn nháp</h2>
-        <span style="color: #55635C">Tiền thuê tháng 12 (trả trước) + điện, nước, phí của kỳ 26/10 – 25/11</span>
+        <span style="color: #55635C">Tiền thuê tháng 12 (trả trước) + điện, nước của kỳ 26/10 – 25/11 + phí dịch vụ tháng 11</span>
       </div>
       <div style="overflow-x: auto">
-        <table style="width: 100%; min-width: 860px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+        <table style="width: 100%; min-width: 960px; border-collapse: collapse; font-variant-numeric: tabular-nums">
           <thead>
             <tr style="text-align: right; color: #55635C; font-size: 13px">
               <th scope="col" style="text-align: left; padding: 10px 20px; font-weight: 600">Phòng · Khách</th>
@@ -82,6 +88,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Điện</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Nước</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Phí dịch vụ</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Phát sinh</th>
               <th scope="col" style="padding: 10px 12px; font-weight: 600">Tổng</th>
               <th scope="col" style="text-align: left; padding: 10px 20px; font-weight: 600">Trạng thái</th>
             </tr>
@@ -89,11 +96,12 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           <tbody>
             <sc-for list="{{ rows }}" as="r" hint-placeholder-count="11">
               <tr style="text-align: right; border-top: 1px solid #EDF0ED; background: {{r.rowBg}}">
-                <th scope="row" style="text-align: left; padding: 12px 20px; font-weight: 400"><span style="font-weight: 700">{{r.code}}</span> · {{r.tenant}}</th>
+                <th scope="row" style="text-align: left; padding: 12px 20px; font-weight: 400"><a href="{{r.href}}" style="font-weight: 700">{{r.code}}</a> · {{r.tenant}}<div style="color: #55635C; font-size: 12px">{{r.note}}</div></th>
                 <td style="padding: 12px">{{r.rent}}</td>
                 <td style="padding: 12px">{{r.power}}<div style="color: #55635C; font-size: 12px">{{r.kwh}}</div></td>
                 <td style="padding: 12px">{{r.water}}<div style="color: #55635C; font-size: 12px">{{r.m3}}</div></td>
-                <td style="padding: 12px">{{r.fee}}</td>
+                <td style="padding: 12px">{{r.fee}}<div style="color: #55635C; font-size: 12px">{{r.feeNote}}</div></td>
+                <td style="padding: 12px">{{r.extra}}<div style="color: #55635C; font-size: 12px">{{r.extraNote}}</div></td>
                 <td style="padding: 12px; font-weight: 700">{{r.total}}</td>
                 <td style="text-align: left; padding: 12px 20px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{r.bg}}; color: {{r.fg}}">{{r.state}}</span></td>
               </tr>
@@ -101,12 +109,13 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           </tbody>
           <tfoot>
             <tr style="text-align: right; border-top: 2px solid #DDE3DE; font-weight: 700">
-              <th scope="row" style="text-align: left; padding: 14px 20px">Tổng 11 hóa đơn</th>
-              <td style="padding: 14px 12px">59.600.000 ₫</td>
-              <td style="padding: 14px 12px">3.842.000 ₫</td>
-              <td style="padding: 14px 12px">1.870.000 ₫</td>
-              <td style="padding: 14px 12px">3.300.000 ₫</td>
-              <td style="padding: 14px 12px">68.612.000 ₫</td>
+              <th scope="row" style="text-align: left; padding: 14px 20px">Tổng 10 hóa đơn</th>
+              <td style="padding: 14px 12px">{{ sumRent }}</td>
+              <td style="padding: 14px 12px">{{ sumPower }}</td>
+              <td style="padding: 14px 12px">{{ sumWater }}</td>
+              <td style="padding: 14px 12px">{{ sumFee }}</td>
+              <td style="padding: 14px 12px">{{ sumExtra }}</td>
+              <td style="padding: 14px 12px">{{ sumTotal }}</td>
               <td style="padding: 14px 20px"></td>
             </tr>
           </tfoot>
@@ -120,36 +129,59 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 class Component extends DCLogic {
 renderVals() {
 function fmt(n) { return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫'; }
+// Bảng giá mẫu của Apartment (du-lieu-mau.md, mục 3)
+function powerCost(kwh) {
+var t1 = Math.min(kwh, 100);
+var t2 = Math.min(Math.max(kwh - 100, 0), 100);
+var t3 = Math.max(kwh - 200, 0);
+return t1 * 2000 + t2 * 2500 + t3 * 3000;
+}
+function waterCost(m3) { return m3 * 17000; }
+// [phòng, khách, tiền thuê T12, kWh, m³, phí dịch vụ T11, ghi chú phí, phát sinh, ghi chú phát sinh]
 var src = [
-['101', 'Nguyễn Hoài An', 5500000, 112, 252000, 9, 153000],
-['102', 'Vũ Đức Long', 5500000, 96, 216000, 8, 136000],
-['103', 'Đỗ Thanh Tâm', 5800000, 141, 324000, 11, 187000],
-['104', 'Lê Thu Hà', 5800000, 128, 290000, 10, 170000],
-['202', 'Phạm Quốc Bảo', 6000000, 133, 302000, 10, 170000],
-['203', 'Hoàng Mai Chi', 6000000, 145, 334000, 11, 187000],
-['204', 'Đặng Anh Tú', 6200000, 118, 266000, 9, 153000],
-['301', 'Trần Minh Khôi', 6500000, 156, 364000, 12, 204000],
-['304', 'Ngô Bảo Trân', 6500000, 74, 166000, 6, 102000],
-['305', 'Lý Nhật Nam', 5800000, 262, 664000, 10, 170000],
-['201', 'Bùi Gia Huy', 0, 265, 664000, 14, 238000]
+['101', 'Nguyễn Hoài An', 5500000, 112, 9, 300000, '', 0, ''],
+['102', 'Vũ Đức Long', 5500000, 96, 8, 300000, '', 120000, 'thay bản lề tủ'],
+['103', 'Đỗ Thanh Tâm', 5800000, 141, 11, 300000, '', 0, ''],
+['104', 'Lê Thu Hà', 5800000, 128, 10, 300000, '', 0, ''],
+['202', 'Phạm Quốc Bảo', 6000000, 133, 10, 300000, '', 0, ''],
+['203', 'Hoàng Mai Chi', 6000000, 145, 11, 300000, '', 0, ''],
+['204', 'Đặng Anh Tú', 6200000, 118, 9, 300000, '', 0, ''],
+['301', 'Trần Minh Khôi', 6500000, 156, 12, 300000, '', 0, ''],
+['304', 'Ngô Bảo Trân', 6500000, 30, 2, 150000, '15/30 ngày, vào ở 16/11', 0, ''],
+['305', 'Lý Nhật Nam', 5800000, 262, 10, 300000, '', 0, '']
 ];
+var sum = { rent: 0, power: 0, water: 0, fee: 0, extra: 0, total: 0 };
 var rows = src.map(function (d) {
 var check = d[0] === '305';
-var last = d[0] === '201';
-var fee = 300000;
+var power = powerCost(d[3]);
+var water = waterCost(d[4]);
+var total = d[2] + power + water + d[5] + d[7];
+sum.rent += d[2]; sum.power += power; sum.water += water; sum.fee += d[5]; sum.extra += d[7]; sum.total += total;
 return {
-code: 'P.' + d[0], tenant: d[1],
-rent: last ? 'Trả phòng 30/11' : fmt(d[2]),
-power: fmt(d[4]), kwh: d[3] + ' kWh',
-water: fmt(d[6]), m3: d[5] + ' m³',
-fee: fmt(fee), total: fmt(d[2] + d[4] + d[6] + fee),
-state: check ? 'Cần kiểm tra' : (last ? 'Quyết toán riêng' : 'Sẵn sàng'),
-bg: check ? '#FFF1DC' : (last ? '#E8EBE9' : '#E2F1ED'),
-fg: check ? '#8A4200' : (last ? '#3D4943' : '#0B5A4B'),
+code: 'P.' + d[0], tenant: d[1], note: '', href: 'InvoiceDetail.dc.html',
+rent: fmt(d[2]),
+power: fmt(power), kwh: d[3] + ' kWh',
+water: fmt(water), m3: d[4] + ' m³',
+fee: fmt(d[5]), feeNote: d[6],
+extra: d[7] ? fmt(d[7]) : '–', extraNote: d[8],
+total: fmt(total),
+state: check ? 'Cần kiểm tra' : 'Sẵn sàng',
+bg: check ? '#FFF1DC' : '#E2F1ED',
+fg: check ? '#8A4200' : '#0B5A4B',
 rowBg: check ? '#FFFAF1' : '#FFFFFF'
 };
 });
-return { rows: rows };
+// P.201 có chỉ số ngày 25/11 nhưng không có hóa đơn kỳ: không có số tiền, không tính vào tổng.
+rows.push({
+code: 'P.201', tenant: 'Bùi Gia Huy', note: 'Quyết toán riêng khi trả phòng 30/11', href: 'Settlement.dc.html',
+rent: '–', power: '–', kwh: '', water: '–', m3: '', fee: '–', feeNote: '', extra: '–', extraNote: '', total: '–',
+state: 'Không có hóa đơn kỳ', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF'
+});
+return {
+rows: rows,
+sumRent: fmt(sum.rent), sumPower: fmt(sum.power), sumWater: fmt(sum.water),
+sumFee: fmt(sum.fee), sumExtra: fmt(sum.extra), sumTotal: fmt(sum.total)
+};
 }
 }
 </script>

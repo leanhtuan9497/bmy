@@ -35,6 +35,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       </div>
       <button type="button" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Lưu thay đổi</button>
     </header>
+    <div role="note" style="background: #E8EBE9; border-radius: 12px; padding: 12px 16px; color: #3D4943">Chỉ quản trị sửa được thông tin cơ sở và phòng. Nhân viên chỉ sửa được danh sách đồ đạc của phòng.</div>
 
     <section aria-labelledby="p-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
       <h2 id="p-h" style="margin: 0 0 12px; font-size: 17px; font-weight: 700">Thông tin cơ sở</h2>
@@ -53,23 +54,25 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm phòng</button>
         </div>
         <div style="overflow-x: auto">
-          <table style="width: 100%; min-width: 560px; border-collapse: collapse; font-variant-numeric: tabular-nums">
-            <thead><tr style="text-align: left; color: #55635C; font-size: 13px"><th scope="col" style="padding: 10px 20px; font-weight: 600">Mã phòng</th><th scope="col" style="padding: 10px 12px; font-weight: 600">Tầng</th><th scope="col" style="padding: 10px 12px; font-weight: 600; text-align: right">Diện tích</th><th scope="col" style="padding: 10px 12px; font-weight: 600; text-align: right">Giá niêm yết</th><th scope="col" style="padding: 10px 20px; font-weight: 600">Đồ đạc</th></tr></thead>
+          <table style="width: 100%; min-width: 760px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+            <thead><tr style="text-align: left; color: #55635C; font-size: 13px"><th scope="col" style="padding: 10px 12px 10px 20px; font-weight: 600">Mã phòng</th><th scope="col" style="padding: 10px 8px; font-weight: 600">Tên phòng</th><th scope="col" style="padding: 10px 8px; font-weight: 600">Loại</th><th scope="col" style="padding: 10px 8px; font-weight: 600">Tầng</th><th scope="col" style="padding: 10px 8px; font-weight: 600; text-align: right">Diện tích</th><th scope="col" style="padding: 10px 8px; font-weight: 600; text-align: right">Giá niêm yết</th><th scope="col" style="padding: 10px 8px; font-weight: 600">Trạng thái</th><th scope="col" style="padding: 10px 20px 10px 8px; font-weight: 600">Đồ đạc</th></tr></thead>
             <tbody>
-              <sc-for list="{{ units }}" as="u" hint-placeholder-count="7">
-                <tr style="border-top: 1px solid #EDF0ED; background: {{u.rowBg}}"><th scope="row" style="padding: 10px 20px; text-align: left; font-weight: 700">{{u.code}}</th><td style="padding: 10px 12px">{{u.floor}}</td><td style="padding: 10px 12px; text-align: right">{{u.area}}</td><td style="padding: 10px 12px; text-align: right">{{u.rent}}</td><td style="padding: 10px 20px">{{u.items}}</td></tr>
+              <sc-for list="{{ units }}" as="u" hint-placeholder-count="12">
+                <tr style="border-top: 1px solid #EDF0ED; background: {{u.rowBg}}"><th scope="row" style="padding: 10px 12px 10px 20px; text-align: left; font-weight: 700">{{u.code}}</th><td style="padding: 10px 8px">{{u.name}}</td><td style="padding: 10px 8px">{{u.kind}}</td><td style="padding: 10px 8px">{{u.floor}}</td><td style="padding: 10px 8px; text-align: right">{{u.area}}</td><td style="padding: 10px 8px; text-align: right; white-space: nowrap">{{u.rent}}</td><td style="padding: 10px 8px"><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{u.stBg}}; color: {{u.stFg}}">{{u.state}}</span></td><td style="padding: 10px 20px 10px 8px">{{u.items}}</td></tr>
               </sc-for>
             </tbody>
           </table>
         </div>
-        <div style="padding: 12px 20px; color: #55635C">Hiện 7 trên 12 phòng. Mã phòng không được trùng trong cùng một cơ sở. Phòng đang có hợp đồng thì không ngừng dùng được.</div>
+        <div style="padding: 12px 20px; color: #55635C">Mã phòng không được trùng trong cùng một cơ sở. Phòng đang có hợp đồng thì không ngừng dùng được. Trạng thái "Ngừng dùng" giữ lại lịch sử, phòng chỉ không nhận hợp đồng mới.</div>
       </section>
 
       <aside aria-labelledby="it-h" style="flex: 2 1 320px; min-width: 0; background: #FFFFFF; border: 2px solid #0E6B5A; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
         <h2 id="it-h" style="margin: 0; font-size: 17px; font-weight: 700">Đồ đạc của P.203</h2>
+        <div style="display: flex; gap: 12px; color: #55635C; font-size: 13px; font-weight: 600; border-bottom: 1px solid #DDE3DE; padding-bottom: 6px"><div style="flex: 1 1 auto">Tên</div><div style="flex: 0 0 68px">Số lượng</div><div style="flex: 0 0 92px; text-align: right">Tình trạng</div></div>
         <sc-for list="{{ items }}" as="i" hint-placeholder-count="6">
-          <div style="display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #EDF0ED"><div><div style="font-weight: 600">{{i.name}}</div><div style="color: #55635C">{{i.note}}</div></div><div style="white-space: nowrap">{{i.qty}}</div></div>
+          <div style="display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #EDF0ED"><div style="flex: 1 1 auto; min-width: 0"><div style="font-weight: 600">{{i.name}}</div><div style="color: #55635C">{{i.note}}</div></div><div style="flex: 0 0 68px; white-space: nowrap">{{i.qty}}</div><div style="flex: 0 0 92px; text-align: right"><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{i.bg}}; color: {{i.fg}}">{{i.cond}}</span></div></div>
         </sc-for>
+        <div style="color: #55635C">Hiện 6 trên 11 món.</div>
         <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm đồ đạc</button>
         <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Chép danh sách sang phòng khác</button>
         <p style="margin: 0; color: #55635C">Danh sách này là mẫu cho biên bản nhận phòng và trả phòng.</p>
@@ -81,7 +84,8 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
 class Component extends DCLogic {
 renderVals() {
-function u(code, floor, area, rent, items, sel) { return { code: code, floor: floor, area: area, rent: rent, items: items, rowBg: sel ? '#F3FAF8' : '#FFFFFF' }; }
+function u(code, floor, area, rent, items, sel) { return { code: code, name: 'Phòng ' + code.slice(2), kind: 'Phòng trong tòa nhà', floor: floor, area: area, rent: rent, state: 'Đang dùng', stBg: '#E2F1ED', stFg: '#0B5A4B', items: items, rowBg: sel ? '#F3FAF8' : '#FFFFFF' }; }
+function it(name, note, qty, noted) { return { name: name, note: note, qty: qty, cond: noted ? 'Có ghi chú' : 'Tốt', bg: noted ? '#FFF1DC' : '#E2F1ED', fg: noted ? '#8A4200' : '#0B5A4B' }; }
 return {
 units: [
 u('P.101', '1', '22 m²', '5.500.000 ₫', '9 món'),
@@ -90,15 +94,20 @@ u('P.103', '1', '24 m²', '5.800.000 ₫', '10 món'),
 u('P.104', '1', '24 m²', '5.800.000 ₫', '10 món'),
 u('P.201', '2', '25 m²', '6.000.000 ₫', '11 món'),
 u('P.202', '2', '25 m²', '6.000.000 ₫', '11 món'),
-u('P.203', '2', '25 m²', '6.000.000 ₫', '11 món · đang xem', true)
+u('P.203', '2', '25 m²', '6.000.000 ₫', '11 món · đang xem', true),
+u('P.204', '2', '26 m²', '6.200.000 ₫', '11 món'),
+u('P.301', '3', '28 m²', '6.500.000 ₫', '12 món'),
+u('P.304', '3', '28 m²', '6.500.000 ₫', '12 món'),
+u('P.305', '3', '24 m²', '5.800.000 ₫', '10 món'),
+u('P.401', '4', '30 m²', '7.000.000 ₫', '12 món')
 ],
 items: [
-{ name: 'Giường 1m6 và nệm', note: 'Mua 03/2025', qty: '1 bộ' },
-{ name: 'Tủ quần áo 3 cánh', note: 'Mua 03/2025', qty: '1 cái' },
-{ name: 'Máy lạnh 1 HP', note: 'Vệ sinh gần nhất 10/2026', qty: '1 cái' },
-{ name: 'Tủ lạnh 150 lít', note: 'Mua 03/2025', qty: '1 cái' },
-{ name: 'Bình nóng lạnh', note: 'Mua 03/2025', qty: '1 cái' },
-{ name: 'Bàn làm việc và ghế', note: 'Mua 06/2025', qty: '1 bộ' }
+it('Giường 1m6 và nệm', 'Mua 03/2025', '1 bộ', false),
+it('Tủ quần áo 3 cánh', 'Mua 03/2025', '1 cái', false),
+it('Máy lạnh 1 HP', 'Vệ sinh gần nhất 10/2026 · đang có sự cố chảy nước, báo 04/12', '1 cái', true),
+it('Tủ lạnh 150 lít', 'Mua 03/2025', '1 cái', false),
+it('Bình nóng lạnh', 'Mua 03/2025', '1 cái', false),
+it('Bàn làm việc và ghế', 'Mua 06/2025 · mặt bàn có vết xước nhẹ', '1 bộ', true)
 ]
 };
 }

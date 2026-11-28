@@ -39,8 +39,8 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           <legend style="font-size: 16px; font-weight: 700; padding: 0 6px">1. Phòng và thời hạn</legend>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
             <div><label for="f-room" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Phòng</label><select id="f-room" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Apartment · P.401</option></select></div>
-            <div><label for="f-from" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày bắt đầu</label><input id="f-from" type="text" value="01/12/2026" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
-            <div><label for="f-to" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày kết thúc</label><input id="f-to" type="text" value="30/11/2027" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-from" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày bắt đầu</label><input id="f-from" type="text" value="10/12/2026" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-to" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày kết thúc</label><input id="f-to" type="text" value="09/12/2027" aria-describedby="f-to-hint" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"><div id="f-to-hint" style="margin-top: 4px; font-size: 13px; color: #55635C">Để trống nếu không thời hạn</div></div>
           </div>
           <div role="status" style="margin-top: 12px; background: #E2F1ED; border-radius: 8px; padding: 8px 12px; color: #0B5A4B; font-weight: 500">P.401 trống từ 01/11/2026. Khoảng thời gian này không chồng với hợp đồng nào.</div>
         </fieldset>
@@ -50,7 +50,10 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
             <div><label for="f-name" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Họ tên người đứng tên</label><input id="f-name" type="text" value="Mai Khánh Linh" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
             <div><label for="f-phone" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Điện thoại</label><input id="f-phone" type="text" value="[SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-email" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Email</label><input id="f-email" type="text" inputmode="email" value="[EMAIL]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
             <div><label for="f-id" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Số giấy tờ</label><input id="f-id" type="text" value="[SỐ CCCD / HỘ CHIẾU]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-dob" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày sinh</label><input id="f-dob" type="text" value="[NGÀY SINH]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-nat" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Quốc tịch</label><input id="f-nat" type="text" value="[QUỐC TỊCH]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
             <div><label for="f-people" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Số người ở</label><input id="f-people" type="text" inputmode="numeric" value="2" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px">
@@ -79,13 +82,14 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
         <h2 id="sum-h" style="margin: 0; font-size: 17px; font-weight: 700">Hóa đơn đầu sẽ tạo</h2>
         <dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px">
           <dt>Tiền cọc</dt><dd style="margin: 0; text-align: right">7.000.000 ₫</dd>
-          <dt>Tiền thuê 01/12 – 31/12</dt><dd style="margin: 0; text-align: right">7.000.000 ₫</dd>
-          <dt style="font-weight: 700; padding-top: 8px; border-top: 1px solid #DDE3DE">Tổng</dt><dd style="margin: 0; text-align: right; font-weight: 700; font-size: 18px; padding-top: 8px; border-top: 1px solid #DDE3DE">14.000.000 ₫</dd>
+          <dt>Tiền thuê 10/12 – 31/12 (22/31 ngày)</dt><dd style="margin: 0; text-align: right">4.967.742 ₫</dd>
+          <dt style="font-weight: 700; padding-top: 8px; border-top: 1px solid #DDE3DE">Tổng</dt><dd style="margin: 0; text-align: right; font-weight: 700; font-size: 18px; padding-top: 8px; border-top: 1px solid #DDE3DE">11.967.742 ₫</dd>
         </dl>
-        <p style="margin: 0; color: #55635C">Tiền cọc được ghi riêng, không tính là doanh thu. Điện, nước và phí của tháng 12 sẽ nằm trong hóa đơn kỳ 26/12.</p>
+        <p style="margin: 0; color: #55635C">Tiền cọc được ghi riêng, không tính là doanh thu. Điện, nước và phí từ 10/12 đến 25/12 nằm trong hóa đơn kỳ 12 (phát hành 26/12).</p>
         <div style="display: flex; flex-direction: column; gap: 8px">
           <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Kích hoạt hợp đồng</button>
           <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Tạo tệp hợp đồng từ mẫu</button>
+          <button type="button" style="min-height: 44px; border: 1px dashed #8A968F; border-radius: 8px; background: #F4F6F3; color: #3D4943; font: inherit; font-weight: 600">Tải lên tệp hợp đồng đã ký</button>
           <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Lưu nháp</button>
         </div>
         <div style="border-top: 1px solid #DDE3DE; padding-top: 12px; color: #55635C">Sau khi kích hoạt: lập biên bản nhận phòng và đăng ký tạm trú sẽ xuất hiện trong việc cần chú ý.</div>
@@ -101,9 +105,9 @@ renderVals() {
 return {
 fees: [
 { name: 'Điện', how: 'theo đồng hồ, bậc thang', price: 'Biểu giá của cơ sở' },
-{ name: 'Nước', how: 'theo đồng hồ, một giá', price: '[ĐƠN GIÁ] / m³' },
+{ name: 'Nước', how: 'theo đồng hồ, một giá', price: '17.000 ₫ / m³' },
 { name: 'Phí dịch vụ', how: 'cố định mỗi tháng', price: '300.000 ₫' },
-{ name: 'Gửi xe', how: 'cố định mỗi tháng', price: 'Không áp dụng' }
+{ name: 'Gửi xe', how: 'cố định mỗi tháng', price: '100.000 ₫ / xe · không đăng ký' }
 ]
 };
 }

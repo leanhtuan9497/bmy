@@ -393,7 +393,7 @@ Chủ dự án có thể làm ứng dụng cho người thuê trong tương lai.
 
 ## 11c. Phác thảo giao diện
 
-Bản phác 28 màn hình nằm ở https://claude.ai/artifact/8M45WHpGXYdx7cdSEaFChJ (riêng tư, chỉ chủ dự án mở được). Dữ liệu trong đó là mẫu; phong cách (màu, chữ) là đề xuất của người viết.
+Bản phác 33 màn hình nằm ở https://claude.ai/artifact/8M45WHpGXYdx7cdSEaFChJ (riêng tư, chỉ chủ dự án mở được). Dữ liệu trong đó là mẫu, lấy từ một kịch bản chung ở `docs/man-hinh/du-lieu-mau.md`; mỗi màn có tài liệu riêng trong `docs/man-hinh/`, mỗi nghiệp vụ có tài liệu trong `docs/nghiep-vu/`; phong cách (màu, chữ) là đề xuất của người viết.
 
 | # | Màn hình | Thiết bị | Dịch vụ cấp dữ liệu |
 |---|---|---|---|
@@ -425,8 +425,13 @@ Bản phác 28 màn hình nằm ở https://claude.ai/artifact/8M45WHpGXYdx7cdSE
 | 26 | Tổng quan | Điện thoại | Tài chính, Cho thuê, Thông báo |
 | 27 | Thu tiền | Điện thoại | Tài chính |
 | 28 | Ghi thu bằng tay (hộp thoại) | Cả hai | Tài chính |
+| 29 | Sổ cái (chỉ xem, có bút toán ghi đảo) | Máy tính | Tài chính |
+| 30 | Trạng thái lỗi và trống (mẫu dùng chung) | Máy tính | Mọi dịch vụ |
+| 31 | Biên bản bàn giao | Điện thoại | Cho thuê |
+| 32 | Ghi khoản chi (hộp thoại) | Cả hai | Tài chính |
+| 33 | Báo trả phòng (hộp thoại) | Cả hai | Cho thuê |
 
-Thanh điều hướng có 9 mục. "Khách thuê" là một thẻ trong mục Hợp đồng; "Chủ nhà" và "Sửa cơ sở" mở từ mục Cơ sở và phòng **(đề xuất)**. Màn đăng nhập do Keycloak cung cấp, không vẽ riêng.
+Thanh điều hướng có 9 mục. "Sổ cái" mở từ mục Thu tiền và đối soát. "Khách thuê" là một thẻ trong mục Hợp đồng; "Chủ nhà" và "Sửa cơ sở" mở từ mục Cơ sở và phòng **(đề xuất)**. Màn đăng nhập do Keycloak cung cấp, không vẽ riêng.
 
 Các màn hình cho biết API cần trả về những gì. Kế hoạch xây backend dùng bảng này để kiểm tra không thiếu dữ liệu cho màn nào.
 

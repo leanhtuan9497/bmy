@@ -18,7 +18,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
   <header>
     <div style="font-size: 13px; color: #55635C">Apartment 12 phòng · Phòng 305 · Request status</div>
     <h1 style="margin: 2px 0 0; font-size: 22px; font-weight: 700">Máy lạnh không lạnh</h1>
-    <div style="color: #55635C">Báo ngày 20/11/2026 lúc 19:45</div>
+    <div style="color: #55635C">Báo ngày 28/11/2026 lúc 19:45</div>
   </header>
 
   <ol aria-label="Tiến độ xử lý" style="list-style: none; margin: 0; padding: 4px 16px; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px">
@@ -35,14 +35,14 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 
   <section aria-labelledby="up-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
     <h2 id="up-h" style="margin: 0; font-size: 16px; font-weight: 700">Cập nhật mới nhất <span style="font-weight: 400; color: #55635C">· Latest update</span></h2>
-    <div>Thợ đã kiểm tra, cần thay bo mạch dàn lạnh. Linh kiện về ngày 26/11, thợ sẽ đến sau 18:00.</div>
-    <div style="font-size: 13px; color: #55635C">23/11/2026 lúc 10:30</div>
+    <div>Thợ đã kiểm tra, cần thay bo mạch dàn lạnh. Linh kiện về ngày 05/12, thợ sẽ đến sau 18:00.</div>
+    <div style="font-size: 13px; color: #55635C">01/12/2026 lúc 10:30</div>
   </section>
 
   <section aria-labelledby="ad-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
     <h2 id="ad-h" style="margin: 0; font-size: 16px; font-weight: 700">Bổ sung thông tin <span style="font-weight: 400; color: #55635C">· Add details</span></h2>
     <label for="more" style="position: absolute; left: -9999px">Nội dung bổ sung</label>
-    <textarea id="more" rows="3" placeholder="Ví dụ: ngày 26 em về trễ, sau 19:30 mới có nhà" style="box-sizing: border-box; width: 100%; border: 1px solid #8A968F; border-radius: 8px; padding: 10px 12px; font: inherit; color: #17211D"></textarea>
+    <textarea id="more" rows="3" placeholder="Ví dụ: ngày 05 em về trễ, sau 19:30 mới có nhà" style="box-sizing: border-box; width: 100%; border: 1px solid #8A968F; border-radius: 8px; padding: 10px 12px; font: inherit; color: #17211D"></textarea>
     <div style="display: flex; gap: 8px">
       <button type="button" style="flex: 1 1 auto; min-height: 48px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm ảnh</button>
       <button type="button" style="flex: 2 1 auto; min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Gửi · Send</button>
@@ -56,12 +56,12 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
 renderVals() {
-function s(kind, name, en, note) {
+function s(num, kind, name, en, note) {
 var done = kind === 'done';
 var now = kind === 'now';
 return {
 name: name, en: en, note: note,
-mark: done ? '✓' : (now ? '3' : '4'),
+mark: done ? '✓' : num,
 bg: done ? '#0E6B5A' : '#FFFFFF',
 fg: done ? '#FFFFFF' : (now ? '#0B5A4B' : '#8A968F'),
 border: done || now ? '#0E6B5A' : '#C9D2CC',
@@ -71,10 +71,10 @@ current: now ? 'step' : 'false'
 }
 return {
 steps: [
-s('done', 'Đã nhận', 'Received', '20/11 lúc 19:45'),
-s('done', 'Đã giao thợ', 'Assigned', '21/11 · anh Tuấn, thợ điện lạnh'),
-s('now', 'Đang xử lý', 'In progress', 'Chờ linh kiện, hẹn 26/11'),
-s('next', 'Đã xong', 'Done', 'Chưa hoàn tất')
+s('1', 'done', 'Đã nhận', 'Received', '28/11 lúc 19:45'),
+s('2', 'done', 'Đã giao thợ', 'Assigned', '29/11 lúc 08:15 · anh Tuấn, thợ điện lạnh'),
+s('3', 'now', 'Đang xử lý', 'In progress', 'Thợ kiểm tra 30/11 · chờ linh kiện, hẹn 05/12 sau 18:00'),
+s('4', 'next', 'Đã xong', 'Done', 'Chưa hoàn tất')
 ]
 };
 }

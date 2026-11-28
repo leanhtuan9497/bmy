@@ -32,7 +32,7 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       <div>
         <a href="Tickets.dc.html" style="font-weight: 600">‹ Sự cố và bảo trì</a>
         <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">P.305 · Máy lạnh không lạnh</h1>
-        <div style="color: #55635C">Lý Nhật Nam báo ngày 20/11/2026 lúc 19:45 · qua đường link của hợp đồng</div>
+        <div style="color: #55635C">Lý Nhật Nam báo ngày 28/11/2026 lúc 19:45 · qua đường link của hợp đồng</div>
       </div>
       <span style="padding: 6px 14px; border-radius: 999px; font-weight: 700; background: #FDE7E4; color: #A3261F">Đang xử lý · quá 3 ngày</span>
     </header>
@@ -65,15 +65,16 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
 
       <aside aria-labelledby="x-h" style="flex: 2 1 320px; min-width: 0; background: #FFFFFF; border: 2px solid #0E6B5A; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
         <h2 id="x-h" style="margin: 0; font-size: 17px; font-weight: 700">Xử lý</h2>
-        <div><label for="t1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Trạng thái</label><select id="t1" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Đang xử lý</option><option>Đã giao</option><option>Đã xong</option></select></div>
+        <div><label for="t1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Trạng thái</label><select id="t1" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Mới nhận</option><option>Đã giao</option><option selected>Đang xử lý</option><option>Đã xong</option></select></div>
         <div><label for="t2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Người xử lý</label><input id="t2" type="text" value="Anh Tuấn (thợ điện lạnh) · [SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
-        <div><label for="t3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chi phí</label><input id="t3" type="text" inputmode="numeric" value="850.000" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+        <div><label for="t3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chi phí (₫)</label><input id="t3" type="text" value="850.000 (dự kiến)" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"><div style="font-size: 13px; color: #55635C; margin-top: 4px">Số dự kiến do thợ báo. Nhập số thật trước khi đánh dấu đã xong.</div></div>
         <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
           <legend style="padding: 0; font-size: 13px; color: #55635C; margin-bottom: 6px">Ai chịu chi phí</legend>
-          <label style="display: flex; align-items: flex-start; gap: 10px; border: 2px solid #0E6B5A; border-radius: 10px; padding: 10px 14px; background: #F3FAF8"><input type="radio" name="who" checked style="margin-top: 4px"><span><span style="font-weight: 600">Chủ nhà</span><br><span style="color: #55635C">Ghi một khoản chi gắn với P.305</span></span></label>
-          <label style="display: flex; align-items: flex-start; gap: 10px; border: 1px solid #DDE3DE; border-radius: 10px; padding: 10px 14px"><input type="radio" name="who" style="margin-top: 4px"><span><span style="font-weight: 600">Khách thuê</span><br><span style="color: #55635C">Thêm khoản phát sinh vào hóa đơn kỳ tới</span></span></label>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 2px solid #0E6B5A; border-radius: 10px; padding: 10px 14px; background: #F3FAF8"><input type="radio" name="who" checked style="margin-top: 4px"><span><span style="font-weight: 600">Chủ nhà</span><br><span style="color: #55635C">Khi đóng sự cố, hệ thống ghi một khoản chi gắn với P.305.</span> <a href="Expenses.dc.html" style="font-weight: 600">Xem các khoản chi</a></span></label>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 1px solid #DDE3DE; border-radius: 10px; padding: 10px 14px"><input type="radio" name="who" style="margin-top: 4px"><span><span style="font-weight: 600">Khách thuê</span><br><span style="color: #55635C">Khoản phát sinh sẽ vào hóa đơn kỳ 12/2026 của hợp đồng P.305 (phát hành 26/12)</span></span></label>
         </fieldset>
         <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm ảnh sau khi sửa</button>
+        <div style="border-top: 1px solid #EDF0ED; padding-top: 12px"><div style="font-size: 13px; color: #55635C">Đường link khách đang theo dõi</div><div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px"><span style="overflow-wrap: anywhere">[ĐƯỜNG LINK]</span><a href="TicketStatus.dc.html" style="font-weight: 600">Xem thử</a></div></div>
         <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Đánh dấu đã xong</button>
       </aside>
     </div>
@@ -85,10 +86,10 @@ class Component extends DCLogic {
 renderVals() {
 return {
 events: [
-{ when: '23/11 10:30', what: 'Chờ linh kiện', more: '· anh Tuấn báo cần thay bo mạch, hẹn 26/11' },
-{ when: '22/11 18:40', what: 'Thợ đã kiểm tra tại phòng', more: '· hỏng bo mạch dàn lạnh' },
-{ when: '21/11 08:15', what: 'Giao cho anh Tuấn', more: '· bởi [TÊN CỦA BẠN]' },
-{ when: '20/11 19:45', what: 'Khách báo sự cố', more: '· 2 ảnh' }
+{ when: '01/12 10:30', what: 'Chờ linh kiện', more: '· anh Tuấn báo cần thay bo mạch, hẹn 05/12 sau 18:00' },
+{ when: '30/11 18:40', what: 'Thợ đã kiểm tra tại phòng', more: '· hỏng bo mạch dàn lạnh' },
+{ when: '29/11 08:15', what: 'Giao cho anh Tuấn', more: '· bởi [TÊN CỦA BẠN]' },
+{ when: '28/11 19:45', what: 'Khách báo sự cố', more: '· 2 ảnh' }
 ]
 };
 }

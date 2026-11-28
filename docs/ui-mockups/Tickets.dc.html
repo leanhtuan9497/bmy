@@ -39,7 +39,13 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
       </div>
     </header>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start">
+    <div role="group" aria-label="Lọc theo cơ sở" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 16px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font: inherit; font-weight: 600">Tất cả</button>
+      <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Apartment</button>
+      <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Villa</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; align-items: start">
       <section aria-labelledby="c1" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
         <h2 id="c1" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Mới nhận · 2</h2>
         <sc-for list="{{ fresh }}" as="t" hint-placeholder-count="2">
@@ -47,34 +53,46 @@ a{color:#0E6B5A}a:hover{color:#094A3F}
             <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
             <div style="font-weight: 600">{{t.title}}</div>
             <div style="color: #55635C">{{t.meta}}</div>
-            <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">{{t.action}}</button>
+            <a href="TicketDetail.dc.html" aria-label="{{t.open}}" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font-weight: 600; text-decoration: none">{{t.action}}</a>
           </article>
         </sc-for>
       </section>
 
       <section aria-labelledby="c2" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
-        <h2 id="c2" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đang xử lý · 3</h2>
-        <sc-for list="{{ doing }}" as="t" hint-placeholder-count="3">
+        <h2 id="c2" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đã giao · 1</h2>
+        <sc-for list="{{ assigned }}" as="t" hint-placeholder-count="1">
           <article style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
             <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
             <div style="font-weight: 600">{{t.title}}</div>
             <div style="color: #55635C">{{t.meta}}</div>
-            <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">{{t.action}}</button>
+            <a href="TicketDetail.dc.html" aria-label="{{t.open}}" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font-weight: 600; text-decoration: none">{{t.action}}</a>
           </article>
         </sc-for>
       </section>
 
       <section aria-labelledby="c3" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
-        <h2 id="c3" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đã xong tháng này · 4</h2>
+        <h2 id="c3" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đang xử lý · 2</h2>
+        <sc-for list="{{ doing }}" as="t" hint-placeholder-count="2">
+          <article style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
+            <div style="font-weight: 600">{{t.title}}</div>
+            <div style="color: #55635C">{{t.meta}}</div>
+            <a href="TicketDetail.dc.html" aria-label="{{t.open}}" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font-weight: 600; text-decoration: none">{{t.action}}</a>
+          </article>
+        </sc-for>
+      </section>
+
+      <section aria-labelledby="c4" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="c4" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đã xong trong 30 ngày · 2</h2>
         <sc-for list="{{ done }}" as="t" hint-placeholder-count="2">
           <article style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
             <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
             <div style="font-weight: 600">{{t.title}}</div>
             <div style="color: #55635C">{{t.meta}}</div>
+            <a href="TicketDetail.dc.html" aria-label="{{t.open}}" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font-weight: 600; text-decoration: none">{{t.action}}</a>
           </article>
         </sc-for>
-        <a href="Tickets.dc.html" style="padding: 4px; font-weight: 600">Xem cả 4 việc đã xong</a>
-        <a href="TicketDetail.dc.html" style="padding: 4px; font-weight: 600">Mở chi tiết sự cố P.305</a>
+        <a href="Tickets.dc.html" style="padding: 4px; font-weight: 600">Xem việc đã xong cũ hơn 30 ngày</a>
       </section>
     </div>
 
@@ -89,21 +107,23 @@ var N = { bg: '#E8EBE9', fg: '#3D4943' };
 var W = { bg: '#FFF1DC', fg: '#8A4200' };
 var B = { bg: '#FDE7E4', fg: '#A3261F' };
 function t(room, c, kind, title, meta, action) {
-return { room: room, bg: c.bg, fg: c.fg, kind: kind, title: title, meta: meta, action: action };
+return { room: room, bg: c.bg, fg: c.fg, kind: kind, title: title, meta: meta, action: action, open: action + ': ' + room + ', ' + title };
 }
 return {
 fresh: [
-t('P.203', N, 'Máy lạnh', 'Máy lạnh chảy nước xuống sàn', 'Khách báo 08:12 hôm nay · 2 ảnh · vào phòng lúc nào cũng được', 'Giao cho thợ'),
-t('P.104', N, 'Internet', 'Wifi chập chờn buổi tối', 'Khách báo hôm qua 21:30 · không có ảnh', 'Giao cho thợ')
+t('P.203', N, 'Máy lạnh', 'Máy lạnh chảy nước xuống sàn', 'Khách báo 08:12 hôm nay (04/12) · 2 ảnh · vào phòng lúc nào cũng được', 'Mở để giao thợ'),
+t('P.104', N, 'Internet', 'Wifi chập chờn buổi tối', 'Khách báo hôm qua (03/12) 21:30 · không có ảnh', 'Mở để giao thợ')
+],
+assigned: [
+t('P.301', W, 'Nước', 'Bồn rửa thoát nước chậm', 'Giao chú Bảy ngày 03/12 · hẹn sáng mai (05/12)', 'Mở')
 ],
 doing: [
-t('P.305', B, 'Quá 3 ngày', 'Máy lạnh không lạnh', 'Giao anh Tuấn (thợ điện lạnh) ngày 21/11 · chờ linh kiện', 'Cập nhật'),
-t('P.301', W, 'Nước', 'Bồn rửa thoát nước chậm', 'Giao chú Bảy ngày 24/11 · hẹn sáng mai', 'Cập nhật'),
-t('Villa', W, 'Định kỳ', 'Vệ sinh máy lạnh 3 tháng', 'Việc định kỳ · hẹn 28/11 · 4 máy', 'Cập nhật')
+t('P.305', B, 'Quá 3 ngày', 'Máy lạnh không lạnh', 'Khách báo 28/11 · giao anh Tuấn (thợ điện lạnh) ngày 29/11 · chờ linh kiện, hẹn 05/12', 'Mở'),
+t('Villa', W, 'Định kỳ', 'Vệ sinh máy lạnh định kỳ 3 tháng', 'Việc định kỳ · hẹn 07/12 · 4 máy', 'Mở')
 ],
 done: [
-t('P.203', N, 'Nước', 'Vòi sen rỉ nước', 'Xong 13/11 · chi phí 180.000 ₫ · chủ nhà chịu'),
-t('P.102', N, 'Đồ đạc', 'Bản lề tủ quần áo gãy', 'Xong 09/11 · chi phí 120.000 ₫ · tính vào hóa đơn khách')
+t('P.203', N, 'Nước', 'Vòi sen rỉ nước', 'Báo 12/11 · xong 13/11 · chi phí 180.000 ₫ · chủ nhà chịu', 'Mở'),
+t('P.102', N, 'Đồ đạc', 'Bản lề tủ quần áo gãy', 'Xong 09/11 · chi phí 120.000 ₫ · tính vào hóa đơn kỳ 11 của khách', 'Mở')
 ]
 };
 }

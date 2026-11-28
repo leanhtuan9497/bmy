@@ -6,7 +6,7 @@ Lưu ý Spring Boot 4.2: RabbitMQ kiểu cổ điển (`RabbitTemplate`, `@Rabbi
 
 ## Lượt Flyway chung
 
-Bảng dùng chung (hiện có `outbox_event`) nằm trong database của từng dịch vụ, cùng schema `public`. Chúng được tạo bởi một lượt Flyway riêng của thư viện (`CommonMigrationAutoConfiguration`):
+Bảng dùng chung (hiện có `outbox_event` và `processed_event`) nằm trong database của từng dịch vụ, cùng schema `public`. Chúng được tạo bởi một lượt Flyway riêng của thư viện (`CommonMigrationAutoConfiguration`):
 
 | | Lượt chung | Lượt của dịch vụ |
 |---|---|---|
@@ -100,6 +100,116 @@ Mỗi ngày (mặc định 3 giờ 30 sáng giờ Việt Nam) xóa dòng đã g�
 | `bmy.outbox.relay-interval` | `1s` | khoảng nghỉ giữa hai lượt đẩy |
 | `bmy.outbox.cleanup-cron` | `0 30 3 * * *` | lịch dọn (cron của Spring, múi giờ `Asia/Ho_Chi_Minh`) |
 
+## Bên nhận: chống trùng, bỏ bản cũ, hàng đợi lỗi
+
+Tự cấu hình bởi `ConsumerAutoConfiguration` (gói `vn.bmy.common.inbox`).
+
+### Viết một bên nhận
+
+1. Khai hàng đợi bằng `ConsumerQueues.declare(tên, routing key...)`, đăng ký làm bean.
+2. Viết `@RabbitListener` trên hàng đợi đó. Factory `bmyListenerContainerFactory` là factory mặc định, không cần ghi `containerFactory` (ghi ra cho rõ cũng được). Không dùng factory khác.
+3. Đọc phong bì bằng `EventJson.mapper()`. Bọc việc xử lý trong `IdempotentConsumer.runOnce(eventId, tên hàng đợi, ...)`.
+4. Nếu giữ bản sao: lưu `aggregateVersion` cùng bản sao; gọi `VersionGuard.isStale` trước khi ghi, `true` thì bỏ qua.
+
+```java
+@Bean
+Declarables unitCopyQueues() {
+    return ConsumerQueues.declare("leasing.unit-copy", RoutingKeys.UNIT_UPSERTED);
+}
+
+@RabbitListener(queues = "leasing.unit-copy")
+void onUnit(Message message) {
+    // Thân tin là JSON phong bì, UTF-8. Nhận Message (hoặc byte[]) cho chắc, không dựa vào bộ chuyển đổi mặc định.
+    EventEnvelope<UnitUpserted> event = EventJson.mapper().readValue(message.getBody(), new TypeReference<EventEnvelope<UnitUpserted>>() {});
+    consumer.runOnce(event.eventId(), "leasing.unit-copy", () -> {
+        Long stored = repository.findVersion(event.aggregateId());
+        if (VersionGuard.isStale(event.aggregateVersion(), stored)) {
+            return; // bản cũ hơn bản đang giữ
+        }
+        repository.upsert(event.payload(), event.aggregateVersion());
+    });
+}
+```
+
+Dựa vào `type` trong phong bì, không dựa vào routing key của tin: tin phát lại từ hàng đợi lỗi có thể mang routing key khác.
+
+### Đặt tên hàng đợi
+
+`<dịch vụ>.<mục đích>`, ví dụ `leasing.unit-copy`, `finance.unit-copy`. Mỗi bên nhận một hàng đợi riêng; dùng luôn tên hàng đợi làm `consumerName` cho `runOnce`.
+
+### `ConsumerQueues.declare(String queueName, String... routingKeys): Declarables`
+
+| Khai báo | Chi tiết |
+|---|---|
+| exchange `bmy.events` | topic, bền |
+| exchange `bmy.events.dlx` | direct, bền |
+| hàng đợi `queueName` | bền; gắn vào `bmy.events` theo từng routing key (được dùng mẫu topic như `property.#`); `x-dead-letter-exchange=bmy.events.dlx`, `x-dead-letter-routing-key=queueName` |
+| hàng đợi `<queueName>.dlq` | bền; gắn vào `bmy.events.dlx` với khóa `queueName` |
+
+RabbitMQ không cho khai lại hàng đợi đã có với tham số khác. Muốn đổi tham số của hàng đợi đang chạy: xóa hàng đợi (khi đã rỗng) rồi khởi động lại dịch vụ. Thêm hoặc bớt routing key thì không cần xóa (thêm liên kết; liên kết cũ thừa phải gỡ tay).
+
+### `IdempotentConsumer.runOnce(UUID eventId, String consumerName, Runnable action): boolean`
+
+- Trong một giao dịch: chèn dấu `(eventId, consumerName)` vào `processed_event` bằng `insert ... on conflict do nothing`. Chèn được thì chạy `action`, trả `true`. Đã có dấu thì không chạy, trả `false`.
+- `action` ném lỗi: giao dịch hủy, dấu mất, lỗi ném tiếp ra ngoài (để factory thử lại). Lần giao sau chạy lại.
+- Giao cùng sự kiện song song: lần sau chờ lần trước xong. Lần trước xác nhận thì lần sau trả `false` (không ném lỗi); lần trước hủy thì lần sau chạy.
+- Tham gia giao dịch đang mở nếu có. Việc ghi của `action` bằng JPA hay `JdbcTemplate` cùng `DataSource` nằm chung giao dịch với dấu.
+- Giao dịch giữ khóa dòng dấu suốt lúc `action` chạy: `action` nên ngắn, không gọi ra ngoài.
+
+### `VersionGuard.isStale(long incomingVersion, Long storedVersion): boolean`
+
+`true` khi `storedVersion` khác `null` và `incomingVersion < storedVersion`. Bằng nhau không phải là cũ (sự kiện phát lại, ghi đè vô hại). Chưa có bản sao (`null`) thì không cũ.
+
+### Bảng `processed_event`
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `event_id` | `uuid` | `eventId` của phong bì |
+| `consumer` | `text` | tên bên nhận (tên hàng đợi) |
+| `processed_at` | `timestamptz` | lúc xử lý |
+
+Khóa chính `(event_id, consumer)`; chỉ mục `processed_at` cho việc dọn. Truy cập bằng `JdbcTemplate`.
+
+### Thử lại và hàng đợi lỗi (`bmyListenerContainerFactory`)
+
+- Factory dựng từ cài đặt `spring.rabbitmq.listener.simple.*` của Spring Boot, rồi đè phần thử lại: thử lại ngay trên luồng nhận (stateless retry của Spring AMQP 4.2, dựa trên `org.springframework.core.retry` của Spring Framework 7; không cần Spring Retry).
+- Mỗi tin được gọi tối đa 3 lần. Chờ `bmy.consumer.retry-initial` (mặc định `1s`) trước lần 2, gấp 5 (`5s`) trước lần 3.
+- Hết 3 lần: ghi log mức `ERROR` (hàng đợi, `messageId` = `eventId`, routing key, nguyên nhân kèm stack trace), rồi từ chối tin không đưa lại hàng đợi. RabbitMQ chuyển tin sang `<queueName>.dlq`. Spring AMQP ghi thêm một dòng `WARN` (`Execution of Rabbit message listener failed`) cho cùng lỗi.
+- Lỗi xảy ra ngoài vòng thử lại (ví dụ tin không chuyển đổi được) cũng bị từ chối không đưa lại (`defaultRequeueRejected=false`). Không có trường hợp thử lại vô hạn.
+- Trong lúc chờ thử lại, luồng nhận đứng: các tin sau trong cùng hàng đợi chờ tối đa khoảng 6 giây cho mỗi tin hỏng (mặc định một luồng nhận mỗi hàng đợi).
+- Database ngừng chạy cũng làm tin rơi vào hàng đợi lỗi sau 3 lần thử. Khi database chạy lại, phát lại hàng đợi lỗi.
+
+### Trong hàng đợi lỗi có gì, xem và phát lại thế nào
+
+Tin trong `.dlq` giữ nguyên thân (JSON phong bì) và `messageId`. RabbitMQ thêm tiêu đề `x-death` (đã kiểm bằng test thử):
+
+```
+x-death = [{reason=rejected, count=1, exchange=bmy.events, routing-keys=[<routing key gốc>], queue=<queueName>, time=...}]
+x-first-death-queue, x-first-death-reason, x-first-death-exchange, x-last-death-*
+```
+
+Nguyên nhân lỗi không đi theo tin (lời từ chối không mang được nội dung); tìm trong log của dịch vụ theo `messageId`.
+
+Người vận hành:
+- Xem: trang quản trị RabbitMQ (cổng 15672) → Queues → `<queueName>.dlq` → "Get messages", chọn Ack mode "Nack message requeue true" để chỉ xem, tin vẫn nằm lại.
+- Phát lại (sau khi đã sửa nguyên nhân): chuyển tin từ `<queueName>.dlq` về `<queueName>`. Cách dễ nhất là nút "Move messages" trên trang hàng đợi, cần bật plugin shovel trong container: `rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`. Tin phát lại có cùng `eventId`; vì lần trước lỗi nên không có dấu trong `processed_event`, nó được xử lý bình thường.
+- Bỏ hẳn: "Purge Messages" trên trang hàng đợi lỗi.
+
+Nên đặt cảnh báo khi một hàng đợi `.dlq` có tin (việc của task triển khai).
+
+### Dọn dẹp `InboxCleanup`
+
+Mỗi ngày (mặc định 3 giờ 45 sáng giờ Việt Nam) xóa dấu quá 30 ngày. Sau đó một bản giao trùng rất muộn của sự kiện ấy sẽ được xử lý lại; vô hại vì bên nhận giữ bản sao kiểm `VersionGuard`.
+
+### Cấu hình
+
+| Thuộc tính | Mặc định | Ý nghĩa |
+|---|---|---|
+| `bmy.consumer.retry-initial` | `1s` | chờ trước lần thử lại đầu; lần sau gấp 5 |
+| `bmy.consumer.cleanup-cron` | `0 45 3 * * *` | lịch dọn `processed_event` (cron của Spring, múi giờ `Asia/Ho_Chi_Minh`) |
+
+Số lần thử (3) và hệ số (5) cố định trong mã.
+
 ## Hỗ trợ kiểm thử (jar phân loại `tests`)
 
 Jar `tests` chỉ chứa gói `vn.bmy.common.test`. `TestApplication`, test của thư viện và migration thử không nằm trong đó. Jar này không kéo phụ thuộc phạm vi `test`, nên dịch vụ tự khai:
@@ -150,5 +260,9 @@ class OwnerApiTest extends IntegrationTestBase {
 - `OutboxIntegrationTest` (5 test): gửi sau khi xác nhận; giao dịch hủy thì không gửi; gọi ngoài giao dịch bị từ chối; RabbitMQ chết (một `OutboxRelay` thứ hai trỏ tới cổng không ai nghe) thì sự kiện còn lại và được gửi khi có RabbitMQ; năm giao dịch nối tiếp được gửi đúng thứ tự (chỉ kiểm giao dịch nối tiếp, không phải giao dịch song song).
 - `CommonMigrationIntegrationTest` (2 test): bảng chung có lịch sử riêng; migration `V1` của ứng dụng thử vẫn chạy sau lượt chung.
 - `OutboxCleanupIntegrationTest` (1 test): chỉ xóa dòng đã gửi quá 7 ngày, giữ dòng chưa gửi.
+- `IdempotentConsumerTest` (3 test): một sự kiện chạy một lần cho mỗi bên nhận; `action` lỗi không để lại dấu; 8 luồng giao cùng sự kiện chỉ chạy một lần.
+- `VersionGuardTest` (4 test): cũ hơn, bằng, mới hơn, chưa có bản sao.
+- `DeadLetterIntegrationTest` (1 test): tin "boom" được gọi đúng 3 lần rồi sang `test.copy.dlq`, tin sau nó vẫn được xử lý. Hàng đợi `test.copy` và bên nhận thử `TestCopyListener` khai trong ứng dụng thử; `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms`.
+- `InboxCleanupIntegrationTest` (1 test): chỉ xóa dấu quá 30 ngày.
 
 Cần Docker đang chạy.

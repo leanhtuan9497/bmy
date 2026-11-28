@@ -31,7 +31,7 @@ Thư viện thuần (artifact `vn.bmy:bmy-events`): không Spring, không phụ 
 
 ## Quy tắc phiên bản cho bên nhận
 
-- Bỏ qua sự kiện có `aggregateVersion` nhỏ hơn hoặc bằng bản đang giữ của cùng `aggregateId`.
+- Bỏ qua sự kiện có `aggregateVersion` nhỏ hơn bản đang giữ của cùng `aggregateId`. Bằng nhau thì vẫn ghi: đó là sự kiện phát lại, ghi đè vô hại (`VersionGuard.isStale` trong `libs/common`).
 - Phải chịu được sự kiện trùng (cùng `eventId`).
 - Bên phát có thể thêm trường mới vào bản ghi mà không đổi `version`; bên nhận bỏ qua trường lạ. Đổi nghĩa hoặc bỏ trường thì tăng `version` và routing key (`.v2`), giữ phát song song bản cũ cho đến khi mọi bên nhận đã chuyển.
 

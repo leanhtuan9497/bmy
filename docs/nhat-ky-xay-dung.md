@@ -118,3 +118,32 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Còn treo:**
 - Log tiếng Việt khi chạy test trên Windows hiện sai dấu trong đầu ra của Maven (mã trang của console Windows). Dữ liệu không bị ảnh hưởng: tin và database đúng UTF-8, test khẳng định "Chủ nhà A" đạt. Chưa kiểm log trong container Linux; xem lại ở task Dockerfile.
 - Chưa có test cho lịch đẩy tự động (test tắt lịch, tự gọi `relayOnce()`).
+
+## Task 5: Bên nhận: chống trùng, đúng thứ tự và hàng đợi lỗi (2026-11-28)
+**Đã làm:**
+- `libs/common`, gói `vn.bmy.common.inbox`: bảng `processed_event` (`db/common/V0_2__processed_event.sql`), `IdempotentConsumer`, `VersionGuard`, `ConsumerQueues`, `InboxCleanup`, `ConsumerProperties`, `ConsumerAutoConfiguration` (bean `bmyListenerContainerFactory`, làm luôn factory mặc định của `@RabbitListener`).
+- Ứng dụng thử: `ConsumerQueues.declare("test.copy", "test.#")` trong `TestApplication`, bên nhận thử `TestCopyListener`, `src/test/resources/application.properties` (`bmy.consumer.retry-initial=10ms`).
+- Test: `IdempotentConsumerTest` (3), `VersionGuardTest` (4), `DeadLetterIntegrationTest` (1), `InboxCleanupIntegrationTest` (1).
+- Tài liệu: phần bên nhận trong `docs/dich-vu/libs-common.md`; sửa quy tắc phiên bản trong `docs/dich-vu/libs-events.md` (bỏ bản *nhỏ hơn*, không phải "nhỏ hơn hoặc bằng").
+
+**Cách chạy và kiểm:**
+- `./mvnw -q -pl libs/common -am verify -Dtest='IdempotentConsumerTest,VersionGuardTest,DeadLetterIntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false`: 8 test đạt.
+- `./mvnw verify`: toàn kho đạt (`EventJsonTest` 2, `libs/common` 17, `ContextLoadsTest` 1).
+
+**Quyết định:**
+- Thử lại kiểu stateless của Spring AMQP 4.2 (`RetryInterceptorBuilder.stateless()`), nay dựa trên `org.springframework.core.retry` của Spring Framework 7.1, không cần Spring Retry. `maxRetries(2)` = 3 lần gọi tổng cộng (test đếm đúng 3). Chờ `retry-initial`, gấp 5, trần = `retry-initial` × 25 (không chạm tới với 3 lần).
+- Hết lượt: bộ phục hồi riêng ghi log `ERROR` (hàng đợi, `messageId`, routing key, nguyên nhân) rồi ném `AmqpRejectAndDontRequeueException`; RabbitMQ chuyển tin qua `x-dead-letter-exchange` sang `.dlq`. Không dùng `RepublishMessageRecoverer` (gửi lại kèm stack trace trong tiêu đề): brief yêu cầu từ chối không đưa lại, và từ chối giữ được tiêu đề `x-death` (hàng đợi, routing key gốc, lý do) mà không cần gửi thêm tin. Nguyên nhân lỗi tìm trong log theo `messageId`.
+- `defaultRequeueRejected=false` trên factory: lỗi ngoài vòng thử (tin không chuyển đổi được) cũng không bị đưa lại mãi.
+- Factory dựng qua `SimpleRabbitListenerContainerFactoryConfigurer` của Boot (giữ cài đặt `spring.rabbitmq.listener.simple.*`), rồi đè advice chain. Một `RabbitListenerConfigurer` đặt `bmyListenerContainerFactory` làm factory mặc định, để `@RabbitListener` quên ghi `containerFactory` vẫn có thử lại và hàng đợi lỗi; `TestCopyListener` cố ý không ghi `containerFactory` để kiểm điều này.
+- Hàng đợi lỗi: exchange `bmy.events.dlx` kiểu direct; hàng đợi chính đặt `x-dead-letter-routing-key = tên hàng đợi`, `.dlq` gắn với khóa đó. Hàng đợi kiểu classic, bền.
+- `IdempotentConsumer` dùng `TransactionTemplate` (lan truyền REQUIRED) và `insert ... on conflict do nothing`: ở mức READ COMMITTED, lệnh chèn trùng khóa chờ giao dịch trước; trước xác nhận thì trả 0 dòng (không ném lỗi), trước hủy thì chèn được.
+- Đã kiểm bằng một test thử tạm (không giữ lại): tin trong `.dlq` giữ `messageId`, có `x-death` với `routing-keys` gốc, `queue`, `reason=rejected`; tổng thời gian 3 lần với `10ms` khoảng 120 ms.
+
+**Khác với kế hoạch:**
+- Thêm `ConsumerProperties.java`, `TestCopyListener.java`, `InboxCleanupIntegrationTest.java`, `src/test/resources/application.properties` (ngoài danh sách tệp). Thêm thuộc tính `bmy.consumer.cleanup-cron`.
+- Thêm `-Dsurefire.failIfNoSpecifiedTests=false` vào lệnh chạy hẹp: với `-am`, module `libs/events` không có test khớp tên.
+- Sửa `docs/dich-vu/libs-events.md` (lỗi tài liệu từ Task 3).
+
+**Còn treo:**
+- Phát lại hàng đợi lỗi bằng nút "Move messages" cần plugin shovel; `infra/docker-compose.yml` chưa bật. Hiện phải bật tay (`rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`). Xem lại ở task triển khai, cùng với cảnh báo khi `.dlq` có tin.
+- Khi một tin hỏng đang chờ thử lại, các tin sau trong cùng hàng đợi chờ theo (tối đa khoảng 6 giây với mặc định), vì mỗi hàng đợi một luồng nhận.

@@ -1,2 +1,3 @@
 vn.bmy.common.db.CommonMigrationAutoConfiguration
 vn.bmy.common.outbox.OutboxAutoConfiguration
+vn.bmy.common.inbox.ConsumerAutoConfiguration

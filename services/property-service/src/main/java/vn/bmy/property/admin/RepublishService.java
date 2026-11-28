@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.bmy.common.outbox.OutboxPublisher;
@@ -45,8 +46,15 @@ public class RepublishService {
         this.publisher = publisher;
     }
 
-    /** Một giao dịch: ghi mọi sự kiện vào bảng chờ gửi theo thứ tự chủ nhà, cơ sở, phòng, đồ đạc. */
-    @Transactional
+    /**
+     * Một giao dịch: ghi mọi sự kiện vào bảng chờ gửi theo thứ tự chủ nhà, cơ sở, phòng, đồ đạc.
+     *
+     * <p>REPEATABLE READ: mọi câu đọc thấy cùng một ảnh chụp dữ liệu. Chủ của phòng lấy từ lần đọc cơ sở; ở READ
+     * COMMITTED, một lần đổi chủ xác nhận giữa hai câu đọc sẽ làm phát ra {@code UnitUpserted} ở phiên bản mới của phòng
+     * mà mang chủ cũ, và bên nhận (bỏ qua bản cũ hơn, nhận bản bằng) ghi đè bản đúng. Không đặt {@code readOnly} vì
+     * giao dịch ghi bảng chờ gửi.
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Result republishAll() {
         List<Owner> allOwners = owners.findAll(BY_ID);
         for (Owner owner : allOwners) {

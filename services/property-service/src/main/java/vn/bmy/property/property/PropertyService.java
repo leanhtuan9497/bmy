@@ -46,10 +46,13 @@ public class PropertyService {
     /**
      * Sửa cơ sở. Đổi chủ: chủ mới phải còn dùng; mọi phòng của cơ sở (kể cả đã ngừng) được tăng phiên bản 1 và phát
      * lại {@code UnitUpserted} mang chủ mới. Đổi loại cơ sở bị từ chối khi có phòng không hợp loại mới.
+     *
+     * <p>Khóa dòng cơ sở ({@code for update}) trước khi kiểm loại phòng: việc tạo phòng song song giữ khóa chia sẻ trên
+     * dòng này đến hết giao dịch, nên hoặc nó xong trước và phép kiểm thấy phòng mới, hoặc nó chờ và đọc loại mới.
      */
     @Transactional
     public Property update(UUID id, PropertyRequest request) {
-        Property property = get(id);
+        Property property = repository.findLockedById(id).orElseThrow(PropertyService::notFound);
         boolean ownerChanged = !property.getOwnerId().equals(request.ownerId());
         if (ownerChanged) {
             owners.requireActive(request.ownerId());

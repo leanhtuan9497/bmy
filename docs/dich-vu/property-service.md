@@ -45,6 +45,8 @@ Cần Docker đang chạy (PostgreSQL và RabbitMQ thật qua Testcontainers).
 - `PropertyApiTest` (16 test): 7 test của brief (tạo dưới chủ đã ngừng 409, sự kiện khi tạo, ngừng chủ nhà còn cơ sở 409, ngừng cơ sở còn phòng 409, đổi chủ phát lại mọi phòng, địa chỉ tiếng Việt trong sự kiện, STAFF không tạo được) và 9 test thêm (chủ lạ 404, cơ sở lạ 404, ngừng chủ sau khi ngừng hết cơ sở, ngừng dùng idempotent và PUT không đổi gì không phát, đổi loại khi có phòng không hợp 409, đổi sang chủ đã ngừng 409, STAFF đọc được nhưng không sửa, lọc và sắp xếp danh sách, tên trống 400).
 - `UnitApiTest` (22 test): 15 test của brief (tạo phòng và sự kiện, trùng mã, trùng mã khác hoa thường hay khoảng trắng, cùng mã ở hai cơ sở, 8 luồng tạo trùng mã, villa một đơn vị, 8 luồng tạo đơn vị cho villa, sai loại hai chiều, giá âm 400, cơ sở đã ngừng 409, thay và đọc đồ đạc, STAFF thay đồ đạc nhưng không sửa phòng, sự kiện đồ đạc, ngừng dùng phát `active=false`) và 7 test thêm (thay đồ đạc tăng phiên bản đúng 1 và danh sách giống hệt không làm gì, sửa sang mã trùng hay sai loại 409, mã được cắt khoảng trắng và danh sách sắp theo mã, phòng hay cơ sở lạ 404, STAFF không tạo hay ngừng phòng, món đồ sai 400, villa nhận đơn vị mới sau khi ngừng đơn vị cũ).
 - `RepublishApiTest` (2 test): phát lại đủ và đúng số phiên bản; STAFF không gọi được.
+- `RepublishConsistencyTest` (1 test): một lần đổi chủ xác nhận giữa lúc phát lại đọc cơ sở và lúc đọc phòng không làm phát lại ra `UnitUpserted` mang phiên bản mới của phòng với chủ cũ.
+- `PropertyKindRaceTest` (1 test): đổi loại cơ sở chạy song song với tạo phòng (thứ tự ép bằng chốt và `pg_stat_activity`); một yêu cầu thành công, yêu cầu kia 409 `UNIT_KIND_MISMATCH`, không có phòng khác loại cơ sở.
 - `ContextLoadsTest` (1 test).
 
 Hai test 8 luồng cố ý vi phạm chỉ mục duy nhất: log có dòng `WARN ... SQLState: 23505 ... duplicate key value violates unique constraint` của Hibernate, là bình thường.
@@ -92,7 +94,7 @@ Thông điệp lỗi kiểm tra bằng tiếng Việt, đặt thẳng trên từ
 
 `id, name, kind, phone, email, bankName, bankAccountNumber, bankAccountHolder, active`. Trường không có giá trị là `null`.
 
-### STAFF không thấy gì
+### Những gì STAFF không thấy
 
 Ba trường `bankName`, `bankAccountNumber`, `bankAccountHolder` chỉ trả cho ADMIN. Với STAFF chúng là `null`, ở cả `GET /v1/owners/{id}` lẫn danh sách.
 
@@ -171,7 +173,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 - **Villa cho thuê nguyên căn**: mỗi villa có nhiều nhất một đơn vị `WHOLE_VILLA` đang dùng. Ngừng đơn vị cũ thì tạo được đơn vị mới (mã phải khác).
 - Tạo cơ sở cần chủ nhà còn dùng. Tạo phòng cần cơ sở còn dùng (409 `PROPERTY_INACTIVE`). Không có đường bật lại cơ sở hay phòng.
 - Ngừng dùng: chủ nhà còn cơ sở đang dùng, hoặc cơ sở còn phòng đang dùng, thì 409 `HAS_ACTIVE_CHILDREN`. Ngừng dùng phòng chưa kiểm gì thêm; kiểm "phòng đang có hợp đồng" đến cùng leasing-service ở kế hoạch 2.
-- Chống lọt khi chạy song song: ngừng dùng chủ nhà hay cơ sở khóa dòng của nó (`select ... for update`) rồi mới kiểm con; tạo cơ sở (và đổi chủ) giữ khóa chia sẻ trên dòng chủ nhà, tạo phòng giữ khóa chia sẻ trên dòng cơ sở (`select ... for share`). Nhờ vậy không thể vừa ngừng cơ sở vừa tạo phòng mới cho nó.
+- Chống lọt khi chạy song song: ngừng dùng chủ nhà hay cơ sở, và sửa cơ sở (`PUT`), khóa dòng của nó (`select ... for update`) rồi mới kiểm con; tạo cơ sở (và đổi chủ) giữ khóa chia sẻ trên dòng chủ nhà, tạo phòng giữ khóa chia sẻ trên dòng cơ sở (`select ... for share`). Nhờ vậy không thể vừa ngừng cơ sở vừa tạo phòng mới cho nó, cũng không thể vừa đổi loại cơ sở vừa tạo phòng theo loại cũ: bên đến sau chờ bên kia xác nhận rồi kiểm trên dữ liệu mới và nhận 409 `UNIT_KIND_MISMATCH`.
 - Sửa (`PUT`) được cả bản ghi đã ngừng dùng; không bật lại. `PUT` không đổi gì thì 200, không ghi, không sự kiện.
 
 ## API cơ sở
@@ -211,7 +213,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 |---|---|---|
 | `POST /v1/admin/republish` | ADMIN | 202, `{"owners":n,"properties":n,"units":n}` |
 
-Trong một giao dịch, ghi vào bảng chờ gửi trạng thái hiện tại của mọi bản ghi, kể cả đã ngừng dùng, theo thứ tự: mọi `OwnerUpserted`, mọi `PropertyUpserted`, mọi `UnitUpserted`, rồi một `UnitItemsReplaced` cho **mỗi** phòng (phòng chưa có món nào thì danh sách rỗng). Mỗi sự kiện mang số phiên bản đang lưu, **không tăng**; bên nhận đã có bản sao cùng số thì ghi đè vô hại. 202 nghĩa là sự kiện đã nằm trong bảng chờ; tiến trình đẩy gửi dần (100 tin mỗi lượt).
+Trong một giao dịch, ghi vào bảng chờ gửi trạng thái hiện tại của mọi bản ghi, kể cả đã ngừng dùng, theo thứ tự: mọi `OwnerUpserted`, mọi `PropertyUpserted`, mọi `UnitUpserted`, rồi một `UnitItemsReplaced` cho **mỗi** phòng (phòng chưa có món nào thì danh sách rỗng). Mỗi sự kiện mang số phiên bản đang lưu, **không tăng**; bên nhận đã có bản sao cùng số thì ghi đè vô hại. Giao dịch chạy ở mức cô lập `REPEATABLE READ`, nên mọi câu đọc thấy cùng một ảnh chụp: chủ của phòng (lấy từ lần đọc cơ sở) luôn khớp với số phiên bản của phòng, kể cả khi có lần đổi chủ xác nhận giữa chừng. 202 nghĩa là sự kiện đã nằm trong bảng chờ; tiến trình đẩy gửi dần (100 tin mỗi lượt).
 
 Khi nào dùng: khi đưa một dịch vụ mới nghe sự kiện của property-service vào chạy (ví dụ leasing-service lần đầu), sau khi hàng đợi của nó đã được khai báo; hoặc khi bản sao ở một dịch vụ bị lệch hay mất. Gọi nhiều lần không hại. Hiện đọc toàn bộ dữ liệu vào bộ nhớ trong một lần, hợp với quy mô vài trăm phòng.
 

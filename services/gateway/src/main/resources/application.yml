@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Bắt buộc. Để trống thì gateway không khởi động, báo tên biến thiếu (SecurityConfig).
+          issuer-uri: ${BMY_ISSUER_URI:}
+          jwk-set-uri: ${BMY_JWK_SET_URI:}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            # Mili giây. Hết giờ thì trả 503 UPSTREAM_UNAVAILABLE.
+            connect-timeout: 2000
+            response-timeout: 30s
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+bmy:
+  gateway:
+    # Tên dịch vụ → địa chỉ gốc. Mỗi tên có route /api/<tên>/** và /public/<tên>/**.
+    # Địa chỉ trống thì không có route (404 ROUTE_NOT_FOUND). Thêm dịch vụ: thêm một dòng ở đây.
+    services:
+      property: ${BMY_PROPERTY_URL:}
+      leasing: ${BMY_LEASING_URL:}
+      finance: ${BMY_FINANCE_URL:}
+      notification: ${BMY_NOTIFICATION_URL:}
+      maintenance: ${BMY_MAINTENANCE_URL:}
+    required-services: property
+    # Một nguồn hoặc nhiều nguồn cách nhau bằng dấu phẩy. Trống thì không cho gọi chéo nguồn.
+    web-origins: ${BMY_WEB_ORIGIN:}

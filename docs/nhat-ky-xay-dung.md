@@ -223,3 +223,26 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Phát lại đọc toàn bộ vào bộ nhớ trong một giao dịch và nạp đồ đạc từng phòng một; đủ cho vài trăm phòng, cần chia lô nếu lớn hơn nhiều.
 - Hibernate ghi log `WARN ... SQLState: 23505` mỗi lần trùng mã hay villa đã có đơn vị (lỗi người dùng bình thường). Có thể hạ mức log `org.hibernate.orm.jdbc.error` nếu thấy ồn.
 **Sửa sau review:** `UnitUpserted` và `UnitItemsReplaced` dùng chung dãy số của phòng, mỗi loại mang một phần trạng thái. Bổ sung quy tắc cho bên nhận: lưu số đã áp dụng riêng cho từng cặp (`aggregateId`, loại sự kiện) rồi so với đúng số đó. Nếu chỉ giữ một số cho mỗi phòng, `UnitUpserted` v2 đến trước sẽ làm `UnitItemsReplaced` v1 bị bỏ. Ghi trong `property-service.md`, `libs-events.md`, `libs-common.md` và Javadoc của `EventEnvelope`, `VersionGuard`. Không đổi hành vi.
+
+## Task 9: Gateway (2026-11-28)
+**Đã làm:** gateway Spring Cloud Gateway (WebFlux) cổng 8080: route `/api/<dịch vụ>/**` (bỏ hai đoạn đầu) và `/public/<dịch vụ>/**` (thành `/public/**`) cho `property` và bốn dịch vụ sắp có; kiểm mã JWT (chữ ký, hạn, issuer) cho mọi đường dẫn trừ `/public/**` và `/actuator/health/**`; CORS từ `BMY_WEB_ORIGIN`; lỗi problem+json (`UNAUTHENTICATED`, `ROUTE_NOT_FOUND`, `UPSTREAM_UNAVAILABLE`, `INTERNAL_ERROR`); hết giờ kết nối 2 giây, chờ phản hồi 30 giây. Tài liệu: `docs/dich-vu/gateway.md`.
+**Cách chạy và kiểm:** `./mvnw -q -pl services/gateway verify`: 23 test đạt (`GatewayRoutingTest` 16, `GatewayBackendDownTest` 2, `GatewayTimeoutTest` 1, `GatewayStartupTest` 4). Không cần Docker.
+**Quyết định:**
+- Route dựng bằng mã (`RouteConfig`) từ bảng `bmy.gateway.services` trong `application.yml`, không khai route trong YAML: để dịch vụ chưa có địa chỉ thì không có route (404 `ROUTE_NOT_FOUND`) mà gateway vẫn khởi động. Thêm dịch vụ chỉ là thêm một dòng cấu hình. `property` bắt buộc: thiếu `BMY_PROPERTY_URL` thì không khởi động.
+- Hai chuỗi bảo mật: chuỗi mở (`/public/**`, `/actuator/health/**`) không bật resource server, nên tiêu đề `Authorization` trên đường công khai đi nguyên tới dịch vụ mà gateway không kiểm (nếu bật, mã hỏng trên đường công khai sẽ thành 401 ở gateway).
+- Kiểm mã dùng bộ giải mã của Spring Boot dựng từ `issuer-uri` và `jwk-set-uri`, như dịch vụ. Hai biến có mặc định rỗng trong YAML để kiểm của `SecurityConfig` báo lỗi tiếng Việt nêu tên biến (thay cho lỗi "Could not resolve placeholder").
+- 401 giữ tiêu đề `WWW-Authenticate` của Spring: gọi `BearerTokenServerAuthenticationEntryPoint` trên phản hồi bọc bỏ bước kết thúc, rồi ghi thân problem+json.
+- CORS làm trong chuỗi bảo mật (`CorsConfigurationSource`), không dùng `globalcors` của Gateway, để yêu cầu thăm dò được trả lời trước bước kiểm mã. Không có nguồn nào thì mọi yêu cầu gọi chéo bị 403.
+- `UpstreamErrorHandler` là `ErrorWebExceptionHandler` thứ tự `-2`. Nhận ra lỗi phía sau qua chuỗi nguyên nhân (`ConnectException`, `UnknownHostException`, `PrematureCloseException`, các loại `TimeoutException`) và qua `ResponseStatusException` 504/503 (Gateway gói hết giờ chờ phản hồi thành 504).
+- Gói problem+json riêng (`ProblemWriter`) cùng dạng với `libs/common`, dùng Jackson 3 `JsonMapper.shared()`.
+- Spring Boot 4.2: `WebTestClient` cần `@AutoConfigureWebTestClient` (gói `org.springframework.boot.webtestclient.autoconfigure`, artifact `spring-boot-starter-webflux-test`); `@SpringBootTest` không tự tạo nữa.
+- WireMock 3.13.2 bản `standalone` chạy được với Netty và Jackson 3 của gateway, không phải thay.
+- Thêm `spring-boot-starter-actuator` (chỉ mở `health`).
+**Khác với kế hoạch:**
+- Thêm tệp ngoài brief: `RouteConfig`, `GatewayProperties`, `ProblemWriter` (main); `TestTokens`, `GatewayTimeoutTest`, `GatewayStartupTest` (test).
+- Brief dự đoán 7 test; có 23 (16 test ngoài brief, kể cả sai issuer, CORS, hết giờ, khởi động thiếu biến).
+- Lớp test thêm `@AutoConfigureWebTestClient` (Spring Boot 4).
+**Còn treo:**
+- Chưa có gateway trong Docker Compose và chưa có Dockerfile (task CI hoặc triển khai).
+- Khi dừng WireMock cuối lớp test, Reactor Netty ghi `WARN ... PrematureCloseException` cho các kết nối đang nằm trong vùng chờ; vô hại.
+- Bộ lọc CORS của Spring trả 403 thân rỗng (không phải problem+json) cho nguồn không được phép.

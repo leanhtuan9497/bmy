@@ -1,0 +1,125 @@
+# gateway: cổng vào duy nhất
+
+Module `services/gateway`, gói `vn.bmy.gateway`. Spring Cloud Gateway 5.1 (bản WebFlux, chạy trên Netty), cổng **8080**. Không dùng `libs/common` (thư viện đó dành cho dịch vụ servlet); gateway có bộ ghi lỗi problem+json riêng, cùng dạng.
+
+## Làm gì, không làm gì
+
+Làm:
+- Định tuyến `/api/<dịch vụ>/**` và `/public/<dịch vụ>/**` tới dịch vụ.
+- Kiểm mã đăng nhập (JWT của Keycloak, realm `bmy`) cho mọi đường dẫn trừ nhóm mở: chữ ký, hạn, issuer.
+- CORS cho giao diện web.
+- Đổi lỗi kết nối, hết giờ, không có route thành `application/problem+json` có `code`.
+
+Không làm:
+- Không kiểm vai trò. Việc đó của từng dịch vụ (dịch vụ cũng tự kiểm lại mã).
+- Không sửa, không bỏ tiêu đề `Authorization`; không thêm tiêu đề danh tính (như `X-User-Id`).
+- Không đổi phản hồi của dịch vụ: lỗi do dịch vụ trả (404, 409...) đi nguyên về người gọi.
+- Không gọi Keycloak lúc khởi động. Khóa ký chỉ được tải khi có mã đầu tiên cần kiểm.
+
+## Định tuyến
+
+| Đường dẫn ngoài | Tới dịch vụ | Ví dụ |
+|---|---|---|
+| `/api/<tên>/**` | bỏ hai đoạn đầu | `/api/property/v1/owners?active=true` → `/v1/owners?active=true` |
+| `/public/<tên>/**` | `/public/**` | `/public/property/ping` → `/public/ping` |
+
+Chuỗi truy vấn, thân yêu cầu và các tiêu đề (gồm `Authorization`) giữ nguyên. Các tiêu đề `Forwarded`/`X-Forwarded-*` theo mặc định của Spring Cloud Gateway, chưa cấu hình riêng.
+
+Bảng dịch vụ nằm trong `application.yml`, khóa `bmy.gateway.services`; route dựng trong `RouteConfig`:
+
+| Tên | Biến môi trường | Bắt buộc |
+|---|---|---|
+| `property` | `BMY_PROPERTY_URL` | có |
+| `leasing` | `BMY_LEASING_URL` | không |
+| `finance` | `BMY_FINANCE_URL` | không |
+| `notification` | `BMY_NOTIFICATION_URL` | không |
+| `maintenance` | `BMY_MAINTENANCE_URL` | không |
+
+- Biến trống hoặc không đặt: dịch vụ đó **không có route**. Gọi tới trả 404 `ROUTE_NOT_FOUND`. Gateway vẫn khởi động.
+- Dịch vụ bắt buộc (`bmy.gateway.required-services`, hiện chỉ `property`) mà thiếu địa chỉ: gateway không khởi động, lỗi nêu tên biến.
+- Thêm dịch vụ mới: thêm một dòng `<tên>: ${BMY_<TÊN>_URL:}` dưới `bmy.gateway.services`. Bốn dịch vụ sắp có đã khai sẵn, chỉ cần đặt biến môi trường. Không phải sửa mã.
+
+## Đăng nhập
+
+| Đường dẫn | Cần mã? |
+|---|---|
+| `/public/**` | Không. Tiêu đề `Authorization` nếu có được chuyển nguyên cho dịch vụ, gateway không đọc. |
+| `/actuator/health/**` | Không |
+| Yêu cầu thăm dò CORS (preflight `OPTIONS`) từ nguồn được phép | Không |
+| Mọi đường dẫn khác (`/api/**`, các đường actuator khác, đường dẫn lạ) | Có |
+
+Hai chuỗi bảo mật trong `SecurityConfig`: chuỗi mở khớp trước, chuỗi cần mã khớp mọi thứ còn lại. Không phiên, không CSRF.
+
+Kiểm mã do bộ giải mã của Spring Boot làm, giống các dịch vụ:
+
+| Thuộc tính | Biến môi trường | Dùng để | Ví dụ trong Docker |
+|---|---|---|---|
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `BMY_ISSUER_URI` | so nguyên văn với claim `iss` (không gọi) | `http://localhost:8081/realms/bmy` |
+| `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `BMY_JWK_SET_URI` | tải khóa ký | `http://keycloak:8080/realms/bmy/protocol/openid-connect/certs` |
+
+Lý do tách hai địa chỉ: xem `ha-tang.md`, mục "Issuer và địa chỉ lấy khóa ký". Thiếu một trong hai: gateway không khởi động, báo `Thiếu cấu hình bảo mật <thuộc tính> (đặt qua biến môi trường BMY_..., ví dụ ...)`.
+
+## CORS
+
+- Nguồn được phép: `BMY_WEB_ORIGIN`, một nguồn hoặc nhiều nguồn cách nhau bằng dấu phẩy (ví dụ `http://localhost:5173,https://app.example.vn`). Phải ghi đủ giao thức và cổng, không có `/` ở cuối.
+- Phương thức: `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`. Tiêu đề: `Authorization`, `Content-Type`. Trình duyệt nhớ kết quả thăm dò 1 giờ.
+- Không gửi cookie (`allowCredentials` tắt): mã đi trong tiêu đề.
+- Nguồn không được phép, hoặc biến không đặt: yêu cầu gọi chéo bị từ chối 403, thân rỗng (đó là bộ lọc CORS của Spring trả, không phải problem+json; trình duyệt không đọc thân này).
+- CORS chỉ làm ở gateway. Dịch vụ không cấu hình CORS.
+
+## Hết giờ
+
+| Thuộc tính | Giá trị | Ý nghĩa |
+|---|---|---|
+| `spring.cloud.gateway.server.webflux.httpclient.connect-timeout` | `2000` (mili giây) | chờ mở kết nối tới dịch vụ |
+| `spring.cloud.gateway.server.webflux.httpclient.response-timeout` | `30s` | chờ dịch vụ trả phản hồi |
+
+Hết giờ thì trả 503 `UPSTREAM_UNAVAILABLE`. Đổi bằng biến môi trường kiểu Spring (ví dụ `SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_HTTPCLIENT_RESPONSE_TIMEOUT=60s`).
+
+## Lỗi
+
+Thân `application/problem+json`, cùng dạng với dịch vụ (`libs-common.md`, "Định dạng lỗi"): `title`, `status`, `detail` (tiếng Việt), `instance` (đường dẫn yêu cầu), `code`. Không có stack trace, tên lớp hay địa chỉ nội bộ. Nguyên nhân ghi log.
+
+| `code` | HTTP | Khi nào | Ai ghi |
+|---|---|---|---|
+| `UNAUTHENTICATED` | 401 | thiếu mã; mã sai chữ ký, hết hạn, sai issuer, sai dạng. Kèm `WWW-Authenticate: Bearer ...` | `SecurityConfig` |
+| `FORBIDDEN` | 403 | không xảy ra trong luồng thường (gateway không kiểm vai trò) | `SecurityConfig` |
+| `ROUTE_NOT_FOUND` | 404 | không có route: dịch vụ không tồn tại hoặc chưa đặt địa chỉ | `UpstreamErrorHandler` |
+| `UPSTREAM_UNAVAILABLE` | 503 | không nối được dịch vụ (từ chối kết nối, không phân giải được tên, hết giờ kết nối hay chờ phản hồi, dịch vụ đóng kết nối giữa chừng). Log mức `WARN` kèm nguyên nhân | `UpstreamErrorHandler` |
+| `HTTP_<số>` | khác | lỗi HTTP khác do Spring ném trong gateway | `UpstreamErrorHandler` |
+| `INTERNAL_ERROR` | 500 | lỗi không lường trước trong gateway. Log mức `ERROR` kèm stack trace | `UpstreamErrorHandler` |
+
+`UpstreamErrorHandler` là một `ErrorWebExceptionHandler` thứ tự `-2`, chạy trước bộ xử lý mặc định của Spring Boot. Không có nó, lỗi kết nối thành 500 với thân JSON mặc định.
+
+## Actuator
+
+Chỉ mở `health` (`/actuator/health`, không cần mã). Các đường khác (`/actuator/info`, `/actuator/gateway/...`) không được mở; gọi không mã thì 401.
+
+## Chạy
+
+```bash
+export BMY_ISSUER_URI=http://localhost:8081/realms/bmy
+export BMY_JWK_SET_URI=http://localhost:8081/realms/bmy/protocol/openid-connect/certs
+export BMY_PROPERTY_URL=http://localhost:8101
+export BMY_WEB_ORIGIN=http://localhost:5173
+./mvnw -pl services/gateway spring-boot:run
+```
+
+Rồi gọi qua gateway với mã lấy từ Keycloak (`ha-tang.md`, "Lấy mã đăng nhập thử"):
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/property/v1/owners
+```
+
+## Test
+
+```bash
+./mvnw -q -pl services/gateway verify
+```
+
+Không cần Docker. Dịch vụ phía sau giả bằng WireMock (`wiremock-standalone`, đóng gói Jetty và Jackson 2 riêng, không đụng Netty và Jackson 3 của gateway). Mã đăng nhập thử ký RS256 bằng khóa RSA thử; bộ khóa công khai phục vụ từ `HttpServer` của JDK trên cổng ngẫu nhiên (`TestTokens`).
+
+- `GatewayRoutingTest` (16 test): 6 test của brief (không mã → 401 và dịch vụ không bị gọi; hết hạn → 401; khóa khác → 401; mã hợp lệ được chuyển tiếp, bỏ tiền tố, giữ `Authorization`; `/public/**` không cần mã; dịch vụ lạ → 404); thêm: sai issuer → 401; thân 401 và 404 là problem+json; dịch vụ chưa có địa chỉ → 404 `ROUTE_NOT_FOUND`; `Authorization` trên `/public/**` được chuyển nguyên, không kiểm; tiếng Việt đi về nguyên vẹn; `/actuator/health` mở, actuator khác cần mã; preflight từ nguồn được phép (không mã) và từ nguồn khác (403); yêu cầu gọi chéo có tiêu đề CORS.
+- `GatewayBackendDownTest` (2 test): dịch vụ không chạy → 503 `UPSTREAM_UNAVAILABLE`, thân không lộ địa chỉ hay tên lớp.
+- `GatewayTimeoutTest` (1 test): dịch vụ trả chậm hơn `response-timeout` (đặt 300 ms trong test) → 503.
+- `GatewayStartupTest` (4 test): thiếu `BMY_ISSUER_URI`, `BMY_JWK_SET_URI` hay `BMY_PROPERTY_URL` thì không khởi động, lỗi nêu tên biến; đủ ba biến thì khởi động mà không gọi địa chỉ nào.

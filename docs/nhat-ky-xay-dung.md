@@ -279,3 +279,18 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Dấu vết chưa có chặng cho truy vấn SQL và cho việc đẩy sự kiện lên RabbitMQ (tiến trình đẩy chạy ngoài yêu cầu nên là dấu vết riêng).
 - Grafana chưa có bảng điều khiển dựng sẵn; dùng Explore.
 - Cấu hình theo dõi cho máy chủ thật (đăng nhập Grafana, tỉ lệ lấy mẫu, nơi lưu lâu dài) để kế hoạch triển khai.
+
+## Task 11: CI, kiểm thử, chạy thử cả cụm và đóng ảnh (2026-11-28)
+**Đã làm:** `.github/workflows/ci.yml` với ba việc `test`, `smoke`, `images`; tài liệu `docs/dich-vu/ci.md`.
+**Cách chạy và kiểm:** chưa chạy được trên GitHub (không đẩy mã, không có `gh`). Đã kiểm trên máy: tệp YAML đọc được (ba việc, `smoke` cần `test`, `images` cần `smoke` và chỉ chạy khi đẩy lên `main`); `./mvnw -B verify` xanh (57 test property-service, 23 test gateway); chạy đúng bước sinh `.env` trích từ chính tệp workflow, rồi `docker compose -p bmyci -f infra/docker-compose.yml up -d --build --wait`, `bash infra/smoke.sh` (in `OK`), `down -v`. `infra/.env` cũ đã sao lưu và khôi phục (so băm SHA-256 trùng); cụm đang dừng.
+**Quyết định:**
+- Mật khẩu cụm thử do workflow sinh ngẫu nhiên (`openssl rand -hex 16`) từ `infra/.env.example`, thay vì sửa tệp mẫu: tệp mẫu vẫn nói rõ "phải đổi", không có mật khẩu nào trong kho mã.
+- Action ghim theo mã commit đầy đủ (tra bằng `git ls-remote`): checkout v7.0.1, setup-java v6.3.0, docker/login-action v4.8.0. Đóng ảnh bằng `docker build` và `docker push` thay vì thêm hai action nữa.
+- Chạy thử cục bộ dùng tên dự án `bmyci` để không đụng volume dữ liệu phát triển `bmy_*`.
+- Tổng `mem_limit` 4,6 GB, vừa máy 7 GB; xem `docs/dich-vu/ci.md`.
+- Lúc thử phát hiện lỗi trong bước kiểm của chính workflow: dòng chú thích đầu `.env.example` có chữ `CHANGE_ME`, nên kiểm "còn CHANGE_ME" phải tìm `=CHANGE_ME`. Đã sửa.
+**Khác với kế hoạch:** Bước 2 đến 4 của brief (CI đỏ trên test hỏng, CI xanh, bảo vệ nhánh) chưa làm; thay bằng kiểm cục bộ và danh sách việc trong `docs/dich-vu/ci.md`.
+**Còn treo:**
+- Chủ dự án làm sau khi đẩy nhánh: chứng minh `test` đỏ khi sửa sai `OwnerApiTest`, chứng minh xanh, kiểm hai ảnh trên ghcr.io, bật bảo vệ nhánh `main` yêu cầu `test` và `smoke` (lệnh ở `docs/dich-vu/ci.md`). Chưa có gì trong số này được xác nhận.
+- Số RAM máy chạy GitHub chưa tra lại trong tài liệu GitHub; kiểm ở lần chạy `smoke` đầu.
+- Chưa chạy workflow thật, nên chưa biết thời gian chạy và các lỗi riêng của môi trường GitHub.

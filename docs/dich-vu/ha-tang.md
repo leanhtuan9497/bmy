@@ -38,6 +38,10 @@ Dịch vụ chạy từ IDE nối vào PostgreSQL bằng `jdbc:postgresql://loca
 
 **Đổi mật khẩu.** `init.sql` của PostgreSQL và tệp realm của Keycloak chỉ được đọc lần đầu, khi volume còn trống. Đổi bất kỳ `*_DB_PASSWORD`, `BMY_ADMIN_PASSWORD` hay `BMY_STAFF_PASSWORD` trong `.env` sau đó thì phải `down -v` rồi chạy lại (mất dữ liệu trên máy).
 
+## CI
+
+Cụm này cũng chạy trong CI (việc `smoke`): mật khẩu sinh ngẫu nhiên từ `infra/.env.example`, xem `docs/dich-vu/ci.md`.
+
 ## Chạy cả cụm
 
 ```bash

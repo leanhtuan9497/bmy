@@ -1,3 +1,6 @@
 vn.bmy.common.db.CommonMigrationAutoConfiguration
 vn.bmy.common.outbox.OutboxAutoConfiguration
 vn.bmy.common.inbox.ConsumerAutoConfiguration
+vn.bmy.common.error.ProblemAutoConfiguration
+vn.bmy.common.security.SecurityAutoConfiguration
+vn.bmy.common.audit.AuditAutoConfiguration

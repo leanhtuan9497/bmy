@@ -48,6 +48,11 @@ public abstract class IntegrationTestBase {
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
         registry.add("bmy.outbox.relay-enabled", () -> "false");
+        // Hai địa chỉ bắt buộc của bảo mật. Không có Keycloak trong test: TestJwt đưa sẵn người dùng, bỏ qua giải mã.
+        // Khóa ký chỉ được tải khi có mã thật cần kiểm, nên tên miền .invalid (không bao giờ phân giải) không bị gọi lúc khởi động.
+        registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> "http://keycloak.invalid/realms/bmy");
+        registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
+                () -> "http://keycloak.invalid/realms/bmy/protocol/openid-connect/certs");
     }
 
     @Autowired

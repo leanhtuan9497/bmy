@@ -147,3 +147,39 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Còn treo:**
 - Phát lại hàng đợi lỗi bằng nút "Move messages" cần plugin shovel; `infra/docker-compose.yml` chưa bật. Hiện phải bật tay (`rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`). Xem lại ở task triển khai, cùng với cảnh báo khi `.dlq` có tin.
 - Khi một tin hỏng đang chờ thử lại, các tin sau trong cùng hàng đợi chờ theo (tối đa khoảng 6 giây với mặc định), vì mỗi hàng đợi một luồng nhận.
+
+## Task 6: Bảo mật, kiểm toán và định dạng lỗi dùng chung (2026-11-28)
+**Đã làm:**
+- `libs/common`, gói `vn.bmy.common.security`: `SecurityAutoConfiguration` (chuỗi lọc bảo mật, `@EnableMethodSecurity`), `KeycloakRoleConverter`, `CurrentUser`.
+- Gói `vn.bmy.common.audit`: `Auditable` (`@MappedSuperclass`, bốn cột kiểm toán), `AuditAutoConfiguration` (Spring Data JPA auditing).
+- Gói `vn.bmy.common.error`: `DomainException`, `ProblemHandler`, `Problems` (mã lỗi, dựng và ghi problem+json), `ProblemAutoConfiguration`.
+- Hỗ trợ kiểm thử: `TestJwt` (jar `tests`); `IntegrationTestBase` đặt hai địa chỉ bảo mật giả.
+- Ứng dụng thử: các đường dẫn thử trong `TestApplication.TestEndpoints`; thực thể thử `AuditedThing` (bảng thêm vào migration `V1` thử).
+- Test: `SecurityIntegrationTest` (14), `ProblemHandlerIntegrationTest` (8), `SecurityAutoConfigurationTest` (4), `KeycloakRoleConverterTest` (4), `CurrentUserTest` (4), `AuditIntegrationTest` (3).
+- Tài liệu: các phần bảo mật, kiểm toán, định dạng lỗi, `TestJwt` trong `docs/dich-vu/libs-common.md`.
+
+**Cách chạy và kiểm:**
+- `./mvnw -q -pl libs/common -am verify -Dtest='Security*,KeycloakRoleConverterTest'`: đạt (22 test: `SecurityIntegrationTest` 14, `SecurityAutoConfigurationTest` 4, `KeycloakRoleConverterTest` 4).
+- `./mvnw -q verify`: toàn kho đạt (`EventJsonTest` 2, `libs/common` 54, `ContextLoadsTest` 1).
+
+**Quyết định:**
+- Phụ thuộc mới của `bmy-common`: `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`, `spring-boot-starter-validation` (bắt buộc, lan sang dịch vụ: dịch vụ nào dùng thư viện cũng được bảo mật). `spring-boot-starter-data-jpa` là `optional`: không lan sang dịch vụ; dịch vụ có thực thể tự khai, khi đó `AuditAutoConfiguration` tự bật (`@ConditionalOnClass` JPA + `@ConditionalOnBean(EntityManagerFactory)`). Phạm vi test: `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-oauth2-resource-server-test`, `spring-boot-starter-actuator`.
+- Spring Boot 4.2: `@AutoConfigureMockMvc` ở `org.springframework.boot.webmvc.test.autoconfigure`; lớp tự cấu hình bảo mật ở `org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration`, resource server ở `org.springframework.boot.security.oauth2.server.resource.autoconfigure.*`; Hibernate ở `org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration`.
+- Bộ giải mã JWT là của Spring Boot: có `jwk-set-uri` thì dựng `NimbusJwtDecoder.withJwkSetUri` và thêm `JwtIssuerValidator(issuer-uri)` (đã xem mã của `JwtDecoderConfiguration` 4.2.0). Khóa chỉ tải khi có mã đầu tiên, nên lúc khởi động không gọi Keycloak; test dùng địa chỉ `.invalid`.
+- Thiếu `issuer-uri` hoặc `jwk-set-uri`: bean `bmySecurityFilterChain` ném lỗi nêu tên thuộc tính và biến môi trường, ứng dụng không khởi động. Không có chế độ chạy không bảo mật. Đọc từ `OAuth2ResourceServerProperties` (đúng giá trị Boot dùng).
+- Chuỗi lọc của thư viện chạy trước `ServletWebSecurityAutoConfiguration`, `OAuth2ResourceServerWebSecurityAutoConfiguration`, `ManagementWebSecurityAutoConfiguration` để các chuỗi mặc định lùi lại. Chỉ bật khi ứng dụng là servlet (`@ConditionalOnWebApplication(type = SERVLET)`).
+- Stateless, tắt CSRF: mã đi trong tiêu đề `Authorization`, không có cookie phiên.
+- 401/403 của bộ lọc: gọi `BearerTokenAuthenticationEntryPoint`/`BearerTokenAccessDeniedHandler` của Spring (giữ `WWW-Authenticate`) rồi ghi thân problem+json bằng `Problems.write`. 403 từ `@PreAuthorize` được ném trong bộ điều khiển nên `ProblemHandler` bắt: khách chưa đăng nhập thì 401, đã đăng nhập thì 403.
+- `ProblemHandler` kế thừa `ResponseEntityExceptionHandler`: lỗi chuẩn của Spring MVC thành problem+json; thêm `code` theo mã HTTP (`MALFORMED_REQUEST` cho mọi 400 không phải lỗi kiểm tra) và lời tiếng Việt; `instance` = đường dẫn. Lỗi không lường trước: 500 `INTERNAL_ERROR`, lời chung chung, nguyên nhân ghi log `ERROR`. Spring 7 không đặt `type` mặc định; thân của bộ lọc cũng bỏ `type` cho cùng dạng.
+- `CurrentUser.id()`/`name()` trả `"system"` khi không có người dùng (thay vì `null` hay ném lỗi), đúng quy tắc người ghi của kiểm toán.
+- Kiểm toán dùng `DateTimeProvider` trả `Instant.now()` (không dựa vào múi giờ của máy để đổi `LocalDateTime`).
+
+**Khác với kế hoạch:**
+- Thêm `Problems.java`, `ProblemAutoConfiguration.java` (ngoài danh sách tệp), cùng các test ngoài brief: `SecurityAutoConfigurationTest`, `CurrentUserTest`, `ProblemHandlerIntegrationTest`, `AuditIntegrationTest`, và 7 test thêm trong `SecurityIntegrationTest`.
+- Thêm bảng `audited_thing` vào migration `V1` thử thay vì `V2`: `CommonMigrationIntegrationTest` khẳng định lịch sử của dịch vụ đúng bằng `0`, `1`.
+- `TestApplication` nay khởi động cả Hibernate (JPA có trên classpath test vì là phụ thuộc `optional`).
+
+**Còn treo:**
+- Thông điệp của bộ kiểm tra (`errors[].message`) đang là tiếng Anh mặc định của Hibernate Validator (ví dụ `must not be blank`). Muốn tiếng Việt thì thêm `ValidationMessages_vi.properties` hoặc ghi `message` trên từng ràng buộc; chưa làm.
+- Dịch vụ có JPA sẽ thấy cảnh báo `spring.jpa.open-in-view is enabled by default`. Nên đặt `spring.jpa.open-in-view=false` trong `application.yml` của dịch vụ (Task 7).
+- Chưa có test với mã JWT ký thật (cần Keycloak hoặc khóa thử); việc kiểm chữ ký và issuer dựa vào Spring Boot.

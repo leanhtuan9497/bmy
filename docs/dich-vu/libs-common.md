@@ -1,6 +1,8 @@
 # libs/common: thư viện chung của các dịch vụ
 
-Artifact `vn.bmy:bmy-common`. Dịch vụ chỉ cần thêm phụ thuộc; các phần dưới đây tự cấu hình (Spring Boot auto-configuration), không phải khai báo gì thêm. Kéo theo: `bmy-events`, `spring-boot-starter-jdbc`, `spring-boot-starter-rabbitmq`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-micrometer-metrics`. Driver PostgreSQL do dịch vụ tự khai (phạm vi `runtime`).
+Artifact `vn.bmy:bmy-common`. Dịch vụ chỉ cần thêm phụ thuộc; các phần dưới đây tự cấu hình (Spring Boot auto-configuration), không phải khai báo gì thêm. Kéo theo: `bmy-events`, `spring-boot-starter-jdbc`, `spring-boot-starter-rabbitmq`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-micrometer-metrics`, `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`, `spring-boot-starter-validation`. Driver PostgreSQL do dịch vụ tự khai (phạm vi `runtime`). JPA không kéo theo: dịch vụ có thực thể tự khai `spring-boot-starter-data-jpa` (xem "Kiểm toán").
+
+Thư viện dành cho dịch vụ web servlet. Gateway (nền phản ứng) không dùng nó; phần bảo mật và định dạng lỗi chỉ bật trong ứng dụng servlet.
 
 Lưu ý Spring Boot 4.2: RabbitMQ kiểu cổ điển (`RabbitTemplate`, `@RabbitListener`) nằm ở `spring-boot-starter-rabbitmq`. `spring-boot-starter-amqp` giờ là máy khách AMQP 1.0, không dùng.
 
@@ -210,6 +212,125 @@ Mỗi ngày (mặc định 3 giờ 45 sáng giờ Việt Nam) xóa dấu quá 30
 
 Số lần thử (3) và hệ số (5) cố định trong mã.
 
+## Bảo mật (`vn.bmy.common.security`)
+
+Tự cấu hình bởi `SecurityAutoConfiguration` (chỉ trong ứng dụng servlet). Dịch vụ không viết `SecurityFilterChain` riêng.
+
+### Dịch vụ được gì
+
+- Mọi đường dẫn cần mã đăng nhập (`Authorization: Bearer <JWT của Keycloak>`), trừ `/actuator/health/**` và `/public/**`. Các đường dẫn actuator khác cũng cần đăng nhập.
+- Kiểm chữ ký, hạn và issuer của mã do bộ giải mã của Spring Boot làm, không có mã tự viết.
+- Không phiên (stateless), tắt CSRF (mã đi trong tiêu đề, không dùng cookie).
+- Bật `@PreAuthorize` (kiểm quyền ở mức phương thức).
+- 401 và 403 trả `application/problem+json` (xem "Định dạng lỗi"); vẫn giữ tiêu đề `WWW-Authenticate: Bearer ...`.
+
+### Hai thuộc tính bắt buộc
+
+| Thuộc tính | Biến môi trường | Dùng để | Ví dụ trong Docker |
+|---|---|---|---|
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `BMY_ISSUER_URI` | so nguyên văn với claim `iss` của mã | `http://localhost:8081/realms/bmy` |
+| `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `BMY_JWK_SET_URI` | tải khóa ký | `http://keycloak:8080/realms/bmy/protocol/openid-connect/certs` |
+
+Tách hai địa chỉ vì trong Docker, trình duyệt lấy mã qua `localhost:8081` (nên `iss` là `localhost:8081`), còn dịch vụ chỉ tới được Keycloak qua tên `keycloak:8080`. Dịch vụ khai trong `application.yml`:
+
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${BMY_ISSUER_URI}
+          jwk-set-uri: ${BMY_JWK_SET_URI}
+```
+
+Thiếu một trong hai, ứng dụng không khởi động, báo lỗi `Thiếu cấu hình bảo mật <thuộc tính> (đặt qua biến môi trường BMY_..., ví dụ ...)`. Không có chế độ chạy không bảo mật. Khóa ký chỉ được tải khi có mã đầu tiên cần kiểm, nên lúc khởi động không gọi Keycloak.
+
+### Vai trò
+
+`KeycloakRoleConverter`: mỗi phần tử của `realm_access.roles` thành quyền `ROLE_<tên>` (`ADMIN` → `ROLE_ADMIN`). Chỉ vai trò realm được tính; vai trò của client (`resource_access`) và `scope` bị bỏ qua. Mã không có `realm_access` thì không có quyền nào (vẫn là người đã đăng nhập).
+
+### Bảo vệ một đường dẫn
+
+Mặc định: đã đăng nhập là vào được. Cần vai trò thì ghi trên phương thức:
+
+```java
+@PostMapping("/v1/owners")
+@PreAuthorize("hasRole('ADMIN')")
+OwnerResponse create(@Valid @RequestBody OwnerRequest request) { ... }
+
+@GetMapping("/v1/owners")
+@PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+List<OwnerResponse> list() { ... }
+```
+
+Đường dẫn cho khách (không cần đăng nhập) đặt dưới `/public/...`.
+
+### `CurrentUser`
+
+| Phương thức | Trả về |
+|---|---|
+| `CurrentUser.id()` | claim `sub` của mã |
+| `CurrentUser.name()` | claim `preferred_username`; không có thì `sub` |
+
+Không có người dùng đăng nhập (bên nhận sự kiện, việc chạy theo lịch, khách ở `/public/**`): cả hai trả `"system"` (`CurrentUser.SYSTEM`). Đọc từ `SecurityContextHolder`, nên chỉ đúng trên luồng đang xử lý yêu cầu.
+
+## Kiểm toán (`vn.bmy.common.audit`)
+
+Thực thể JPA kế thừa `Auditable` (`@MappedSuperclass`) để có bốn trường tự điền:
+
+| Trường | Cột | Điền khi |
+|---|---|---|
+| `createdAt` (`Instant`) | `created_at timestamptz not null` | tạo |
+| `createdBy` (`String`) | `created_by text not null` | tạo; = `CurrentUser.id()` |
+| `updatedAt` (`Instant`) | `updated_at timestamptz not null` | tạo và mỗi lần sửa |
+| `updatedBy` (`String`) | `updated_by text not null` | tạo và mỗi lần sửa; = `CurrentUser.id()` |
+
+```java
+@Entity
+public class Owner extends Auditable { ... }
+```
+
+- Chỉ có getter; mã nghiệp vụ không tự ghi các trường này. Khi tạo, `updated_*` bằng `created_*`.
+- Người ghi là `sub` của mã đăng nhập, hoặc `system` khi không có người dùng.
+- Bật bởi `AuditAutoConfiguration` (Spring Data JPA auditing). Điều kiện: dịch vụ khai `spring-boot-starter-data-jpa` và có `EntityManagerFactory`. Dịch vụ không khai `@EnableJpaAuditing` (nếu đã khai thì thư viện lùi lại, dịch vụ tự lo người ghi và thời điểm).
+- Bốn cột phải có trong migration của bảng.
+
+## Định dạng lỗi (`vn.bmy.common.error`)
+
+Mọi lỗi trả về `application/problem+json` (RFC 9457) có trường `code` ổn định. `ProblemHandler` (`@RestControllerAdvice`, tự cấu hình bởi `ProblemAutoConfiguration`) lo lỗi trong bộ điều khiển; bộ lọc bảo mật lo 401, 403 trước khi tới bộ điều khiển.
+
+```json
+{"title":"Conflict","status":409,"detail":"Chủ nhà còn cơ sở đang hoạt động","instance":"/v1/owners/…/deactivate","code":"HAS_ACTIVE_CHILDREN"}
+```
+
+Lỗi nghiệp vụ: ném `DomainException(HttpStatus status, String code, String message)`. `message` thành `detail`, trả nguyên văn cho người gọi: viết tiếng Việt, không để lộ chi tiết bên trong.
+
+```java
+throw new DomainException(HttpStatus.NOT_FOUND, "OWNER_NOT_FOUND", "Không tìm thấy chủ nhà");
+```
+
+### Mã lỗi do thư viện phát ra
+
+Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_FOUND`) ghi trong tài liệu dịch vụ đó.
+
+| `code` | HTTP | Khi nào |
+|---|---|---|
+| `VALIDATION_FAILED` | 400 | `@Valid` trên thân yêu cầu, ràng buộc trên tham số (`@Min`...), `ConstraintViolationException`. Kèm `errors: [{field, message}]` |
+| `MALFORMED_REQUEST` | 400 | JSON sai cú pháp, giá trị sai kiểu (ví dụ `?size=abc`, mã UUID sai dạng trong đường dẫn), thiếu tham số hay phần bắt buộc |
+| `UNAUTHENTICATED` | 401 | thiếu mã đăng nhập; mã sai, hết hạn, sai issuer; hoặc khách chưa đăng nhập gọi phương thức có `@PreAuthorize` |
+| `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò |
+| `NOT_FOUND` | 404 | không có đường dẫn |
+| `METHOD_NOT_ALLOWED` | 405 | đường dẫn không nhận phương thức HTTP này |
+| `NOT_ACCEPTABLE` | 406 | không trả được kiểu nội dung trong `Accept` |
+| `PAYLOAD_TOO_LARGE` | 413 | thân yêu cầu quá lớn |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` của thân không được nhận |
+| `SERVICE_UNAVAILABLE` | 503 | tạm thời không phục vụ được |
+| `INTERNAL_ERROR` | 500 | mọi lỗi không lường trước. `detail` chung chung, không có tên lớp, thông điệp hay stack trace; nguyên nhân ghi log mức `ERROR` kèm phương thức và đường dẫn |
+| `HTTP_<số>` | khác | lỗi chuẩn khác của Spring MVC chưa có mã riêng |
+
+- `errors[].field` là tên trường của thân (`name`) hoặc tên tham số (`size`); `errors[].message` là thông điệp của bộ kiểm tra (hiện theo ngôn ngữ mặc định của Hibernate Validator).
+- `instance` là đường dẫn của yêu cầu. Không có `type` (nghĩa là `about:blank`).
+
 ## Hỗ trợ kiểm thử (jar phân loại `tests`)
 
 Jar `tests` chỉ chứa gói `vn.bmy.common.test`. `TestApplication`, test của thư viện và migration thử không nằm trong đó. Jar này không kéo phụ thuộc phạm vi `test`, nên dịch vụ tự khai:
@@ -219,7 +340,12 @@ Jar `tests` chỉ chứa gói `vn.bmy.common.test`. `TestApplication`, test củ
 <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
 <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope></dependency>
 <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-rabbitmq</artifactId><scope>test</scope></dependency>
+<!-- MockMvc và TestJwt -->
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc-test</artifactId><scope>test</scope></dependency>
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security-oauth2-resource-server-test</artifactId><scope>test</scope></dependency>
 ```
+
+Spring Boot 4.2: `@AutoConfigureMockMvc` ở gói `org.springframework.boot.webmvc.test.autoconfigure` (artifact `spring-boot-webmvc-test`).
 
 ### `IntegrationTestBase`
 
@@ -228,6 +354,7 @@ Lớp test tích hợp kế thừa nó:
 - `@SpringBootTest` tự tìm lớp ứng dụng theo gói của lớp test.
 - `bmy.outbox.relay-enabled=false`: test tự gọi `relay.relayOnce()` khi cần.
 - Nạp `TestQueue` (`@Import(TestQueue.Config.class)`).
+- Đặt sẵn hai thuộc tính bảo mật bắt buộc với địa chỉ giả `http://keycloak.invalid/...`. Không có Keycloak trong test và không gọi mạng: `TestJwt` đưa sẵn người dùng, bỏ qua bước giải mã. (Một test gửi tiêu đề `Authorization` có mã JWT thật sẽ làm bộ giải mã đi tìm khóa ở địa chỉ giả và thất bại; dùng `TestJwt`.)
 - Trước mỗi test: xóa mọi dòng của `outbox_event` và `processed_event` (nếu bảng có) và làm rỗng `TestQueue`. Không test nào phụ thuộc dữ liệu hay tin còn sót của test khác.
 
 ### `TestQueue`
@@ -251,6 +378,31 @@ class OwnerApiTest extends IntegrationTestBase {
 }
 ```
 
+### `TestJwt`
+
+Đăng nhập giả cho MockMvc, dùng với `.with(...)`:
+
+| Phương thức | Người dùng |
+|---|---|
+| `TestJwt.withRoles(String... roles)` | `sub` = `preferred_username` = `test-user` (`TestJwt.TEST_USER`) |
+| `TestJwt.withSubjectAndRoles(String sub, String... roles)` | `sub` = `preferred_username` = `sub` cho trước |
+
+Vai trò viết không có tiền tố (`"ADMIN"`), đặt vào `realm_access.roles` và đổi thành quyền bằng chính `KeycloakRoleConverter`, nên kết quả giống mã thật.
+
+```java
+@AutoConfigureMockMvc
+class OwnerApiTest extends IntegrationTestBase {
+    @Autowired MockMvc mvc;
+
+    @Test void staffCannotCreate() throws Exception {
+        mvc.perform(post("/v1/owners").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content(BODY))
+           .andExpect(status().isForbidden())
+           .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+}
+```
+
 ## Chạy test
 
 ```bash
@@ -264,5 +416,11 @@ class OwnerApiTest extends IntegrationTestBase {
 - `VersionGuardTest` (4 test): cũ hơn, bằng, mới hơn, chưa có bản sao.
 - `DeadLetterIntegrationTest` (1 test): tin "boom" được gọi đúng 3 lần rồi sang `test.copy.dlq`, tin sau nó vẫn được xử lý. Hàng đợi `test.copy` và bên nhận thử `TestCopyListener` khai trong ứng dụng thử; `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms`.
 - `InboxCleanupIntegrationTest` (1 test): chỉ xóa dấu quá 30 ngày.
+- `SecurityIntegrationTest` (14 test): 7 test của brief (401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json) và thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã.
+- `ProblemHandlerIntegrationTest` (8 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết.
+- `SecurityAutoConfigurationTest` (4 test, không container): khởi động với hai địa chỉ mà không gọi chúng; thiếu `issuer-uri` hay `jwk-set-uri` thì không khởi động, lỗi nêu tên biến; không bật trong ứng dụng phản ứng.
+- `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test).
+- `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
+- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/boom`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`.
 
 Cần Docker đang chạy.

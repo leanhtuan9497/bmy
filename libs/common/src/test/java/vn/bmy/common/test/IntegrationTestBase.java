@@ -1,0 +1,62 @@
+package vn.bmy.common.test;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.lifecycle.Startables;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
+
+/**
+ * Lớp cơ sở cho kiểm thử tích hợp: PostgreSQL và RabbitMQ thật trong container.
+ *
+ * <p>Hai container là tĩnh, khởi động một lần và dùng chung cho cả lượt chạy (Ryuk dọn khi JVM thoát).
+ * Lớp ứng dụng không cố định ở đây: {@code @SpringBootTest} tự tìm {@code @SpringBootConfiguration}
+ * gần nhất theo gói của lớp test con.
+ *
+ * <p>Tiến trình đẩy sự kiện theo lịch bị tắt ({@code bmy.outbox.relay-enabled=false}); test tự gọi
+ * {@code relayOnce()}. Trước mỗi test, xóa dòng trong các bảng outbox/inbox nếu bảng đã có.
+ */
+@SpringBootTest
+public abstract class IntegrationTestBase {
+
+    private static final List<String> TABLES_CLEARED_BEFORE_EACH_TEST = List.of("outbox_event", "processed_event");
+
+    protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    protected static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
+
+    static {
+        Startables.deepStart(POSTGRES, RABBIT).join();
+    }
+
+    @DynamicPropertySource
+    static void containerProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.rabbitmq.host", RABBIT::getHost);
+        registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
+        registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
+        registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
+        registry.add("bmy.outbox.relay-enabled", () -> "false");
+    }
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void clearSharedTables() {
+        for (String table : TABLES_CLEARED_BEFORE_EACH_TEST) {
+            Boolean exists = jdbcTemplate.queryForObject("select to_regclass(?) is not null", Boolean.class, table);
+            if (Boolean.TRUE.equals(exists)) {
+                jdbcTemplate.update("delete from " + table);
+            }
+        }
+    }
+}

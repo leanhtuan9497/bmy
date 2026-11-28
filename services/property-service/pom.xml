@@ -23,9 +23,15 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
+        <!-- Spring Boot 4.2: starter "amqp" là máy khách AMQP 1.0; RabbitTemplate/@RabbitListener ở starter "rabbitmq". -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-amqp</artifactId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
+        </dependency>
+        <!-- Bảng chờ gửi, lượt Flyway chung (và các phần dùng chung về sau). -->
+        <dependency>
+            <groupId>vn.bmy</groupId>
+            <artifactId>bmy-common</artifactId>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

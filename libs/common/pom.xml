@@ -15,15 +15,43 @@
     <name>BMY - thư viện chung</name>
 
     <dependencies>
-        <!-- Phục vụ IntegrationTestBase (đóng gói trong tệp jar phân loại "tests"). -->
+        <dependency>
+            <groupId>vn.bmy</groupId>
+            <artifactId>bmy-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+        <!-- Spring Boot 4.2: RabbitMQ kiểu cổ điển (spring-rabbit, RabbitTemplate) nằm ở starter "rabbitmq";
+             starter "amqp" giờ là máy khách AMQP 1.0, không có RabbitTemplate. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <!-- Flyway 10 trở đi tách phần hỗ trợ từng loại database ra module riêng. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-micrometer-metrics</artifactId>
+        </dependency>
+
+        <!-- Phục vụ IntegrationTestBase, TestQueue (đóng gói trong tệp jar phân loại "tests") và test của module. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-jdbc</artifactId>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -40,7 +68,8 @@
 
     <build>
         <plugins>
-            <!-- Xuất lớp kiểm thử dùng chung thành tệp jar phân loại "tests" cho các dịch vụ. -->
+            <!-- Xuất lớp hỗ trợ kiểm thử dùng chung thành tệp jar phân loại "tests" cho các dịch vụ.
+                 Chỉ gói vn.bmy.common.test: TestApplication, test của module và tệp migration thử không lọt sang dịch vụ. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
@@ -49,6 +78,11 @@
                         <goals>
                             <goal>test-jar</goal>
                         </goals>
+                        <configuration>
+                            <includes>
+                                <include>vn/bmy/common/test/**</include>
+                            </includes>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

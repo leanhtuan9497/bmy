@@ -1,0 +1,2 @@
+vn.bmy.common.db.CommonMigrationAutoConfiguration
+vn.bmy.common.outbox.OutboxAutoConfiguration

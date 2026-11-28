@@ -1,0 +1,3 @@
+# Bộ dò bước khởi tạo database: lượt Flyway chung chạy trước Flyway của dịch vụ và trước các bean dùng database.
+org.springframework.boot.sql.init.dependency.DatabaseInitializerDetector=\
+vn.bmy.common.db.CommonMigrationAutoConfiguration$CommonMigrationDatabaseInitializerDetector

@@ -5,6 +5,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -20,9 +21,11 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * gần nhất theo gói của lớp test con.
  *
  * <p>Tiến trình đẩy sự kiện theo lịch bị tắt ({@code bmy.outbox.relay-enabled=false}); test tự gọi
- * {@code relayOnce()}. Trước mỗi test, xóa dòng trong các bảng outbox/inbox nếu bảng đã có.
+ * {@code relayOnce()}. Trước mỗi test, xóa dòng trong các bảng outbox/inbox nếu bảng đã có và làm rỗng
+ * {@link TestQueue}, để không test nào thấy dữ liệu hay tin còn sót của test khác.
  */
 @SpringBootTest
+@Import(TestQueue.Config.class)
 public abstract class IntegrationTestBase {
 
     private static final List<String> TABLES_CLEARED_BEFORE_EACH_TEST = List.of("outbox_event", "processed_event");
@@ -50,13 +53,17 @@ public abstract class IntegrationTestBase {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private TestQueue testQueue;
+
     @BeforeEach
-    void clearSharedTables() {
+    void clearSharedTablesAndTestQueue() {
         for (String table : TABLES_CLEARED_BEFORE_EACH_TEST) {
             Boolean exists = jdbcTemplate.queryForObject("select to_regclass(?) is not null", Boolean.class, table);
             if (Boolean.TRUE.equals(exists)) {
                 jdbcTemplate.update("delete from " + table);
             }
         }
+        testQueue.purge();
     }
 }

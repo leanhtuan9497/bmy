@@ -82,3 +82,39 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Module không phụ thuộc Spring; chỉ `spring-boot-starter-test` (phạm vi test) để có JUnit, AssertJ và `mockito-core` cho `argLine` của surefire.
 **Khác với kế hoạch:** Chỉ đổi gói import sang Jackson 3 (`tools.jackson.*`) trong test.
 **Còn treo:** Không.
+
+## Task 4: Bảng chờ gửi và tiến trình đẩy sự kiện (2026-11-28)
+**Đã làm:**
+- `libs/common`: bảng `outbox_event` (`db/common/V0_1__outbox.sql`), `OutboxPublisher`, `OutboxRelay`, `OutboxCleanup`, `OutboxProperties`, `OutboxAutoConfiguration` (exchange `bmy.events`, lịch đẩy, hai số đo `bmy.outbox.pending`, `bmy.outbox.oldest.pending.seconds`).
+- Lượt Flyway chung `CommonMigrationAutoConfiguration` (thư mục `db/common`, bảng lịch sử `flyway_common_history`), chạy trước Flyway của dịch vụ.
+- Hỗ trợ kiểm thử: `TestQueue` (jar `tests`); `IntegrationTestBase` nạp `TestQueue` và làm rỗng nó trước mỗi test. `TestApplication` (ứng dụng thử của `libs/common`) có migration `V1` riêng để kiểm trường hợp dịch vụ có migration.
+- Test: `OutboxIntegrationTest` (5), `CommonMigrationIntegrationTest` (2), `OutboxCleanupIntegrationTest` (1).
+- `property-service` phụ thuộc `bmy-common`; `ContextLoadsTest` chạy với tự cấu hình outbox và lượt Flyway chung (trường hợp dịch vụ chưa có migration).
+- Tài liệu: `docs/dich-vu/libs-common.md`.
+
+**Cách chạy và kiểm:**
+- `./mvnw -q -pl libs/common -am verify -Dtest=OutboxIntegrationTest`: 5 test đạt.
+- `./mvnw -q verify`: toàn kho đạt (`EventJsonTest` 2, `CommonMigrationIntegrationTest` 2, `OutboxCleanupIntegrationTest` 1, `OutboxIntegrationTest` 5, `ContextLoadsTest` 1).
+- Đã chạy thêm với thứ tự test ngẫu nhiên (`-Djunit.jupiter.testmethod.order.default='org.junit.jupiter.api.MethodOrderer$Random'`, ba seed) và chạy lớp test hai lần trong một JVM (lớp con tạm): đều đạt, không test nào dựa vào dữ liệu hay tin còn sót của test khác.
+
+**Quyết định:**
+- Spring Boot 4.2: `spring-boot-starter-amqp` là máy khách AMQP 1.0 (`spring-amqp-client`, protonj2), không có `RabbitTemplate`. RabbitMQ cổ điển ở `spring-boot-starter-rabbitmq` (gói `org.springframework.boot.rabbitmq.autoconfigure`). Thư viện chung và `property-service` dùng starter này.
+- Tên lớp tự cấu hình của Boot 4.2 dùng trong `after`/`before`: `org.springframework.boot.jdbc.autoconfigure.*`, `org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration`, `org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration`, `org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration`. Flyway 12.11 cần thêm `flyway-database-postgresql`.
+- Lượt Flyway chung: bean `CommonMigration` (không phải kiểu `Flyway`, để không thay Flyway của dịch vụ) chạy `migrate()` khi khởi tạo. Thứ tự được giữ hai cách: khai là bước khởi tạo database qua `DatabaseInitializerDetector` (thứ tự -100, trước bộ dò Flyway của Boot ở 0), và `FlywayConfigurationCustomizer` của thư viện nhận `CommonMigration` làm tham số.
+- Flyway của dịch vụ được đặt `baselineOnMigrate=true`, `baselineVersion=0`. Đã thử bỏ: lượt của dịch vụ lỗi `Found non-empty schema(s) "public" but no schema history table`, vì schema đã có bảng chung.
+- Publisher confirm kiểu `CORRELATED`: thư viện bật trên `CachingConnectionFactory` của Boot bằng một `BeanPostProcessor` nếu dịch vụ chưa bật, để dịch vụ không khai thêm. `OutboxRelay` kiểm điều này ngay khi dựng và báo lỗi rõ nếu thiếu.
+- `relayOnce` chạy cả lô trong một giao dịch, dừng ở tin lỗi đầu tiên để giữ thứ tự; chờ xác nhận tối đa 10 giây mỗi tin. `sent_at = now()` (giờ bắt đầu giao dịch).
+- Lịch đẩy dùng `SchedulingConfigurer.addFixedDelayTask(Runnable, Duration)` với `Duration` do Boot gắn từ `bmy.outbox.relay-interval`, thay cho `@Scheduled(fixedDelayString)`, để nhận đúng dạng `1s`.
+- Số đo đăng ký bằng bean `MeterBinder`; giá trị đọc trực tiếp từ database mỗi lần lấy.
+- `TestQueue`: hàng đợi độc quyền, không bền, **không** auto-delete (`receive()` tạo rồi hủy consumer; auto-delete làm hàng đợi mất sau lần nhận đầu). Nạp bằng `@Import(TestQueue.Config.class)` trên `IntegrationTestBase`; Spring đọc được `@Import` trên lớp cha của test.
+- Jar `tests` chỉ gói `vn/bmy/common/test/**`: `TestApplication`, test và migration thử của thư viện không lọt sang dịch vụ.
+
+**Khác với kế hoạch:**
+- Bước 3 của brief nói "thực thể"; làm theo khối Interfaces: không có thực thể JPA, dùng `JdbcTemplate` (Ruling R6).
+- Thêm `OutboxProperties.java`, `META-INF/spring.factories` (bộ dò khởi tạo database), migration thử `src/test/resources/db/migration/V1__test_service_table.sql`, `CommonMigrationIntegrationTest` và `OutboxCleanupIntegrationTest` (ngoài danh sách tệp).
+- `services/property-service/pom.xml`: thay `spring-boot-starter-amqp` bằng `spring-boot-starter-rabbitmq`, thêm `bmy-common`.
+- Thêm thuộc tính `bmy.outbox.cleanup-cron` (brief chỉ nói "mỗi ngày").
+
+**Còn treo:**
+- Log tiếng Việt khi chạy test trên Windows hiện sai dấu trong đầu ra của Maven (mã trang của console Windows). Dữ liệu không bị ảnh hưởng: tin và database đúng UTF-8, test khẳng định "Chủ nhà A" đạt. Chưa kiểm log trong container Linux; xem lại ở task Dockerfile.
+- Chưa có test cho lịch đẩy tự động (test tắt lịch, tự gọi `relayOnce()`).

@@ -28,7 +28,7 @@ Mọi cổng chỉ mở trên `127.0.0.1`, không mở ra mạng ngoài.
 
 Mỗi dịch vụ có `mem_limit` và `TZ=Asia/Ho_Chi_Minh`. Có `healthcheck` trừ bộ thu và Tempo (ảnh không có shell để chạy lệnh kiểm).
 
-Tổng giới hạn bộ nhớ hiện tại khoảng 4,5 GB. Khi đủ năm dịch vụ (mỗi dịch vụ 512m) khoảng 6,5 GB, trong khoảng 6 đến 7,5 GB mà thiết kế ước (mục 6.8). Đo lúc vừa chạy smoke: Keycloak ~650 MB, property-service ~310 MB, gateway ~230 MB, Grafana ~235 MB, các thành phần khác dưới 120 MB.
+Tổng giới hạn bộ nhớ hiện tại là 4,5 GB (4 608 MiB: hạ tầng 3 584 MiB, hai dịch vụ 1 024 MiB; cộng từ `mem_limit` của hai tệp Compose). Khi đủ năm dịch vụ (mỗi dịch vụ 512m) khoảng 6,5 GB, trong khoảng 6 đến 7,5 GB mà thiết kế ước (mục 6.8). Đo lúc vừa chạy smoke: Keycloak ~650 MB, property-service ~310 MB, gateway ~230 MB, Grafana ~235 MB, các thành phần khác dưới 120 MB.
 
 ## Biến môi trường (`infra/.env`, không đưa vào git)
 

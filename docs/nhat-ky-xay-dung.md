@@ -72,7 +72,7 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 
 **Khác với kế hoạch:** thêm `infra/postgres/init.sh` (ngoài danh sách tệp của brief) và cổng 9001 cho giao diện quản trị MinIO.
 
-**Còn treo:** Không.
+**Còn treo:** chủ dự án chọn kho lưu tệp cho máy chủ thật (MinIO ở đây là bản fork cộng đồng, chỉ dùng trên máy phát triển); cũng ghi ở mục Task 10.
 
 ## Task 3: Module sự kiện (2026-11-28)
 **Đã làm:** `libs/events`: `EventEnvelope`, `EventJson`, `RoutingKeys`, bốn bản ghi sự kiện của property (`OwnerUpserted`, `PropertyUpserted`, `UnitUpserted`, `UnitItemsReplaced`), `EventJsonTest` (2 test). Tài liệu: `docs/dich-vu/libs-events.md`.
@@ -190,7 +190,7 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Đã làm:** API chủ nhà (`POST/GET/PUT /v1/owners`, `GET /v1/owners/{id}`, `POST /v1/owners/{id}/deactivate`); thực thể `Owner` (kế thừa `Auditable`, khóa lạc quan `version`); migration `V1__owner.sql`; `application.yml`; phát `OwnerUpserted` qua bảng chờ gửi khi tạo, sửa, ngừng dùng; `OwnerService.requireActive`; `ConcurrencyHandler` (409 `CONCURRENT_UPDATE`). STAFF không thấy ba trường ngân hàng (cả danh sách). Tài liệu: `docs/dich-vu/property-service.md`.
 **Cách chạy và kiểm:** `./mvnw -q -pl services/property-service -am verify`: 17 test đạt (`OwnerApiTest` 14, `OwnerConcurrencyTest` 2, `ContextLoadsTest` 1). Cần Docker.
 **Quyết định:**
-- `aggregateVersion` = cột `version` sau `flush`. Chủ nhà mới có số 0. Dùng `@Version` thường (không ép tăng): mỗi lần ghi thật tăng đúng 1. `PUT` không đổi nội dung và `deactivate` lần hai là không làm gì (không ghi, không sự kiện). Hai lần ngừng dùng song song: lần sau thua khóa lạc quan, 409, chỉ một sự kiện.
+- `aggregateVersion` = cột `version` sau `flush`. Chủ nhà mới có số 0. Dùng `@Version` thường (không ép tăng): mỗi lần ghi thật tăng đúng 1. `PUT` không đổi nội dung và `deactivate` lần hai là không làm gì (không ghi, không sự kiện). Hai lần ngừng dùng song song: lần sau thua khóa lạc quan, 409, chỉ một sự kiện. *(Task 8 đổi: nay ngừng dùng khóa dòng `for update`, lần sau chờ khóa rồi trả 200, không phát sự kiện.)*
 - `deactivate` trên chủ nhà đã ngừng: 200, không sự kiện. `PUT` chủ nhà đã ngừng được phép, không bật lại.
 - `ConcurrencyHandler` riêng của dịch vụ, `@Order(HIGHEST_PRECEDENCE)`, vì `ProblemHandler` của thư viện có `@ExceptionHandler(Exception.class)` sẽ bắt trước và trả 500.
 - Thông điệp kiểm tra đặt tiếng Việt trực tiếp trên `OwnerRequest`, không dựng gói i18n. Giải quyết một phần mục "còn treo" của Task 6 cho dịch vụ này.
@@ -243,7 +243,7 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Brief dự đoán 7 test; có 23 (16 test ngoài brief, kể cả sai issuer, CORS, hết giờ, khởi động thiếu biến).
 - Lớp test thêm `@AutoConfigureWebTestClient` (Spring Boot 4).
 **Còn treo:**
-- Chưa có gateway trong Docker Compose và chưa có Dockerfile (task CI hoặc triển khai).
+- ~~Chưa có gateway trong Docker Compose và chưa có Dockerfile~~ *(Task 10 đã giải quyết: `services/gateway/Dockerfile`, gateway trong `infra/docker-compose.yml`.)*
 - Khi dừng WireMock cuối lớp test, Reactor Netty ghi `WARN ... PrematureCloseException` cho các kết nối đang nằm trong vùng chờ; vô hại.
 - Bộ lọc CORS của Spring trả 403 thân rỗng (không phải problem+json) cho nguồn không được phép.
 
@@ -287,10 +287,23 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Mật khẩu cụm thử do workflow sinh ngẫu nhiên (`openssl rand -hex 16`) từ `infra/.env.example`, thay vì sửa tệp mẫu: tệp mẫu vẫn nói rõ "phải đổi", không có mật khẩu nào trong kho mã.
 - Action ghim theo mã commit đầy đủ (tra bằng `git ls-remote`): checkout v7.0.1, setup-java v6.3.0, docker/login-action v4.8.0. Đóng ảnh bằng `docker build` và `docker push` thay vì thêm hai action nữa.
 - Chạy thử cục bộ dùng tên dự án `bmyci` để không đụng volume dữ liệu phát triển `bmy_*`.
-- Tổng `mem_limit` 4,6 GB, vừa máy 7 GB; xem `docs/dich-vu/ci.md`.
+- Tổng `mem_limit` 4,5 GB (4 608 MiB), vừa máy 7 GB; xem `docs/dich-vu/ci.md`. *(Sửa sau rà soát toàn nhánh: trước ghi nhầm 4,6 GB.)*
 - Lúc thử phát hiện lỗi trong bước kiểm của chính workflow: dòng chú thích đầu `.env.example` có chữ `CHANGE_ME`, nên kiểm "còn CHANGE_ME" phải tìm `=CHANGE_ME`. Đã sửa.
 **Khác với kế hoạch:** Bước 2 đến 4 của brief (CI đỏ trên test hỏng, CI xanh, bảo vệ nhánh) chưa làm; thay bằng kiểm cục bộ và danh sách việc trong `docs/dich-vu/ci.md`.
 **Còn treo:**
 - Chủ dự án làm sau khi đẩy nhánh: chứng minh `test` đỏ khi sửa sai `OwnerApiTest`, chứng minh xanh, kiểm hai ảnh trên ghcr.io, bật bảo vệ nhánh `main` yêu cầu `test` và `smoke` (lệnh ở `docs/dich-vu/ci.md`). Chưa có gì trong số này được xác nhận.
 - Số RAM máy chạy GitHub chưa tra lại trong tài liệu GitHub; kiểm ở lần chạy `smoke` đầu.
 - Chưa chạy workflow thật, nên chưa biết thời gian chạy và các lỗi riêng của môi trường GitHub.
+
+## Sửa sau rà soát toàn nhánh (2026-11-28)
+**Đã làm:**
+- property-service, đổi loại cơ sở song song với tạo phòng: `PropertyService.update` nay nạp cơ sở bằng `findLockedById` (`for update`). Trước đó nạp không khóa, kiểm "có phòng khác loại" rồi ghi; tạo phòng chỉ giữ `for share` và không tăng phiên bản cơ sở, nên lệnh `UPDATE` chờ khóa rồi vẫn thành công và để lại villa có phòng `ROOM`. Test mới `PropertyKindRaceTest`: thứ tự ép bằng chốt và `pg_stat_activity`; một yêu cầu 201, yêu cầu kia 409 `UNIT_KIND_MISMATCH`, không có phòng khác loại cơ sở.
+- property-service, phát lại toàn bộ: `RepublishService.republishAll()` chạy ở `REPEATABLE READ` (không `readOnly`, vì ghi bảng chờ gửi). Trước đó ở READ COMMITTED, một lần đổi chủ xác nhận giữa câu đọc cơ sở và câu đọc phòng làm phát `UnitUpserted` ở phiên bản mới của phòng mà mang chủ cũ. Test mới `RepublishConsistencyTest` chèn lần đổi chủ đúng chỗ đó (gài vào `OutboxPublisher`).
+- gateway: thêm test hồi quy cho 4 mẹo đường dẫn trên route công khai, gửi bằng socket thô (400 thân rỗng của tường lửa Spring Security, dịch vụ không bị gọi), một test đối chứng, và một test tiêu đề chuyển tiếp (`Forwarded`/`X-Forwarded-*` của client bị gỡ, `Host` là máy đích). Không phải sửa mã gateway.
+- CI: `cancel-in-progress` chỉ bật cho pull request; trên `main` các lượt không bị hủy giữa chừng.
+- `infra/smoke.sh`: `json_string`/`json_number` thêm `|| true` sau `grep`, để trường thiếu cho chuỗi rỗng và dòng `SAI: ...` được in (trước đó script thoát lặng lẽ mã 1).
+- Tài liệu: `gateway.md` (tiêu đề chuyển tiếp, `trusted-proxies`, 503 không có nghĩa lệnh ghi chưa xảy ra, 400 thân rỗng của tường lửa); `libs-common.md` (phạm vi driver PostgreSQL); tổng `mem_limit` thống nhất 4,5 GB (4 608 MiB) ở `ci.md`, `ha-tang.md`, `README.md`; `property-service.md` (tiêu đề "Những gì STAFF không thấy", khóa khi sửa cơ sở, mức cô lập của phát lại, hai test mới); `libs-events.md` (sự kiện của các đối tượng khác nhau không có thứ tự với nhau); sửa các mục Task 2, 7, 9, 11 của nhật ký này.
+**Cách chạy và kiểm:** `./mvnw -q verify` toàn kho đạt. Chi tiết đỏ/xanh của từng mục: báo cáo của đợt sửa.
+**Quyết định:** Test cuộc đua dùng `@MockitoSpyBean` và gài trên đối tượng gốc bên trong proxy giao dịch (`AopTestUtils.getUltimateTargetObject`); gài qua proxy thì chính lời gài chạy qua bộ chặn giao dịch (`OutboxPublisher` đòi `MANDATORY` và ném lỗi).
+**Khác với kế hoạch:** Không.
+**Còn treo:** Trên `main`, GitHub chỉ giữ một lượt chờ cho mỗi nhóm `concurrency`: đẩy ba commit liên tiếp thì lượt chờ ở giữa vẫn bị thay bằng lượt mới nhất, nên commit đó không có ảnh riêng. Muốn mọi commit đều có ảnh thì phải bỏ hẳn `concurrency` cho `push` lên `main`.

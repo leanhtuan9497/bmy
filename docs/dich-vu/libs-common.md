@@ -1,6 +1,6 @@
 # libs/common: thư viện chung của các dịch vụ
 
-Artifact `vn.bmy:bmy-common`. Dịch vụ chỉ cần thêm phụ thuộc; các phần dưới đây tự cấu hình (Spring Boot auto-configuration), không phải khai báo gì thêm. Kéo theo: `bmy-events`, `spring-boot-starter-jdbc`, `spring-boot-starter-rabbitmq`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-micrometer-metrics`, `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`, `spring-boot-starter-validation`. Driver PostgreSQL do dịch vụ tự khai (phạm vi `runtime`). JPA không kéo theo: dịch vụ có thực thể tự khai `spring-boot-starter-data-jpa` (xem "Kiểm toán").
+Artifact `vn.bmy:bmy-common`. Dịch vụ chỉ cần thêm phụ thuộc; các phần dưới đây tự cấu hình (Spring Boot auto-configuration), không phải khai báo gì thêm. Kéo theo: `bmy-events`, `spring-boot-starter-jdbc`, `spring-boot-starter-rabbitmq`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-micrometer-metrics`, `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`, `spring-boot-starter-validation`. Driver PostgreSQL do dịch vụ tự khai (thư viện này chỉ dùng nó ở phạm vi `test`). Dịch vụ thường để phạm vi `runtime`; `property-service` để `compile` vì mã của nó đọc `PSQLException` (xem `property-service.md`). JPA không kéo theo: dịch vụ có thực thể tự khai `spring-boot-starter-data-jpa` (xem "Kiểm toán").
 
 Thư viện dành cho dịch vụ web servlet. Gateway (nền phản ứng) không dùng nó; phần bảo mật và định dạng lỗi chỉ bật trong ứng dụng servlet.
 

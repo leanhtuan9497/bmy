@@ -29,7 +29,7 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 ## Yêu cầu máy
 
 - Docker Desktop (hoặc Docker Engine) có Compose 2.20 trở lên. Đã chạy với Docker 29.8, Compose 5.5.
-- Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, hai dịch vụ) có tổng giới hạn khoảng 4,5 GB; cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
+- Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, hai dịch vụ) có tổng giới hạn 4,5 GB (4 608 MiB); cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
 - JDK 25 để dựng và chạy test ngoài Docker (`JAVA_HOME` trỏ tới JDK 25). Không cần cài Maven.
 - Bash và curl để chạy `infra/smoke.sh` (trên Windows: Git Bash).
 

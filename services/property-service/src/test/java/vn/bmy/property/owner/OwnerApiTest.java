@@ -37,7 +37,13 @@ class OwnerApiTest extends IntegrationTestBase {
     @Autowired OwnerRepository owners;
     @Autowired JdbcTemplate jdbc;
 
-    @BeforeEach void cleanOwners() { jdbc.update("delete from owner"); }
+    @BeforeEach void cleanOwners() {
+        // Xóa theo thứ tự khóa ngoại: phòng, cơ sở rồi mới tới chủ nhà.
+        jdbc.update("delete from unit_item");
+        jdbc.update("delete from unit");
+        jdbc.update("delete from property");
+        jdbc.update("delete from owner");
+    }
 
     static final String BODY = """
         {"name":"Lê Anh Tuấn","kind":"SELF","phone":"0900000000",

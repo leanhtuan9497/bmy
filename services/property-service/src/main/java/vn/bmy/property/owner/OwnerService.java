@@ -10,16 +10,18 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.outbox.OutboxPublisher;
 import vn.bmy.events.RoutingKeys;
-import vn.bmy.events.property.OwnerUpserted;
+import vn.bmy.property.property.PropertyRepository;
 
 @Service
 public class OwnerService {
 
     private final OwnerRepository repository;
+    private final PropertyRepository properties;
     private final OutboxPublisher publisher;
 
-    public OwnerService(OwnerRepository repository, OutboxPublisher publisher) {
+    public OwnerService(OwnerRepository repository, PropertyRepository properties, OutboxPublisher publisher) {
         this.repository = repository;
+        this.properties = properties;
         this.publisher = publisher;
     }
 
@@ -42,14 +44,18 @@ public class OwnerService {
     }
 
     /**
-     * Ngừng dùng chủ nhà. Đã ngừng rồi thì không làm gì (không sự kiện, không đổi phiên bản).
-     * Việc từ chối khi còn cơ sở đang hoạt động (409 HAS_ACTIVE_CHILDREN) thêm ở Task 8, khi đã có cơ sở.
+     * Ngừng dùng chủ nhà. Đã ngừng rồi thì không làm gì (không sự kiện, không đổi phiên bản). Còn cơ sở đang dùng:
+     * 409 {@code HAS_ACTIVE_CHILDREN}. Khóa dòng chủ nhà trước khi kiểm, để không lọt một cơ sở được tạo song song
+     * ({@link #requireActive} giữ khóa chia sẻ trên cùng dòng).
      */
     @Transactional
     public Owner deactivate(UUID id) {
-        Owner owner = repository.findById(id).orElseThrow(OwnerService::notFound);
+        Owner owner = repository.findLockedById(id).orElseThrow(OwnerService::notFound);
         if (!owner.isActive()) {
             return owner;
+        }
+        if (properties.existsByOwnerIdAndActiveTrue(id)) {
+            throw new DomainException(HttpStatus.CONFLICT, "HAS_ACTIVE_CHILDREN", "Chủ nhà còn cơ sở đang hoạt động");
         }
         owner.deactivate();
         repository.flush();
@@ -68,10 +74,13 @@ public class OwnerService {
                 : repository.findTop200ByActiveOrderByNameAsc(active);
     }
 
-    /** Chủ nhà phải tồn tại và còn dùng: 404 {@code OWNER_NOT_FOUND} hoặc 409 {@code OWNER_INACTIVE}. */
-    @Transactional(readOnly = true)
+    /**
+     * Chủ nhà phải tồn tại và còn dùng: 404 {@code OWNER_NOT_FOUND} hoặc 409 {@code OWNER_INACTIVE}. Giữ khóa chia sẻ
+     * trên dòng chủ nhà đến hết giao dịch của bên gọi, để việc ngừng dùng chủ nhà song song phải chờ.
+     */
+    @Transactional
     public Owner requireActive(UUID ownerId) {
-        Owner owner = get(ownerId);
+        Owner owner = repository.findSharedById(ownerId).orElseThrow(OwnerService::notFound);
         if (!owner.isActive()) {
             throw new DomainException(HttpStatus.CONFLICT, "OWNER_INACTIVE", "Chủ nhà đã ngừng dùng");
         }
@@ -79,8 +88,7 @@ public class OwnerService {
     }
 
     private void publish(Owner owner) {
-        publisher.publish(RoutingKeys.OWNER_UPSERTED, 1, owner.getId(), owner.getVersion(),
-                new OwnerUpserted(owner.getId(), owner.getName(), owner.getKind().name(), owner.isActive()));
+        publisher.publish(RoutingKeys.OWNER_UPSERTED, 1, owner.getId(), owner.getVersion(), owner.toEvent());
     }
 
     private static DomainException notFound() {

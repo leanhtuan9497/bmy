@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import vn.bmy.common.error.Problems;
 
@@ -19,8 +20,10 @@ import vn.bmy.common.error.Problems;
 @Order(Ordered.HIGHEST_PRECEDENCE) // phải đứng trước ProblemHandler (bắt mọi Exception thành 500)
 public class ConcurrencyHandler {
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    ResponseEntity<ProblemDetail> handle(OptimisticLockingFailureException ex, HttpServletRequest request) {
+    // jakarta.persistence.OptimisticLockException: lỗi của EntityManager gọi trực tiếp (ví dụ lock() ép tăng phiên bản),
+    // không qua repository nên Spring không đổi sang OptimisticLockingFailureException.
+    @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
+    ResponseEntity<ProblemDetail> handle(Exception ex, HttpServletRequest request) {
         ProblemDetail problem = Problems.of(HttpStatus.CONFLICT, "CONCURRENT_UPDATE",
                 "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại.");
         problem.setInstance(URI.create(request.getRequestURI()));

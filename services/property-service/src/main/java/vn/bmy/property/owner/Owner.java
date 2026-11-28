@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import vn.bmy.common.audit.Auditable;
+import vn.bmy.events.property.OwnerUpserted;
 
 /** Chủ nhà. Khóa lạc quan theo cột {@code version}; số này cũng là {@code aggregateVersion} của sự kiện. */
 @Entity
@@ -72,6 +73,11 @@ public class Owner extends Auditable {
 
     public void deactivate() {
         this.active = false;
+    }
+
+    /** Toàn bộ trạng thái hiện tại, cho sự kiện {@code OwnerUpserted}. */
+    public OwnerUpserted toEvent() {
+        return new OwnerUpserted(id, name, kind.name(), active);
     }
 
     public UUID getId() { return id; }

@@ -200,3 +200,25 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Thêm 7 test ngoài brief và `ConcurrencyHandler`; `OwnerApiTest` xóa bảng `owner` trước mỗi test.
 - Kiểm `HAS_ACTIVE_CHILDREN` chưa làm (đúng brief: Task 8).
 **Còn treo:** thân tin trên RabbitMQ có khoảng trắng do `jsonb` (vô hại cho bên nhận JSON; nếu muốn thân gọn thì sửa `OutboxRelay` gửi lại JSON nén). Tiếng Việt cho thông điệp kiểm tra của các dịch vụ khác vẫn để dịch vụ tự ghi.
+
+## Task 8: property-service, cơ sở, phòng và đồ đạc (2026-11-28)
+**Đã làm:** API cơ sở (`/v1/properties`), phòng (`/v1/properties/{propertyId}/units`, `/v1/units/{id}`), đồ đạc (`PUT/GET /v1/units/{id}/items`, STAFF được thay) và phát lại toàn bộ (`POST /v1/admin/republish`, 202). Migration `V2__property_unit.sql` (bảng `property`, `unit`, `unit_item`). Phát `PropertyUpserted`, `UnitUpserted`, `UnitItemsReplaced` qua bảng chờ gửi. Đổi chủ cơ sở phát lại `UnitUpserted` cho mọi phòng. `OwnerService.deactivate` từ chối khi chủ còn cơ sở đang dùng (409 `HAS_ACTIVE_CHILDREN`). Tài liệu: `docs/dich-vu/property-service.md`.
+**Cách chạy và kiểm:** `./mvnw -q -pl services/property-service -am verify`: 57 test đạt (`OwnerApiTest` 14, `OwnerConcurrencyTest` 2, `PropertyApiTest` 16, `UnitApiTest` 22, `RepublishApiTest` 2, `ContextLoadsTest` 1). Cần Docker. `./mvnw -q verify` toàn kho đạt.
+**Quyết định:**
+- Chống trùng mã phòng và "villa chỉ một đơn vị đang dùng" bằng hai chỉ mục duy nhất (`unit_property_code_uq`, `unit_villa_single_active_uq`). Lỗi vi phạm được nhận biết bằng tên ràng buộc trong `PSQLException` (không đọc thông báo, vì thông báo đổi theo ngôn ngữ của PostgreSQL). Vì vậy driver PostgreSQL chuyển từ phạm vi `runtime` sang `compile`. Hai test 8 luồng cho đúng 1 lần 201, 7 lần 409.
+- Thay đồ đạc và đổi chủ cơ sở cần tăng số phiên bản của phòng dù các cột của phòng không đổi. Dùng `EntityManager.lock(unit, PESSIMISTIC_FORCE_INCREMENT)` trên thực thể không bẩn: tăng đúng 1, ngay lập tức, số mới có trong thực thể trước khi ghi sự kiện. Đã thử dựa vào bộ sưu tập `items` (phía `mappedBy`) để Hibernate tự tăng: không tăng (test đỏ, phiên bản vẫn 0), nên bỏ.
+- Chống lọt khi chạy song song giữa "ngừng dùng cha" và "tạo con": ngừng dùng chủ nhà hay cơ sở khóa dòng (`for update`) rồi mới kiểm con; `OwnerService.requireActive` và `PropertyService.requireActive` khóa chia sẻ (`for share`). `requireActive` của chủ nhà bỏ `readOnly` vì PostgreSQL không cho `for share` trong giao dịch chỉ đọc.
+- `ConcurrencyHandler` bắt thêm `jakarta.persistence.OptimisticLockException` (lỗi của `EntityManager.lock` không qua repository nên Spring không đổi tên).
+- Đồ đạc giữ thứ tự gửi lên bằng cột `sort_order`. So danh sách mới với danh sách đang có; giống hệt thì không ghi, không sự kiện.
+- `Owner`, `Property`, `Unit` có `toEvent()` để dịch vụ và phát lại dựng sự kiện cùng một cách.
+- Phát lại phát `UnitItemsReplaced` cho mọi phòng, kể cả phòng chưa có đồ (danh sách rỗng).
+**Khác với kế hoạch:**
+- Thêm cột `unit_item.sort_order` (không có trong brief) để đọc lại đúng thứ tự.
+- `pom.xml` của property-service: driver PostgreSQL phạm vi `compile`.
+- Sửa thêm `Owner.java` (`toEvent()`), `OwnerRepository.java` (hai truy vấn có khóa), `ConcurrencyHandler.java`; `OwnerApiTest` xóa cả `unit_item`, `unit`, `property` trước mỗi test (khóa ngoại).
+- Phản hồi đồ đạc là bản ghi lồng `UnitResponse.Item` (không tạo tệp riêng).
+- Test ngoài brief: 9 trong `PropertyApiTest`, 7 trong `UnitApiTest`. Brief dự đoán bước đỏ là lỗi biên dịch; vì test chỉ gọi HTTP nên đỏ là lỗi chạy (bảng `unit_item` chưa có).
+**Còn treo:**
+- Ngừng dùng phòng chưa kiểm hợp đồng đang chạy (cần bản sao hợp đồng từ leasing-service, kế hoạch 2).
+- Phát lại đọc toàn bộ vào bộ nhớ trong một giao dịch và nạp đồ đạc từng phòng một; đủ cho vài trăm phòng, cần chia lô nếu lớn hơn nhiều.
+- Hibernate ghi log `WARN ... SQLState: 23505` mỗi lần trùng mã hay villa đã có đơn vị (lỗi người dùng bình thường). Có thể hạ mức log `org.hibernate.orm.jdbc.error` nếu thấy ồn.

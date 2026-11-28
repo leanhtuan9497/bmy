@@ -1,6 +1,6 @@
 # property-service
 
-Giữ dữ liệu gốc về chủ nhà (sau này thêm cơ sở và phòng). Phát sự kiện cho các dịch vụ khác. Hiện có phần **chủ nhà** (Task 7).
+Giữ dữ liệu gốc về chủ nhà, cơ sở, phòng và danh mục đồ đạc của phòng. Phát sự kiện cho các dịch vụ khác. Có phần **chủ nhà** (Task 7), **cơ sở, phòng, đồ đạc** và **phát lại toàn bộ** (Task 8).
 
 Gói gốc `vn.bmy.property`, cổng 8101, database `property_db`. Đường dẫn dịch vụ phục vụ là `/v1/...`; qua gateway là `/api/property/v1/...`.
 
@@ -36,7 +36,12 @@ Cần Docker đang chạy (PostgreSQL và RabbitMQ thật qua Testcontainers).
 
 - `OwnerApiTest` (14 test): 9 test của brief (tạo và sự kiện, STAFF không tạo được, STAFF liệt kê được, tên trống 400, id lạ 404, STAFF không thấy tài khoản ngân hàng, mỗi lần sửa tăng `aggregateVersion`, lỗi kiểm tra không phát sự kiện, trường kiểm toán) và 5 test thêm (ngừng dùng idempotent và phát một lần, STAFF không sửa hay ngừng dùng, sửa chủ nhà đã ngừng, lọc `active` và sắp theo tên, email sai).
 - `OwnerConcurrencyTest` (2 test): ghi với phiên bản cũ bị khóa lạc quan chặn; thua cuộc đua thì API trả 409 `CONCURRENT_UPDATE`.
+- `PropertyApiTest` (16 test): 7 test của brief (tạo dưới chủ đã ngừng 409, sự kiện khi tạo, ngừng chủ nhà còn cơ sở 409, ngừng cơ sở còn phòng 409, đổi chủ phát lại mọi phòng, địa chỉ tiếng Việt trong sự kiện, STAFF không tạo được) và 9 test thêm (chủ lạ 404, cơ sở lạ 404, ngừng chủ sau khi ngừng hết cơ sở, ngừng dùng idempotent và PUT không đổi gì không phát, đổi loại khi có phòng không hợp 409, đổi sang chủ đã ngừng 409, STAFF đọc được nhưng không sửa, lọc và sắp xếp danh sách, tên trống 400).
+- `UnitApiTest` (22 test): 15 test của brief (tạo phòng và sự kiện, trùng mã, trùng mã khác hoa thường hay khoảng trắng, cùng mã ở hai cơ sở, 8 luồng tạo trùng mã, villa một đơn vị, 8 luồng tạo đơn vị cho villa, sai loại hai chiều, giá âm 400, cơ sở đã ngừng 409, thay và đọc đồ đạc, STAFF thay đồ đạc nhưng không sửa phòng, sự kiện đồ đạc, ngừng dùng phát `active=false`) và 7 test thêm (thay đồ đạc tăng phiên bản đúng 1 và danh sách giống hệt không làm gì, sửa sang mã trùng hay sai loại 409, mã được cắt khoảng trắng và danh sách sắp theo mã, phòng hay cơ sở lạ 404, STAFF không tạo hay ngừng phòng, món đồ sai 400, villa nhận đơn vị mới sau khi ngừng đơn vị cũ).
+- `RepublishApiTest` (2 test): phát lại đủ và đúng số phiên bản; STAFF không gọi được.
 - `ContextLoadsTest` (1 test).
+
+Hai test 8 luồng cố ý vi phạm chỉ mục duy nhất: log có dòng `WARN ... SQLState: 23505 ... duplicate key value violates unique constraint` của Hibernate, là bình thường.
 
 ## Bảng `owner` (`V1__owner.sql`)
 
@@ -61,9 +66,9 @@ Mọi đường dẫn cần đăng nhập. Vai trò ghi bên dưới.
 | `GET /v1/owners?active=true\|false` | ADMIN, STAFF | 200, danh sách tối đa 200 dòng, sắp theo tên; bỏ `active` thì lấy cả hai |
 | `GET /v1/owners/{id}` | ADMIN, STAFF | 200, hoặc 404 `OWNER_NOT_FOUND` |
 | `PUT /v1/owners/{id}` | ADMIN | 200. Ghi đè mọi trường; sửa được cả chủ nhà đã ngừng dùng (không bật lại). Không có gì đổi thì vẫn 200, không sự kiện, phiên bản giữ nguyên |
-| `POST /v1/owners/{id}/deactivate` | ADMIN | 200. Đã ngừng rồi thì vẫn 200, không sự kiện mới, phiên bản giữ nguyên |
+| `POST /v1/owners/{id}/deactivate` | ADMIN | 200. Đã ngừng rồi thì vẫn 200, không sự kiện mới, phiên bản giữ nguyên. Còn cơ sở đang dùng: 409 `HAS_ACTIVE_CHILDREN` |
 
-Chưa có đường bật lại chủ nhà. Từ chối ngừng dùng khi còn cơ sở đang hoạt động (409 `HAS_ACTIVE_CHILDREN`) sẽ thêm ở Task 8.
+Chưa có đường bật lại chủ nhà. Muốn ngừng dùng chủ nhà: ngừng hết cơ sở của họ trước (mà muốn ngừng cơ sở thì ngừng hết phòng trước).
 
 ### Yêu cầu `OwnerRequest` (POST, PUT)
 
@@ -92,19 +97,152 @@ Ba trường `bankName`, `bankAccountNumber`, `bankAccountHolder` chỉ trả ch
 | `VALIDATION_FAILED` | 400 | thân yêu cầu sai (kèm `errors[{field, message}]`) |
 | `FORBIDDEN` | 403 | không đủ vai trò |
 | `OWNER_NOT_FOUND` | 404 | không có chủ nhà với `id` này |
-| `OWNER_INACTIVE` | 409 | `OwnerService.requireActive` gặp chủ nhà đã ngừng (dành cho cơ sở ở Task 8) |
+| `OWNER_INACTIVE` | 409 | tạo cơ sở, hoặc đổi cơ sở sang, một chủ nhà đã ngừng |
+| `HAS_ACTIVE_CHILDREN` | 409 | ngừng dùng chủ nhà còn cơ sở đang dùng |
 | `CONCURRENT_UPDATE` | 409 | hai người sửa cùng bản ghi cùng lúc; người đến sau tải lại rồi thử lại |
 
 Các mã chung (401, 400 `MALFORMED_REQUEST`...) xem `libs-common.md`.
 
+## Bảng `property` (`V2__property_unit.sql`)
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | `uuid` khóa chính | |
+| `owner_id` | `uuid` not null, khóa ngoại `owner` | chủ nhà gắn ở cấp cơ sở |
+| `name` | `text` not null | |
+| `kind` | `text` not null | `APARTMENT_BUILDING` hoặc `VILLA` (`check`) |
+| `address` | `text` | |
+| `active` | `boolean` not null, mặc định `true` | |
+| `version` | `bigint` not null, mặc định 0 | khóa lạc quan; `aggregateVersion` của `PropertyUpserted` |
+| bốn cột kiểm toán | | |
+
+Chỉ mục: `property_owner_idx (owner_id)` cho lọc theo chủ và kiểm "chủ còn cơ sở đang dùng"; `property_name_idx (name)` cho danh sách sắp theo tên.
+
+## Bảng `unit`
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | `uuid` khóa chính | |
+| `property_id` | `uuid` not null, khóa ngoại `property` | không đổi được sau khi tạo |
+| `code` | `text` not null | mã như người dùng nhập, đã bỏ khoảng trắng hai đầu |
+| `code_normalized` | `text` not null | `code` đổi sang chữ hoa (dịch vụ tính); dùng để chống trùng |
+| `name` | `text` not null | |
+| `kind` | `text` not null | `ROOM` hoặc `WHOLE_VILLA` (`check`) |
+| `floor` | `int` | |
+| `area_m2` | `numeric(8,2)` | |
+| `listed_rent_vnd` | `bigint` not null, `check >= 0` | giá thuê niêm yết, đồng |
+| `active` | `boolean` not null, mặc định `true` | |
+| `version` | `bigint` not null, mặc định 0 | khóa lạc quan; `aggregateVersion` của `UnitUpserted` và `UnitItemsReplaced` |
+| bốn cột kiểm toán | | |
+
+Chỉ mục:
+
+| Tên | Định nghĩa | Bảo đảm | Vi phạm thành |
+|---|---|---|---|
+| `unit_property_code_uq` | duy nhất `(property_id, code_normalized)` | không có hai phòng cùng mã trong một cơ sở, kể cả phòng đã ngừng; "p.101 " trùng "P.101". Cũng phục vụ danh sách phòng và kiểm "cơ sở còn phòng đang dùng" | 409 `UNIT_CODE_DUPLICATE` |
+| `unit_villa_single_active_uq` | duy nhất `(property_id)` với điều kiện `kind = 'WHOLE_VILLA' and active` | mỗi villa có nhiều nhất một đơn vị đang dùng | 409 `VILLA_ALREADY_HAS_UNIT` |
+
+Hai quy tắc này đặt ở database chứ không kiểm trước rồi mới chèn, vì hai yêu cầu đồng thời sẽ cùng lọt bước kiểm. Dịch vụ bắt lỗi vi phạm và nhận biết chỉ mục bằng tên ràng buộc mà PostgreSQL gửi về (`PSQLException.getServerErrorMessage().getConstraint()`, không phụ thuộc ngôn ngữ thông báo). Vì vậy driver PostgreSQL ở phạm vi `compile` trong `pom.xml`. Đổi tên hai chỉ mục thì phải đổi hằng số trong `UnitService`.
+
+## Bảng `unit_item`
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `id` | `uuid` khóa chính | |
+| `unit_id` | `uuid` not null, khóa ngoại `unit` `on delete cascade` | |
+| `sort_order` | `int` not null, `check >= 0` | vị trí trong danh sách gửi lên (0, 1, 2...) |
+| `name` | `text` not null | |
+| `quantity` | `int` not null, `check > 0` | |
+| `condition` | `text` | tình trạng, tự do |
+| bốn cột kiểm toán | | |
+
+Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc của một phòng đúng thứ tự.
+
+## Quy tắc nghiệp vụ
+
+- Chủ nhà gắn ở cấp cơ sở. Phòng không lưu chủ; `ownerId` trong phản hồi và sự kiện của phòng lấy từ cơ sở.
+- Loại phòng phải hợp loại cơ sở: tòa apartment chỉ có `ROOM`, villa chỉ có `WHOLE_VILLA` (sai: 409 `UNIT_KIND_MISMATCH`). Đổi loại cơ sở khi đã có phòng không hợp loại mới (kể cả phòng đã ngừng) cũng bị 409 `UNIT_KIND_MISMATCH`.
+- **Villa cho thuê nguyên căn**: mỗi villa có nhiều nhất một đơn vị `WHOLE_VILLA` đang dùng. Ngừng đơn vị cũ thì tạo được đơn vị mới (mã phải khác).
+- Tạo cơ sở cần chủ nhà còn dùng. Tạo phòng cần cơ sở còn dùng (409 `PROPERTY_INACTIVE`). Không có đường bật lại cơ sở hay phòng.
+- Ngừng dùng: chủ nhà còn cơ sở đang dùng, hoặc cơ sở còn phòng đang dùng, thì 409 `HAS_ACTIVE_CHILDREN`. Ngừng dùng phòng chưa kiểm gì thêm; kiểm "phòng đang có hợp đồng" đến cùng leasing-service ở kế hoạch 2.
+- Chống lọt khi chạy song song: ngừng dùng chủ nhà hay cơ sở khóa dòng của nó (`select ... for update`) rồi mới kiểm con; tạo cơ sở (và đổi chủ) giữ khóa chia sẻ trên dòng chủ nhà, tạo phòng giữ khóa chia sẻ trên dòng cơ sở (`select ... for share`). Nhờ vậy không thể vừa ngừng cơ sở vừa tạo phòng mới cho nó.
+- Sửa (`PUT`) được cả bản ghi đã ngừng dùng; không bật lại. `PUT` không đổi gì thì 200, không ghi, không sự kiện.
+
+## API cơ sở
+
+| Phương thức, đường dẫn | Vai trò | Kết quả |
+|---|---|---|
+| `POST /v1/properties` | ADMIN | 201, `PropertyResponse`. 404 `OWNER_NOT_FOUND`, 409 `OWNER_INACTIVE` |
+| `GET /v1/properties?ownerId=&active=` | ADMIN, STAFF | 200, tối đa 200 dòng, sắp theo tên. Hai tham số đều tùy chọn |
+| `GET /v1/properties/{id}` | ADMIN, STAFF | 200, hoặc 404 `PROPERTY_NOT_FOUND` |
+| `PUT /v1/properties/{id}` | ADMIN | 200. Ghi đè mọi trường, kể cả `ownerId` (đổi chủ: chủ mới phải còn dùng). 409 `UNIT_KIND_MISMATCH` khi đổi loại không hợp phòng đang có |
+| `POST /v1/properties/{id}/deactivate` | ADMIN | 200 (idempotent), hoặc 409 `HAS_ACTIVE_CHILDREN` |
+
+`PropertyRequest`: `ownerId` (bắt buộc), `name` (bắt buộc, tối đa 200, cắt khoảng trắng), `kind` (bắt buộc, `APARTMENT_BUILDING`/`VILLA`), `address` (tùy chọn, tối đa 500; rỗng thành `null`).
+`PropertyResponse`: `id, ownerId, name, kind, address, active`.
+
+## API phòng và đồ đạc
+
+| Phương thức, đường dẫn | Vai trò | Kết quả |
+|---|---|---|
+| `POST /v1/properties/{propertyId}/units` | ADMIN | 201, `UnitResponse`. 404 `PROPERTY_NOT_FOUND`, 409 `PROPERTY_INACTIVE`, `UNIT_KIND_MISMATCH`, `UNIT_CODE_DUPLICATE`, `VILLA_ALREADY_HAS_UNIT` |
+| `GET /v1/properties/{propertyId}/units` | ADMIN, STAFF | 200, mọi phòng (cả đã ngừng), tối đa 200 dòng, sắp theo mã |
+| `GET /v1/units/{id}` | ADMIN, STAFF | 200, hoặc 404 `UNIT_NOT_FOUND` |
+| `PUT /v1/units/{id}` | ADMIN | 200. Đổi được mã (vẫn chống trùng), tên, loại (vẫn phải hợp cơ sở), tầng, diện tích, giá. Không đổi được cơ sở |
+| `POST /v1/units/{id}/deactivate` | ADMIN | 200 (idempotent) |
+| `PUT /v1/units/{id}/items` | **ADMIN, STAFF** | 200, danh sách đồ đạc mới. Thân là mảng `UnitItemRequest` (tối đa 200 món) thay **toàn bộ** danh mục; `[]` xóa hết |
+| `GET /v1/units/{id}/items` | ADMIN, STAFF | 200, danh sách đồ đạc theo thứ tự đã gửi |
+
+`UnitRequest`: `code` (bắt buộc, tối đa 30), `name` (bắt buộc, tối đa 200), `kind` (bắt buộc, `ROOM`/`WHOLE_VILLA`), `floor` (tùy chọn), `areaM2` (tùy chọn, không âm, tối đa 6 chữ số nguyên và 2 thập phân), `listedRentVnd` (không âm; bỏ trống là 0).
+`UnitResponse`: `id, propertyId, ownerId, code, name, kind, floor, areaM2, listedRentVnd, active`.
+`UnitItemRequest` và phần tử trả về: `name` (bắt buộc, tối đa 200), `quantity` (> 0), `condition` (tùy chọn, tối đa 500; rỗng thành `null`).
+
+**STAFF sửa được gì:** chỉ danh mục đồ đạc của phòng (việc hằng ngày, spec mục 6.6). Chủ nhà, cơ sở, phòng và giá niêm yết là cấu hình, chỉ ADMIN ghi. STAFF đọc được mọi thứ trừ tài khoản ngân hàng của chủ nhà.
+
+## Phát lại toàn bộ
+
+| Phương thức, đường dẫn | Vai trò | Kết quả |
+|---|---|---|
+| `POST /v1/admin/republish` | ADMIN | 202, `{"owners":n,"properties":n,"units":n}` |
+
+Trong một giao dịch, ghi vào bảng chờ gửi trạng thái hiện tại của mọi bản ghi, kể cả đã ngừng dùng, theo thứ tự: mọi `OwnerUpserted`, mọi `PropertyUpserted`, mọi `UnitUpserted`, rồi một `UnitItemsReplaced` cho **mỗi** phòng (phòng chưa có món nào thì danh sách rỗng). Mỗi sự kiện mang số phiên bản đang lưu, **không tăng**; bên nhận đã có bản sao cùng số thì ghi đè vô hại. 202 nghĩa là sự kiện đã nằm trong bảng chờ; tiến trình đẩy gửi dần (100 tin mỗi lượt).
+
+Khi nào dùng: khi đưa một dịch vụ mới nghe sự kiện của property-service vào chạy (ví dụ leasing-service lần đầu), sau khi hàng đợi của nó đã được khai báo; hoặc khi bản sao ở một dịch vụ bị lệch hay mất. Gọi nhiều lần không hại. Hiện đọc toàn bộ dữ liệu vào bộ nhớ trong một lần, hợp với quy mô vài trăm phòng.
+
+## Mã lỗi của cơ sở và phòng
+
+| `code` | HTTP | Khi nào |
+|---|---|---|
+| `PROPERTY_NOT_FOUND` | 404 | không có cơ sở với `id` này |
+| `UNIT_NOT_FOUND` | 404 | không có phòng với `id` này |
+| `PROPERTY_INACTIVE` | 409 | tạo phòng trong cơ sở đã ngừng |
+| `UNIT_CODE_DUPLICATE` | 409 | mã phòng (sau khi bỏ khoảng trắng hai đầu, không phân biệt hoa thường) đã có trong cơ sở |
+| `VILLA_ALREADY_HAS_UNIT` | 409 | villa đã có một đơn vị đang dùng |
+| `UNIT_KIND_MISMATCH` | 409 | loại phòng không hợp loại cơ sở, hoặc đổi loại cơ sở không hợp phòng đang có |
+| `HAS_ACTIVE_CHILDREN` | 409 | ngừng dùng cơ sở còn phòng đang dùng (hoặc chủ nhà còn cơ sở đang dùng) |
+| `OWNER_NOT_FOUND`, `OWNER_INACTIVE` | 404, 409 | chủ nhà của cơ sở không có hoặc đã ngừng |
+| `VALIDATION_FAILED` | 400 | thân yêu cầu sai |
+| `CONCURRENT_UPDATE` | 409 | thua cuộc đua khóa lạc quan |
+
 ## Sự kiện phát ra
 
-`OwnerUpserted` (routing key `property.owner.upserted.v1`, phiên bản định dạng 1), mang toàn bộ trạng thái: `ownerId, name, kind, active`. Ghi vào bảng chờ gửi cùng giao dịch khi **tạo**, **sửa** và **ngừng dùng**. `aggregateId` = mã chủ nhà.
+Mọi sự kiện có phiên bản định dạng 1, ghi vào bảng chờ gửi cùng giao dịch với dữ liệu, mang toàn bộ trạng thái hiện tại (xem `libs-events.md` cho các trường).
 
-`aggregateVersion` = cột `version` sau khi lưu. Chủ nhà mới tạo có số **0**; mỗi lần sửa hoặc ngừng dùng có thay đổi thật tăng đúng 1 (0, 1, 2...), không nhảy cóc. `PUT` không đổi nội dung, hoặc `deactivate` trên chủ nhà đã ngừng, không phát sự kiện và không đổi phiên bản.
+| Sự kiện, routing key | `aggregateId` | Phát khi | `aggregateVersion` |
+|---|---|---|---|
+| `OwnerUpserted`, `property.owner.upserted.v1` | mã chủ nhà | tạo, sửa có thay đổi, ngừng dùng | `owner.version` sau khi lưu |
+| `PropertyUpserted`, `property.property.upserted.v1` | mã cơ sở | tạo, sửa có thay đổi (kể cả đổi chủ), ngừng dùng | `property.version` sau khi lưu |
+| `UnitUpserted`, `property.unit.upserted.v1` | mã phòng | tạo, sửa có thay đổi, ngừng dùng; và cho **mọi** phòng của cơ sở (kể cả đã ngừng) khi cơ sở đổi chủ | `unit.version` sau khi lưu |
+| `UnitItemsReplaced`, `property.unit-items.replaced.v1` | mã phòng | thay danh mục đồ đạc có thay đổi | `unit.version` sau khi lưu |
+
+Số phiên bản: bản ghi mới có số **0**; mỗi lần ghi có thay đổi tăng đúng 1, không nhảy cóc. Không thay đổi thì không ghi, không sự kiện, số giữ nguyên. Phòng chỉ có một dãy số cho cả `UnitUpserted` lẫn `UnitItemsReplaced`: thay đồ đạc tăng số của phòng, nên `UnitUpserted` kế tiếp mang số lớn hơn.
+
+Hai trường hợp các cột của phòng không đổi mà số phiên bản phải tăng: thay đồ đạc (đồ đạc là bảng khác) và cơ sở đổi chủ (chủ lưu ở cơ sở). Dịch vụ ép tăng bằng `EntityManager.lock(unit, PESSIMISTIC_FORCE_INCREMENT)`: Hibernate chạy ngay `update unit set version = version + 1 where id = ? and version = ?` và cập nhật số trong thực thể, nên sự kiện ghi sau đó mang số mới. Chỉ dùng trên thực thể không bẩn; thực thể vừa sửa cột mà còn ép tăng sẽ tăng 2. Bộ sưu tập `Unit.items` là phía `mappedBy`, đổi nó không làm Hibernate tăng số của phòng (đã kiểm bằng test).
 
 Thân tin lấy từ cột `jsonb` của bảng chờ gửi nên có khoảng trắng sau dấu hai chấm; bên nhận đọc bằng bộ phân tích JSON, đừng so chuỗi.
 
 ## Khóa lạc quan
 
-Cột `version` (`@Version`) tăng 1 mỗi lần ghi thật. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException`; `ConcurrencyHandler` đổi thành 409 `CONCURRENT_UPDATE`. Handler này đặt `@Order(HIGHEST_PRECEDENCE)` vì `ProblemHandler` của thư viện bắt mọi `Exception` thành 500.
+Cột `version` (`@Version`) của `owner`, `property`, `unit` tăng 1 mỗi lần ghi thật. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException` (qua repository) hoặc `jakarta.persistence.OptimisticLockException` (khi `EntityManager.lock` ép tăng gặp số cũ); `ConcurrencyHandler` đổi cả hai thành 409 `CONCURRENT_UPDATE`. Handler này đặt `@Order(HIGHEST_PRECEDENCE)` vì `ProblemHandler` của thư viện bắt mọi `Exception` thành 500.
+
+Ngừng dùng chủ nhà hay cơ sở dùng khóa dòng (`for update`), nên hai lần ngừng dùng song song không xung đột: lần sau chờ, thấy đã ngừng, trả 200 và không phát thêm sự kiện.

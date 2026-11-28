@@ -237,6 +237,8 @@ Mọi sự kiện có phiên bản định dạng 1, ghi vào bảng chờ gửi
 
 Số phiên bản: bản ghi mới có số **0**; mỗi lần ghi có thay đổi tăng đúng 1, không nhảy cóc. Không thay đổi thì không ghi, không sự kiện, số giữ nguyên. Phòng chỉ có một dãy số cho cả `UnitUpserted` lẫn `UnitItemsReplaced`: thay đồ đạc tăng số của phòng, nên `UnitUpserted` kế tiếp mang số lớn hơn.
 
+**Bên nhận so số theo từng loại sự kiện.** Mỗi loại chỉ mang một phần trạng thái của phòng, nên bên nhận lưu số đã áp dụng riêng cho từng cặp (`aggregateId`, `type`) và gọi `VersionGuard.isStale` với đúng số đó. Ví dụ: thay đồ đạc (v1, `UnitItemsReplaced`), rồi sửa phòng (v2, `UnitUpserted`); RabbitMQ giao v2 trước. Bên nhận chỉ giữ một số cho mỗi phòng sẽ bỏ v1 vì "cũ hơn", và danh mục đồ đạc mất đến lần thay hay phát lại sau. Giữ số riêng cho `UnitUpserted` và cho `UnitItemsReplaced` thì cả hai đều được áp dụng. Dãy số tăng trong từng loại, nên quy tắc "bỏ bản cũ hơn" vẫn đúng trong mỗi loại.
+
 Hai trường hợp các cột của phòng không đổi mà số phiên bản phải tăng: thay đồ đạc (đồ đạc là bảng khác) và cơ sở đổi chủ (chủ lưu ở cơ sở). Dịch vụ ép tăng bằng `EntityManager.lock(unit, PESSIMISTIC_FORCE_INCREMENT)`: Hibernate chạy ngay `update unit set version = version + 1 where id = ? and version = ?` và cập nhật số trong thực thể, nên sự kiện ghi sau đó mang số mới. Chỉ dùng trên thực thể không bẩn; thực thể vừa sửa cột mà còn ép tăng sẽ tăng 2. Bộ sưu tập `Unit.items` là phía `mappedBy`, đổi nó không làm Hibernate tăng số của phòng (đã kiểm bằng test).
 
 Thân tin lấy từ cột `jsonb` của bảng chờ gửi nên có khoảng trắng sau dấu hai chấm; bên nhận đọc bằng bộ phân tích JSON, đừng so chuỗi.

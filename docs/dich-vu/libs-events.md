@@ -32,6 +32,7 @@ Thư viện thuần (artifact `vn.bmy:bmy-events`): không Spring, không phụ 
 ## Quy tắc phiên bản cho bên nhận
 
 - Bỏ qua sự kiện có `aggregateVersion` nhỏ hơn bản đang giữ của cùng `aggregateId`. Bằng nhau thì vẫn ghi: đó là sự kiện phát lại, ghi đè vô hại (`VersionGuard.isStale` trong `libs/common`).
+- **So theo từng loại sự kiện.** Khi nhiều loại sự kiện dùng chung dãy số của một đối tượng, bên nhận lưu số đã áp dụng riêng cho từng cặp (`aggregateId`, `type`) và so với đúng số đó. Hiện có: phòng phát `UnitUpserted` và `UnitItemsReplaced` cùng dãy `unit.version`, mỗi loại mang một phần trạng thái. Ví dụ: thay đồ đạc (v1, `UnitItemsReplaced`), rồi sửa phòng (v2, `UnitUpserted`); RabbitMQ giao v2 trước. Nếu chỉ giữ một số cho mỗi phòng, v1 bị coi là cũ và danh mục đồ đạc mất đến lần thay hay phát lại sau. Dãy số tăng trong từng loại, nên so theo từng loại là đúng.
 - Phải chịu được sự kiện trùng (cùng `eventId`).
 - Bên phát có thể thêm trường mới vào bản ghi mà không đổi `version`; bên nhận bỏ qua trường lạ. Đổi nghĩa hoặc bỏ trường thì tăng `version` và routing key (`.v2`), giữ phát song song bản cũ cho đến khi mọi bên nhận đã chuyển.
 

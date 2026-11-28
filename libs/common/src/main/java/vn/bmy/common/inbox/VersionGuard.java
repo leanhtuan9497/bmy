@@ -5,6 +5,11 @@ package vn.bmy.common.inbox;
  *
  * <p>Bên nhận giữ bản sao của một đối tượng phải lưu {@code aggregateVersion} cùng bản sao, và gọi
  * {@link #isStale} trước khi ghi: {@code true} thì bỏ qua sự kiện.
+ *
+ * <p>Số lưu là số đã áp dụng cho từng cặp ({@code aggregateId}, loại sự kiện), không phải một số chung cho cả đối
+ * tượng. Nhiều loại sự kiện có thể dùng chung một dãy số (phòng: {@code UnitUpserted} và {@code UnitItemsReplaced});
+ * nếu chỉ giữ một số cho mỗi phòng, {@code UnitUpserted} v2 đến trước sẽ làm {@code UnitItemsReplaced} v1 bị bỏ,
+ * mất danh mục đồ đạc. Dãy số tăng trong từng loại, nên so theo từng loại là đúng.
  */
 public final class VersionGuard {
 

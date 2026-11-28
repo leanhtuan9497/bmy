@@ -222,3 +222,4 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - Ngừng dùng phòng chưa kiểm hợp đồng đang chạy (cần bản sao hợp đồng từ leasing-service, kế hoạch 2).
 - Phát lại đọc toàn bộ vào bộ nhớ trong một giao dịch và nạp đồ đạc từng phòng một; đủ cho vài trăm phòng, cần chia lô nếu lớn hơn nhiều.
 - Hibernate ghi log `WARN ... SQLState: 23505` mỗi lần trùng mã hay villa đã có đơn vị (lỗi người dùng bình thường). Có thể hạ mức log `org.hibernate.orm.jdbc.error` nếu thấy ồn.
+**Sửa sau review:** `UnitUpserted` và `UnitItemsReplaced` dùng chung dãy số của phòng, mỗi loại mang một phần trạng thái. Bổ sung quy tắc cho bên nhận: lưu số đã áp dụng riêng cho từng cặp (`aggregateId`, loại sự kiện) rồi so với đúng số đó. Nếu chỉ giữ một số cho mỗi phòng, `UnitUpserted` v2 đến trước sẽ làm `UnitItemsReplaced` v1 bị bỏ. Ghi trong `property-service.md`, `libs-events.md`, `libs-common.md` và Javadoc của `EventEnvelope`, `VersionGuard`. Không đổi hành vi.

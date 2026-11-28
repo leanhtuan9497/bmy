@@ -111,7 +111,7 @@ Tự cấu hình bởi `ConsumerAutoConfiguration` (gói `vn.bmy.common.inbox`).
 1. Khai hàng đợi bằng `ConsumerQueues.declare(tên, routing key...)`, đăng ký làm bean.
 2. Viết `@RabbitListener` trên hàng đợi đó. Factory `bmyListenerContainerFactory` là factory mặc định, không cần ghi `containerFactory` (ghi ra cho rõ cũng được). Không dùng factory khác.
 3. Đọc phong bì bằng `EventJson.mapper()`. Bọc việc xử lý trong `IdempotentConsumer.runOnce(eventId, tên hàng đợi, ...)`.
-4. Nếu giữ bản sao: lưu `aggregateVersion` cùng bản sao; gọi `VersionGuard.isStale` trước khi ghi, `true` thì bỏ qua.
+4. Nếu giữ bản sao: lưu `aggregateVersion` cùng bản sao; gọi `VersionGuard.isStale` trước khi ghi, `true` thì bỏ qua. Số lưu riêng cho từng cặp (`aggregateId`, loại sự kiện), vì nhiều loại có thể dùng chung dãy số của một đối tượng (phòng: `UnitUpserted` và `UnitItemsReplaced`; xem `libs-events.md`).
 
 ```java
 @Bean

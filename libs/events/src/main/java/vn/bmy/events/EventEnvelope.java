@@ -11,7 +11,10 @@ import java.util.UUID;
  * @param version          phiên bản của định dạng sự kiện
  * @param occurredAt       thời điểm xảy ra
  * @param aggregateId      mã đối tượng (chủ nhà, cơ sở, phòng)
- * @param aggregateVersion số phiên bản của đối tượng, tăng thêm một sau mỗi lần sửa; bên nhận bỏ qua bản cũ hơn bản đang giữ
+ * @param aggregateVersion số phiên bản của đối tượng, tăng thêm một sau mỗi lần sửa. Nhiều loại sự kiện có thể dùng
+ *                         chung một dãy số của cùng đối tượng (ví dụ phòng: {@code UnitUpserted} và
+ *                         {@code UnitItemsReplaced}), nên bên nhận giữ số đã áp dụng riêng cho từng cặp
+ *                         ({@code aggregateId}, {@code type}) và chỉ bỏ sự kiện cũ hơn số của đúng cặp đó
  * @param payload          nội dung sự kiện
  */
 public record EventEnvelope<T>(UUID eventId, String type, int version, Instant occurredAt,

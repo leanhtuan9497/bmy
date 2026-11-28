@@ -23,7 +23,14 @@ Không làm:
 | `/api/<tên>/**` | bỏ hai đoạn đầu | `/api/property/v1/owners?active=true` → `/v1/owners?active=true` |
 | `/public/<tên>/**` | `/public/**` | `/public/property/ping` → `/public/ping` |
 
-Chuỗi truy vấn, thân yêu cầu và các tiêu đề (gồm `Authorization`) giữ nguyên. Các tiêu đề `Forwarded`/`X-Forwarded-*` theo mặc định của Spring Cloud Gateway, chưa cấu hình riêng.
+Chuỗi truy vấn, thân yêu cầu và các tiêu đề (gồm `Authorization`) giữ nguyên, trừ:
+
+- `Forwarded` và `X-Forwarded-*` do client gửi bị gỡ, và gateway không tự thêm. Lý do: chưa đặt `spring.cloud.gateway.server.webflux.trusted-proxies`, nên gateway không tin máy nào phía trước.
+- `Host` thành máy đích (ví dụ `property-service:8101`), không giữ `Host` client gửi.
+
+Khi đặt một máy chủ chuyển tiếp phía trước gateway (kế hoạch triển khai), phải đặt `spring.cloud.gateway.server.webflux.trusted-proxies` (biểu thức chính quy khớp địa chỉ của máy đó) thì các tiêu đề chuyển tiếp mới được giữ và thêm. Test: `forwardedHeadersFromClientAreDroppedAndHostIsBackend`.
+
+Đường dẫn có mẹo (`..`, `%2e`, `%2f`, `//`...) bị tường lửa của Spring Security chặn trước khi định tuyến: 400, thân rỗng, dịch vụ không bị gọi.
 
 Bảng dịch vụ nằm trong `application.yml`, khóa `bmy.gateway.services`; route dựng trong `RouteConfig`:
 
@@ -67,6 +74,8 @@ Lý do tách hai địa chỉ: xem `ha-tang.md`, mục "Issuer và địa chỉ 
 - Nguồn không được phép, hoặc biến không đặt: yêu cầu gọi chéo bị từ chối 403, thân rỗng (đó là bộ lọc CORS của Spring trả, không phải problem+json; trình duyệt không đọc thân này).
 - CORS chỉ làm ở gateway. Dịch vụ không cấu hình CORS.
 
+Một trường hợp khác cũng có thân rỗng, không phải problem+json: đường dẫn bị tường lửa của Spring Security (`StrictServerWebExchangeFirewall`) chặn (`..`, `%2e`, `%2f`, `//`, ký tự lạ...) trả 400 thân rỗng. Nguyên nhân chỉ ghi log ở mức `DEBUG` (`HttpStatusExchangeRejectedHandler`).
+
 ## Hết giờ
 
 | Thuộc tính | Giá trị | Ý nghĩa |
@@ -75,6 +84,8 @@ Lý do tách hai địa chỉ: xem `ha-tang.md`, mục "Issuer và địa chỉ 
 | `spring.cloud.gateway.server.webflux.httpclient.response-timeout` | `30s` | chờ dịch vụ trả phản hồi |
 
 Hết giờ thì trả 503 `UPSTREAM_UNAVAILABLE`. Đổi bằng biến môi trường kiểu Spring (ví dụ `SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_HTTPCLIENT_RESPONSE_TIMEOUT=60s`).
+
+503 sau khi hết giờ chờ phản hồi **không** có nghĩa thao tác ghi chưa xảy ra: dịch vụ có thể đã ghi xong mà phản hồi đến muộn. Vì vậy giao diện không tự gửi lại các lệnh ghi (`POST`, `PUT`, `DELETE`); báo người dùng tải lại để xem trạng thái rồi mới làm lại.
 
 ## Lỗi
 
@@ -123,7 +134,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/property/v1/own
 
 Không cần Docker. Dịch vụ phía sau giả bằng WireMock (`wiremock-standalone`, đóng gói Jetty và Jackson 2 riêng, không đụng Netty và Jackson 3 của gateway). Mã đăng nhập thử ký RS256 bằng khóa RSA thử; bộ khóa công khai phục vụ từ `HttpServer` của JDK trên cổng ngẫu nhiên (`TestTokens`).
 
-- `GatewayRoutingTest` (16 test): 6 test của brief (không mã → 401 và dịch vụ không bị gọi; hết hạn → 401; khóa khác → 401; mã hợp lệ được chuyển tiếp, bỏ tiền tố, giữ `Authorization`; `/public/**` không cần mã; dịch vụ lạ → 404); thêm: sai issuer → 401; thân 401 và 404 là problem+json; dịch vụ chưa có địa chỉ → 404 `ROUTE_NOT_FOUND`; `Authorization` trên `/public/**` được chuyển nguyên, không kiểm; tiếng Việt đi về nguyên vẹn; `/actuator/health` mở, actuator khác cần mã; preflight từ nguồn được phép (không mã) và từ nguồn khác (403); yêu cầu gọi chéo có tiêu đề CORS.
+- `GatewayRoutingTest` (22 test): 6 test của brief (không mã → 401 và dịch vụ không bị gọi; hết hạn → 401; khóa khác → 401; mã hợp lệ được chuyển tiếp, bỏ tiền tố, giữ `Authorization`; `/public/**` không cần mã; dịch vụ lạ → 404); thêm: sai issuer → 401; thân 401 và 404 là problem+json; dịch vụ chưa có địa chỉ → 404 `ROUTE_NOT_FOUND`; `Authorization` trên `/public/**` được chuyển nguyên, không kiểm; tiếng Việt đi về nguyên vẹn; `/actuator/health` mở, actuator khác cần mã; preflight từ nguồn được phép (không mã) và từ nguồn khác (403); yêu cầu gọi chéo có tiêu đề CORS; tiêu đề `Forwarded`/`X-Forwarded-*` của client bị gỡ và `Host` là máy đích; 4 mẹo đường dẫn trên route công khai (`/public/property/../v1/owners`, `/public/property/%2e%2e/v1/owners`, `/public/property%2f..%2fv1/owners`, `/public//property/v1/owners`) gửi bằng socket thô, không mã → 400 thân rỗng, dịch vụ không bị gọi; một test đối chứng cho cách gửi bằng socket thô.
 - `GatewayBackendDownTest` (2 test): dịch vụ không chạy → 503 `UPSTREAM_UNAVAILABLE`, thân không lộ địa chỉ hay tên lớp.
 - `GatewayTimeoutTest` (1 test): dịch vụ trả chậm hơn `response-timeout` (đặt 300 ms trong test) → 503.
 - `GatewayStartupTest` (4 test): thiếu `BMY_ISSUER_URI`, `BMY_JWK_SET_URI` hay `BMY_PROPERTY_URL` thì không khởi động, lỗi nêu tên biến; đủ ba biến thì khởi động mà không gọi địa chỉ nào.

@@ -1,5 +1,6 @@
 package vn.bmy.gateway;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
@@ -12,12 +13,20 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -145,6 +154,24 @@ class GatewayRoutingTest {
                .withRequestBody(equalToJson("{\"name\":\"Nhà Bình Mỹ, phường Đông Hưng Thuận\"}")));
     }
 
+    /** Chưa đặt trusted-proxies: tiêu đề chuyển tiếp của client bị gỡ, gateway không thêm; Host là máy đích. */
+    @Test void forwardedHeadersFromClientAreDroppedAndHostIsBackend() {
+        client.get().uri("/public/property/ping")
+              .header("Forwarded", "for=203.0.113.9;host=evil.example;proto=https")
+              .header("X-Forwarded-For", "203.0.113.9")
+              .header("X-Forwarded-Host", "evil.example")
+              .header("X-Forwarded-Proto", "https")
+              .exchange().expectStatus().isOk();
+        backend.verify(getRequestedFor(urlEqualTo("/public/ping"))
+               .withHeader("Forwarded", absent())
+               .withHeader("X-Forwarded-For", absent())
+               .withHeader("X-Forwarded-Host", absent())
+               .withHeader("X-Forwarded-Proto", absent())
+               .withHeader("X-Forwarded-Port", absent())
+               .withHeader("X-Forwarded-Prefix", absent())
+               .withHeader("Host", equalTo("localhost:" + backend.port())));
+    }
+
     @Test void healthIsOpenOtherActuatorEndpointsNeedToken() {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk()
               .expectBody().jsonPath("$.status").isEqualTo("UP");
@@ -178,6 +205,54 @@ class GatewayRoutingTest {
               .headers(h -> h.setBearerAuth(validToken()))
               .exchange().expectStatus().isOk()
               .expectHeader().valueEquals("Access-Control-Allow-Origin", WEB_ORIGIN);
+    }
+
+    /**
+     * Mẹo đường dẫn trên route công khai không được lọt tới route cần đăng nhập ({@code /v1/owners} của dịch vụ).
+     * Gửi bằng socket thô, để từng byte của dòng yêu cầu đến gateway đúng như viết (không client nào chuẩn hóa
+     * {@code ..}, gộp {@code //} hay mã hóa lại {@code %2e}, {@code %2f}).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/public/property/../v1/owners",
+            "/public/property/%2e%2e/v1/owners",
+            "/public/property%2f..%2fv1/owners",
+            "/public//property/v1/owners"})
+    void pathTrickOnPublicRouteIsRejectedAndBackendNotCalled(String rawPath) throws IOException {
+        RawResponse response = rawGet(rawPath);
+        // 400 là của tường lửa Spring Security (thấy đường dẫn chưa chuẩn hóa), thân rỗng. Nếu đường dẫn bị chuẩn hóa
+        // trước khi tới gateway thì kết quả sẽ khác: 404 ROUTE_NOT_FOUND (/public/v1/owners) hoặc 200 kèm gọi backend.
+        Assertions.assertThat(response.status()).as("trạng thái cho %s", rawPath).isEqualTo(400);
+        Assertions.assertThat(response.body()).as("thân của 400 cho %s", rawPath).isEmpty();
+        backend.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    /** Đối chứng cho cách gửi bằng socket thô: đường dẫn công khai bình thường vẫn tới backend. */
+    @Test void rawSocketRequestToPublicPathReachesBackend() throws IOException {
+        Assertions.assertThat(rawGet("/public/property/ping").status()).isEqualTo(200);
+        backend.verify(getRequestedFor(urlEqualTo("/public/ping")));
+    }
+
+    @LocalServerPort int port;
+
+    /** GET bằng socket thô, không kèm mã đăng nhập; trả mã trạng thái trong dòng trạng thái. */
+    private RawResponse rawGet(String rawPath) throws IOException {
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(10_000);
+            OutputStream out = socket.getOutputStream();
+            out.write(("GET " + rawPath + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            // Connection: close nên máy chủ đóng kết nối sau phản hồi; đọc hết.
+            String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            Assertions.assertThat(response).as("dòng trạng thái cho %s", rawPath).startsWith("HTTP/1.1 ");
+            int headerEnd = response.indexOf("\r\n\r\n");
+            return new RawResponse(Integer.parseInt(response.split(" ", 3)[1]),
+                    headerEnd < 0 ? "" : response.substring(headerEnd + 4));
+        }
+    }
+
+    private record RawResponse(int status, String body) {
     }
 
     private static String validToken() {

@@ -354,7 +354,7 @@ Lớp test tích hợp kế thừa nó:
 - `@SpringBootTest` tự tìm lớp ứng dụng theo gói của lớp test.
 - `bmy.outbox.relay-enabled=false`: test tự gọi `relay.relayOnce()` khi cần.
 - Nạp `TestQueue` (`@Import(TestQueue.Config.class)`).
-- Đặt sẵn hai thuộc tính bảo mật bắt buộc với địa chỉ giả `http://keycloak.invalid/...`. Không có Keycloak trong test và không gọi mạng: `TestJwt` đưa sẵn người dùng, bỏ qua bước giải mã. (Một test gửi tiêu đề `Authorization` có mã JWT thật sẽ làm bộ giải mã đi tìm khóa ở địa chỉ giả và thất bại; dùng `TestJwt`.)
+- Đặt sẵn hai thuộc tính bảo mật bắt buộc với địa chỉ giả `http://keycloak.invalid/...`, qua `@SpringBootTest(properties = ...)`. Không có Keycloak trong test và không gọi mạng: `TestJwt` đưa sẵn người dùng, bỏ qua bước giải mã. Một test gửi tiêu đề `Authorization` có mã JWT thật sẽ làm bộ giải mã đi tìm khóa ở địa chỉ giả và thất bại; muốn kiểm mã thật thì lớp test con trỏ `jwk-set-uri` tới máy chủ khóa thử của nó bằng `@DynamicPropertySource` (ưu tiên cao hơn), như `RealTokenIntegrationTest`.
 - Trước mỗi test: xóa mọi dòng của `outbox_event` và `processed_event` (nếu bảng có) và làm rỗng `TestQueue`. Không test nào phụ thuộc dữ liệu hay tin còn sót của test khác.
 
 ### `TestQueue`
@@ -420,6 +420,7 @@ class OwnerApiTest extends IntegrationTestBase {
 - `ProblemHandlerIntegrationTest` (8 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết.
 - `SecurityAutoConfigurationTest` (4 test, không container): khởi động với hai địa chỉ mà không gọi chúng; thiếu `issuer-uri` hay `jwk-set-uri` thì không khởi động, lỗi nêu tên biến; không bật trong ứng dụng phản ứng.
 - `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test).
+- `RealTokenIntegrationTest` (7 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; bộ khóa công khai phục vụ từ một `HttpServer` của JDK trên cổng ngẫu nhiên (`jwk-set-uri`), `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
 - `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
 - Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/boom`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`.
 

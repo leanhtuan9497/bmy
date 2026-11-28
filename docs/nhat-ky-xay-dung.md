@@ -182,4 +182,6 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Còn treo:**
 - Thông điệp của bộ kiểm tra (`errors[].message`) đang là tiếng Anh mặc định của Hibernate Validator (ví dụ `must not be blank`). Muốn tiếng Việt thì thêm `ValidationMessages_vi.properties` hoặc ghi `message` trên từng ràng buộc; chưa làm.
 - Dịch vụ có JPA sẽ thấy cảnh báo `spring.jpa.open-in-view is enabled by default`. Nên đặt `spring.jpa.open-in-view=false` trong `application.yml` của dịch vụ (Task 7).
-- Chưa có test với mã JWT ký thật (cần Keycloak hoặc khóa thử); việc kiểm chữ ký và issuer dựa vào Spring Boot.
+- (Đã xử lý sau review) Test với mã JWT ký thật: xem "Sửa sau review".
+
+**Sửa sau review:** thêm `RealTokenIntegrationTest` (7 test): mã JWT ký bằng khóa RSA thử đi qua bộ lọc, bộ giải mã của Spring Boot và `JwtAuthenticationConverter` thật; khóa công khai phục vụ từ `HttpServer` của JDK trên cổng ngẫu nhiên. Kiểm vai trò ADMIN/STAFF, sai `iss`, hết hạn, sai khóa. Không phải sửa mã chính. Hai địa chỉ giả của `IntegrationTestBase` chuyển từ `@DynamicPropertySource` sang `@SpringBootTest(properties = ...)` để lớp test con đè được (trước đó `@DynamicPropertySource` của lớp cha thắng). Ghi nhận thêm: khi không tải được bộ khóa (Keycloak không tới được), Spring ném `AuthenticationServiceException` ra ngoài bộ lọc (thành 500, thân không phải problem+json); chưa xử lý.

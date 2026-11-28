@@ -23,8 +23,16 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * <p>Tiến trình đẩy sự kiện theo lịch bị tắt ({@code bmy.outbox.relay-enabled=false}); test tự gọi
  * {@code relayOnce()}. Trước mỗi test, xóa dòng trong các bảng outbox/inbox nếu bảng đã có và làm rỗng
  * {@link TestQueue}, để không test nào thấy dữ liệu hay tin còn sót của test khác.
+ *
+ * <p>Hai địa chỉ bắt buộc của bảo mật được đặt sẵn bằng địa chỉ giả {@code http://keycloak.invalid/...}. Không có
+ * Keycloak trong test: {@code TestJwt} đưa sẵn người dùng, bỏ qua giải mã; khóa ký chỉ được tải khi có mã thật cần
+ * kiểm, nên tên miền {@code .invalid} (không bao giờ phân giải) không bị gọi lúc khởi động. Chúng là thuộc tính của
+ * {@code @SpringBootTest} (độ ưu tiên thấp hơn {@code @DynamicPropertySource}), để một lớp test con trỏ
+ * {@code jwk-set-uri} tới máy chủ khóa thử của nó được.
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://keycloak.invalid/realms/bmy",
+        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://keycloak.invalid/realms/bmy/protocol/openid-connect/certs"})
 @Import(TestQueue.Config.class)
 public abstract class IntegrationTestBase {
 
@@ -48,11 +56,6 @@ public abstract class IntegrationTestBase {
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
         registry.add("bmy.outbox.relay-enabled", () -> "false");
-        // Hai địa chỉ bắt buộc của bảo mật. Không có Keycloak trong test: TestJwt đưa sẵn người dùng, bỏ qua giải mã.
-        // Khóa ký chỉ được tải khi có mã thật cần kiểm, nên tên miền .invalid (không bao giờ phân giải) không bị gọi lúc khởi động.
-        registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> "http://keycloak.invalid/realms/bmy");
-        registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
-                () -> "http://keycloak.invalid/realms/bmy/protocol/openid-connect/certs");
     }
 
     @Autowired

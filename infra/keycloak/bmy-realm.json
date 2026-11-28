@@ -1,0 +1,49 @@
+{
+  "realm": "bmy",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "ADMIN", "description": "Mọi quyền" },
+      { "name": "STAFF", "description": "Làm việc hằng ngày trên mọi cơ sở, không sửa cấu hình" },
+      { "name": "OWNER_VIEWER", "description": "Chủ nhà, chỉ xem doanh thu (chưa dùng)" },
+      { "name": "TENANT", "description": "Người thuê (chưa dùng)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "bmy-web",
+      "name": "BMY web (chỉ để thử trên máy)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "admin@bmy.test",
+      "email": "admin@bmy.test",
+      "emailVerified": true,
+      "firstName": "Quản trị",
+      "lastName": "BMY",
+      "enabled": true,
+      "requiredActions": [],
+      "credentials": [ { "type": "password", "value": "${BMY_ADMIN_PASSWORD}", "temporary": false } ],
+      "realmRoles": [ "ADMIN" ]
+    },
+    {
+      "username": "staff@bmy.test",
+      "email": "staff@bmy.test",
+      "emailVerified": true,
+      "firstName": "Nhân viên",
+      "lastName": "BMY",
+      "enabled": true,
+      "requiredActions": [],
+      "credentials": [ { "type": "password", "value": "${BMY_STAFF_PASSWORD}", "temporary": false } ],
+      "realmRoles": [ "STAFF" ]
+    }
+  ]
+}

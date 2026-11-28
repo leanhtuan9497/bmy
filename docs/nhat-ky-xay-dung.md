@@ -48,3 +48,28 @@ services/gateway/            gateway (chưa có mã)
 **Còn treo:**
 - Nhánh "xóa dòng outbox/inbox" của `IntegrationTestBase` chưa được test nào chạm tới, vì chưa có bảng. Task 4 sẽ dùng.
 - Ảnh container của Docker Compose (Task 2) nên cùng bản với ảnh trong test: `postgres:18-alpine`, `rabbitmq:4.4-management-alpine`.
+
+## Task 2: Hạ tầng chạy trên máy (2026-11-28)
+
+**Đã làm:** `infra/docker-compose.yml` chạy PostgreSQL 18, RabbitMQ 4.4, Keycloak 26.8.2 và MinIO; `infra/postgres/init.sql` (+ `init.sh`) tạo sáu tài khoản và sáu database; `infra/keycloak/bmy-realm.json` nhập realm `bmy`; `infra/.env.example` liệt kê biến. Tài liệu: `docs/dich-vu/ha-tang.md`.
+
+**Cách chạy và kiểm:**
+```bash
+cp infra/.env.example infra/.env        # điền mật khẩu
+docker compose -f infra/docker-compose.yml up -d --wait   # mọi container healthy
+docker compose -f infra/docker-compose.yml exec postgres psql -U postgres -c "\l"   # đủ sáu database
+curl -s http://localhost:8081/realms/bmy/.well-known/openid-configuration            # "issuer":"http://localhost:8081/realms/bmy"
+```
+Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
+
+**Quyết định:**
+- Keycloak `26.8.2`, `start-dev --import-realm` (HTTP, chỉ máy phát triển và CI). Tên máy: `KC_HOSTNAME=http://localhost:8081` (URL đầy đủ, kiểu hostname v2) và `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`. Kết quả: `issuer` luôn là `http://localhost:8081/realms/bmy`; `jwks_uri` trả về theo nơi gọi (`http://keycloak:8080/...` trong mạng Docker).
+- Mật khẩu người dùng thử không nằm trong tệp realm: tệp dùng `${BMY_ADMIN_PASSWORD}`, `${BMY_STAFF_PASSWORD}`; Keycloak thay bằng biến môi trường của container khi nhập.
+- MinIO: `minio/minio` không còn trên Docker Hub (không tồn tại) và quay.io trả 401. Dùng bản fork cộng đồng `pgsty/minio:RELEASE.2026-08-04T00-00-00Z`, cùng cổng và biến môi trường. Bucket `bmy-files` tạo bằng `mkdir /data/bmy-files` trong entrypoint (không cần `mc`, vì `minio/mc` cũng không còn).
+- PostgreSQL: Docker chỉ chạy `.sql` thuần, không thay biến môi trường, nên `init.sh` bọc `init.sql` và truyền mật khẩu qua biến psql (`:'property_pw'`). Mỗi database bị thu quyền `CONNECT` của `PUBLIC`, chỉ chủ của nó vào được.
+- Volume PostgreSQL gắn ở `/var/lib/postgresql` (bản 18 đổi vị trí dữ liệu).
+- Ảnh PostgreSQL và RabbitMQ cùng bản với Testcontainers.
+
+**Khác với kế hoạch:** thêm `infra/postgres/init.sh` (ngoài danh sách tệp của brief) và cổng 9001 cho giao diện quản trị MinIO.
+
+**Còn treo:** Không.

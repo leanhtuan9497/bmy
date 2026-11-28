@@ -21,7 +21,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.bmy.events.RoutingKeys;
 
 /**
- * Đẩy các dòng chưa gửi của {@code outbox_event} lên exchange {@code bmy.events}, theo thứ tự {@code seq}.
+ * Đẩy các dòng chưa gửi của {@code outbox_event} lên exchange {@code bmy.events}, theo thứ tự {@code seq}
+ * trong số các dòng đã được xác nhận (commit) lúc đọc.
+ *
+ * <p>Không bảo đảm thứ tự toàn cục: {@code seq} cấp lúc chèn, còn dòng chỉ thấy được khi giao dịch ghi nó
+ * xác nhận. Hai giao dịch chạy song song có thể xác nhận ngược thứ tự {@code seq}, và dòng của giao dịch
+ * xác nhận sau đi ở lượt sau. Bên nhận phải dựa vào {@code aggregateVersion}, không dựa vào thứ tự đến.
  *
  * <p>Mỗi tin được RabbitMQ xác nhận (publisher confirm) rồi mới ghi {@code sent_at}. Bảo đảm "ít nhất một lần":
  * nếu ứng dụng dừng giữa lúc đã gửi và lúc ghi {@code sent_at}, tin được gửi lại ở lượt sau; bên nhận
@@ -61,9 +66,9 @@ public class OutboxRelay {
     }
 
     /**
-     * Đẩy tối đa {@value #BATCH_SIZE} dòng chưa gửi, theo thứ tự {@code seq}.
+     * Đẩy tối đa {@value #BATCH_SIZE} dòng chưa gửi đã xác nhận, theo thứ tự {@code seq} (xem giới hạn ở đầu lớp).
      *
-     * <p>Dừng ở tin đầu tiên gửi không được (để không vượt thứ tự); lỗi kết nối RabbitMQ chỉ ghi log mức cảnh báo,
+     * <p>Dừng ở tin đầu tiên gửi không được, để các dòng sau nó trong lô không vượt lên trước; lỗi kết nối RabbitMQ chỉ ghi log mức cảnh báo,
      * không ném ra ngoài. Các dòng đang bị một bản chạy khác giữ khóa thì bỏ qua ({@code FOR UPDATE SKIP LOCKED}).
      *
      * @return số tin đã đẩy và được xác nhận

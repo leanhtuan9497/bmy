@@ -27,11 +27,14 @@ Bảng dùng chung (hiện có `outbox_event`) nằm trong database của từng
 Bảo đảm:
 - Sự kiện ghi cùng giao dịch với dữ liệu nghiệp vụ. Giao dịch xác nhận thì sự kiện chắc chắn được gửi (sớm hay muộn); giao dịch hủy thì sự kiện không bao giờ được gửi.
 - RabbitMQ ngừng chạy không làm mất sự kiện: dòng nằm lại trong bảng và được gửi khi RabbitMQ chạy lại.
-- Với một bản chạy của dịch vụ, tin được gửi theo thứ tự ghi (`seq`).
+- Mỗi lượt đẩy gửi theo thứ tự `seq` trong số các dòng đã xác nhận (commit) lúc đọc. Khi một tin gửi lỗi, lượt dừng ở đó, các dòng sau nó trong lô không vượt lên trước.
 
 Không bảo đảm:
 - Không "đúng một lần". Có thể gửi trùng (ví dụ ứng dụng dừng sau khi RabbitMQ xác nhận nhưng trước khi ghi `sent_at`, hoặc hết giờ chờ xác nhận). Bên nhận phải chống trùng theo `eventId` (= `messageId`).
-- Khi nhiều bản chạy song song, mỗi bản lấy các dòng khác nhau (`FOR UPDATE SKIP LOCKED`), nên thứ tự giữa các bản không được giữ. Bên nhận dựa vào `aggregateVersion` để bỏ bản cũ, không dựa vào thứ tự đến.
+- Không bảo đảm gửi theo thứ tự `seq`, kể cả khi chỉ có một bản chạy. `seq` cấp lúc chèn, còn dòng chỉ thấy được khi giao dịch xác nhận. Ví dụ: giao dịch T1 nhận `seq` 10, T2 nhận `seq` 11, T2 xác nhận trước; một lượt đẩy thấy và gửi 11 khi 10 chưa xác nhận, 10 đi ở lượt sau. Sự kiện của các giao dịch chạy song song vì vậy có thể đi khác thứ tự `seq`.
+- Thứ tự theo từng đối tượng chỉ giữ được nếu bên ghi khóa đối tượng đó (ví dụ khóa lạc quan theo cột `version`, hoặc `select ... for update`) để hai giao dịch sửa cùng đối tượng không chạy song song.
+- Khi nhiều bản chạy song song, mỗi bản lấy các dòng khác nhau (`FOR UPDATE SKIP LOCKED`), nên thứ tự giữa các bản càng không được giữ.
+- Vì vậy bên nhận luôn dựa vào `aggregateVersion` để bỏ bản cũ, không dựa vào thứ tự đến.
 - Không bảo đảm có hàng đợi nhận: tin gửi tới exchange khi chưa có hàng đợi nào gắn khóa đó thì RabbitMQ bỏ (không bật `mandatory`).
 
 ### Bảng `outbox_event`
@@ -70,7 +73,7 @@ public Owner create(OwnerRequest request) {
 
 - `relayOnce(): int` mở một giao dịch, lấy tối đa 100 dòng chưa gửi theo `seq` bằng `FOR UPDATE SKIP LOCKED`, gửi từng tin rồi ghi `sent_at`. Trả số tin đã gửi.
 - Tin: exchange `bmy.events`, routing key của sự kiện, thân là JSON phong bì (UTF-8, `application/json`), `messageId` = `eventId`, chế độ bền (persistent).
-- Mỗi tin chờ RabbitMQ xác nhận (publisher confirm, tối đa 10 giây) rồi mới ghi `sent_at`. Gửi lỗi, bị từ chối hoặc hết giờ: ghi log mức cảnh báo, dừng lượt đó (không vượt thứ tự), trả số đã gửi được, không ném lỗi. Lượt sau thử lại từ dòng đó.
+- Mỗi tin chờ RabbitMQ xác nhận (publisher confirm, tối đa 10 giây) rồi mới ghi `sent_at`. Gửi lỗi, bị từ chối hoặc hết giờ: ghi log mức cảnh báo, dừng lượt đó (các dòng sau trong lô không vượt lên trước), trả số đã gửi được, không ném lỗi. Lượt sau thử lại từ dòng đó.
 - Publisher confirm kiểu `CORRELATED` bắt buộc. Nếu dịch vụ chưa bật, thư viện tự bật trên `CachingConnectionFactory` của Spring Boot. Nếu dịch vụ đặt `spring.rabbitmq.publisher-confirm-type=simple`, ứng dụng không khởi động (báo lỗi rõ).
 - Chạy theo lịch: một lượt sau mỗi `bmy.outbox.relay-interval` (nghỉ giữa hai lượt, không chồng lượt). Lỗi bất ngờ trong một lượt (ví dụ mất database) chỉ ghi log.
 - Tự cấu hình khai báo exchange `bmy.events` (topic, bền).
@@ -144,7 +147,7 @@ class OwnerApiTest extends IntegrationTestBase {
 ./mvnw -q -pl libs/common -am verify
 ```
 
-- `OutboxIntegrationTest` (5 test): gửi sau khi xác nhận; giao dịch hủy thì không gửi; gọi ngoài giao dịch bị từ chối; RabbitMQ chết (một `OutboxRelay` thứ hai trỏ tới cổng không ai nghe) thì sự kiện còn lại và được gửi khi có RabbitMQ; giữ đúng thứ tự.
+- `OutboxIntegrationTest` (5 test): gửi sau khi xác nhận; giao dịch hủy thì không gửi; gọi ngoài giao dịch bị từ chối; RabbitMQ chết (một `OutboxRelay` thứ hai trỏ tới cổng không ai nghe) thì sự kiện còn lại và được gửi khi có RabbitMQ; năm giao dịch nối tiếp được gửi đúng thứ tự (chỉ kiểm giao dịch nối tiếp, không phải giao dịch song song).
 - `CommonMigrationIntegrationTest` (2 test): bảng chung có lịch sử riêng; migration `V1` của ứng dụng thử vẫn chạy sau lượt chung.
 - `OutboxCleanupIntegrationTest` (1 test): chỉ xóa dòng đã gửi quá 7 ngày, giữ dòng chưa gửi.
 

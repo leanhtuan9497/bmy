@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: property-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/property_db
+    username: property_db
+    password: ${PROPERTY_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${BMY_ISSUER_URI}
+          jwk-set-uri: ${BMY_JWK_SET_URI}
+server:
+  port: 8101

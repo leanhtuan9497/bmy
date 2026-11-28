@@ -185,3 +185,18 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 - (Đã xử lý sau review) Test với mã JWT ký thật: xem "Sửa sau review".
 
 **Sửa sau review:** thêm `RealTokenIntegrationTest` (7 test): mã JWT ký bằng khóa RSA thử đi qua bộ lọc, bộ giải mã của Spring Boot và `JwtAuthenticationConverter` thật; khóa công khai phục vụ từ `HttpServer` của JDK trên cổng ngẫu nhiên. Kiểm vai trò ADMIN/STAFF, sai `iss`, hết hạn, sai khóa. Không phải sửa mã chính. Hai địa chỉ giả của `IntegrationTestBase` chuyển từ `@DynamicPropertySource` sang `@SpringBootTest(properties = ...)` để lớp test con đè được (trước đó `@DynamicPropertySource` của lớp cha thắng). Ghi nhận thêm: khi không tải được bộ khóa (Keycloak không tới được), Spring ném `AuthenticationServiceException` ra ngoài bộ lọc (thành 500, thân không phải problem+json); chưa xử lý.
+
+## Task 7: property-service, chủ nhà (2026-11-28)
+**Đã làm:** API chủ nhà (`POST/GET/PUT /v1/owners`, `GET /v1/owners/{id}`, `POST /v1/owners/{id}/deactivate`); thực thể `Owner` (kế thừa `Auditable`, khóa lạc quan `version`); migration `V1__owner.sql`; `application.yml`; phát `OwnerUpserted` qua bảng chờ gửi khi tạo, sửa, ngừng dùng; `OwnerService.requireActive`; `ConcurrencyHandler` (409 `CONCURRENT_UPDATE`). STAFF không thấy ba trường ngân hàng (cả danh sách). Tài liệu: `docs/dich-vu/property-service.md`.
+**Cách chạy và kiểm:** `./mvnw -q -pl services/property-service -am verify`: 17 test đạt (`OwnerApiTest` 14, `OwnerConcurrencyTest` 2, `ContextLoadsTest` 1). Cần Docker.
+**Quyết định:**
+- `aggregateVersion` = cột `version` sau `flush`. Chủ nhà mới có số 0. Sửa và ngừng dùng nạp bằng `OPTIMISTIC_FORCE_INCREMENT` để `PUT` không đổi nội dung vẫn có số mới.
+- `deactivate` trên chủ nhà đã ngừng: 200, không sự kiện. `PUT` chủ nhà đã ngừng được phép, không bật lại.
+- `ConcurrencyHandler` riêng của dịch vụ, `@Order(HIGHEST_PRECEDENCE)`, vì `ProblemHandler` của thư viện có `@ExceptionHandler(Exception.class)` sẽ bắt trước và trả 500.
+- Thông điệp kiểm tra đặt tiếng Việt trực tiếp trên `OwnerRequest`, không dựng gói i18n. Giải quyết một phần mục "còn treo" của Task 6 cho dịch vụ này.
+- `spring.jpa.open-in-view=false`, `ddl-auto=validate`.
+**Khác với kế hoạch:**
+- Hai khẳng định của brief `msg.body()).contains("\"kind\":\"SELF\"")` đổi thành đọc JSON (`payload.kind`), vì cột outbox là `jsonb` nên thân tin có khoảng trắng (`"kind": "SELF"`). Ý nghĩa giữ nguyên.
+- Thêm 7 test ngoài brief và `ConcurrencyHandler`; `OwnerApiTest` xóa bảng `owner` trước mỗi test.
+- Kiểm `HAS_ACTIVE_CHILDREN` chưa làm (đúng brief: Task 8).
+**Còn treo:** thân tin trên RabbitMQ có khoảng trắng do `jsonb` (vô hại cho bên nhận JSON; nếu muốn thân gọn thì sửa `OutboxRelay` gửi lại JSON nén). Tiếng Việt cho thông điệp kiểm tra của các dịch vụ khác vẫn để dịch vụ tự ghi.

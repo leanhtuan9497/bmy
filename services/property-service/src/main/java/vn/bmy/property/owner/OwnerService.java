@@ -32,8 +32,10 @@ public class OwnerService {
 
     @Transactional
     public Owner update(UUID id, OwnerRequest request) {
-        Owner owner = repository.findWithVersionBumpById(id).orElseThrow(OwnerService::notFound);
-        owner.apply(request);
+        Owner owner = repository.findById(id).orElseThrow(OwnerService::notFound);
+        if (!owner.apply(request)) {
+            return owner; // không đổi gì: không ghi, không sự kiện, phiên bản giữ nguyên
+        }
         repository.flush();
         publish(owner);
         return owner;
@@ -45,7 +47,7 @@ public class OwnerService {
      */
     @Transactional
     public Owner deactivate(UUID id) {
-        Owner owner = repository.findWithVersionBumpById(id).orElseThrow(OwnerService::notFound);
+        Owner owner = repository.findById(id).orElseThrow(OwnerService::notFound);
         if (!owner.isActive()) {
             return owner;
         }

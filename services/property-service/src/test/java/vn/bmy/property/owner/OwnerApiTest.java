@@ -107,20 +107,21 @@ class OwnerApiTest extends IntegrationTestBase {
                     .content("{\"name\":\"" + name + "\",\"kind\":\"SELF\"}"))
                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value(name));
         }
-        // Sửa lần ba không đổi nội dung nào: vẫn phải có số phiên bản mới.
+        // PUT lần ba không đổi nội dung nào: không sự kiện, không tăng phiên bản.
         mvc.perform(put("/v1/owners/" + id).with(TestJwt.withRoles("ADMIN"))
                 .contentType(APPLICATION_JSON).content("{\"name\":\"Tên mới 2\",\"kind\":\"SELF\"}"))
            .andExpect(status().isOk());
         relay.relayOnce();
         List<Long> versions = new ArrayList<>();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 3; i++) {
             var msg = queue.receive(Duration.ofSeconds(5));
             assertThat(msg).isNotNull();
             JsonNode envelope = EventJson.mapper().readTree(msg.body());
             assertThat(envelope.get("aggregateId").asString()).isEqualTo(id.toString());
             versions.add(envelope.get("aggregateVersion").asLong());
         }
-        assertThat(versions).isSorted().doesNotHaveDuplicates().hasSize(4);
+        assertThat(versions).containsExactly(0L, 1L, 2L);
+        assertThat(queue.receive(Duration.ofMillis(500))).isNull();
         assertThat(versions.get(0)).isZero();
     }
     @Test void failedValidationPublishesNoEvent() throws Exception {
@@ -145,14 +146,30 @@ class OwnerApiTest extends IntegrationTestBase {
         UUID id = createAsAdmin(BODY);
         relay.relayOnce();
         queue.receive(Duration.ofSeconds(5));
+        Long versionAfterFirst = null;
         for (int i = 0; i < 2; i++) {
             mvc.perform(post("/v1/owners/" + id + "/deactivate").with(TestJwt.withRoles("ADMIN")))
                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+            if (i == 0) {
+                versionAfterFirst = owners.findById(id).orElseThrow().getVersion();
+            }
         }
+        // Lần ngừng dùng thứ hai không được đổi số phiên bản.
+        assertThat(owners.findById(id).orElseThrow().getVersion()).isEqualTo(versionAfterFirst);
         assertThat(relay.relayOnce()).isEqualTo(1);
         var msg = queue.receive(Duration.ofSeconds(5));
-        assertThat(EventJson.mapper().readTree(msg.body()).get("payload").get("active").asBoolean()).isFalse();
+        JsonNode deactivated = EventJson.mapper().readTree(msg.body());
+        assertThat(deactivated.get("payload").get("active").asBoolean()).isFalse();
+        assertThat(deactivated.get("aggregateVersion").asLong()).isEqualTo(versionAfterFirst);
         assertThat(queue.receive(Duration.ofMillis(500))).isNull();
+        // Sự kiện thật kế tiếp mang số liền sau, không bị nhảy cóc.
+        mvc.perform(put("/v1/owners/" + id).with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON).content("{\"name\":\"Sau khi ngừng\",\"kind\":\"SELF\"}"))
+           .andExpect(status().isOk());
+        relay.relayOnce();
+        var next = queue.receive(Duration.ofSeconds(5));
+        assertThat(EventJson.mapper().readTree(next.body()).get("aggregateVersion").asLong())
+                .isEqualTo(versionAfterFirst + 1);
     }
     @Test void staffCannotDeactivateOrUpdate() throws Exception {
         UUID id = createAsAdmin(BODY);

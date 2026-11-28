@@ -190,7 +190,7 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Đã làm:** API chủ nhà (`POST/GET/PUT /v1/owners`, `GET /v1/owners/{id}`, `POST /v1/owners/{id}/deactivate`); thực thể `Owner` (kế thừa `Auditable`, khóa lạc quan `version`); migration `V1__owner.sql`; `application.yml`; phát `OwnerUpserted` qua bảng chờ gửi khi tạo, sửa, ngừng dùng; `OwnerService.requireActive`; `ConcurrencyHandler` (409 `CONCURRENT_UPDATE`). STAFF không thấy ba trường ngân hàng (cả danh sách). Tài liệu: `docs/dich-vu/property-service.md`.
 **Cách chạy và kiểm:** `./mvnw -q -pl services/property-service -am verify`: 17 test đạt (`OwnerApiTest` 14, `OwnerConcurrencyTest` 2, `ContextLoadsTest` 1). Cần Docker.
 **Quyết định:**
-- `aggregateVersion` = cột `version` sau `flush`. Chủ nhà mới có số 0. Sửa và ngừng dùng nạp bằng `OPTIMISTIC_FORCE_INCREMENT` để `PUT` không đổi nội dung vẫn có số mới.
+- `aggregateVersion` = cột `version` sau `flush`. Chủ nhà mới có số 0. Dùng `@Version` thường (không ép tăng): mỗi lần ghi thật tăng đúng 1. `PUT` không đổi nội dung và `deactivate` lần hai là không làm gì (không ghi, không sự kiện). Hai lần ngừng dùng song song: lần sau thua khóa lạc quan, 409, chỉ một sự kiện.
 - `deactivate` trên chủ nhà đã ngừng: 200, không sự kiện. `PUT` chủ nhà đã ngừng được phép, không bật lại.
 - `ConcurrencyHandler` riêng của dịch vụ, `@Order(HIGHEST_PRECEDENCE)`, vì `ProblemHandler` của thư viện có `@ExceptionHandler(Exception.class)` sẽ bắt trước và trả 500.
 - Thông điệp kiểm tra đặt tiếng Việt trực tiếp trên `OwnerRequest`, không dựng gói i18n. Giải quyết một phần mục "còn treo" của Task 6 cho dịch vụ này.

@@ -1,5 +1,6 @@
 package vn.bmy.property.owner;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -52,8 +53,13 @@ public class Owner extends Auditable {
         apply(request);
     }
 
-    /** Ghi đè mọi trường sửa được bằng nội dung của yêu cầu. Không đổi {@code active}. */
-    public void apply(OwnerRequest request) {
+    /** Ghi đè mọi trường sửa được bằng nội dung của yêu cầu. Không đổi {@code active}. Trả {@code true} nếu có gì thay đổi. */
+    public boolean apply(OwnerRequest request) {
+        boolean changed = !Objects.equals(name, request.name().strip()) || kind != request.kind()
+                || !Objects.equals(phone, request.phone()) || !Objects.equals(email, request.email())
+                || !Objects.equals(bankName, request.bankName())
+                || !Objects.equals(bankAccountNumber, request.bankAccountNumber())
+                || !Objects.equals(bankAccountHolder, request.bankAccountHolder());
         this.name = request.name().strip();
         this.kind = request.kind();
         this.phone = request.phone();
@@ -61,6 +67,7 @@ public class Owner extends Auditable {
         this.bankName = request.bankName();
         this.bankAccountNumber = request.bankAccountNumber();
         this.bankAccountHolder = request.bankAccountHolder();
+        return changed;
     }
 
     public void deactivate() {

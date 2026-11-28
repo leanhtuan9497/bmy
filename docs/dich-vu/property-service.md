@@ -60,7 +60,7 @@ Mọi đường dẫn cần đăng nhập. Vai trò ghi bên dưới.
 | `POST /v1/owners` | ADMIN | 201, `OwnerResponse` |
 | `GET /v1/owners?active=true\|false` | ADMIN, STAFF | 200, danh sách tối đa 200 dòng, sắp theo tên; bỏ `active` thì lấy cả hai |
 | `GET /v1/owners/{id}` | ADMIN, STAFF | 200, hoặc 404 `OWNER_NOT_FOUND` |
-| `PUT /v1/owners/{id}` | ADMIN | 200. Ghi đè mọi trường; sửa được cả chủ nhà đã ngừng dùng (không bật lại) |
+| `PUT /v1/owners/{id}` | ADMIN | 200. Ghi đè mọi trường; sửa được cả chủ nhà đã ngừng dùng (không bật lại). Không có gì đổi thì vẫn 200, không sự kiện, phiên bản giữ nguyên |
 | `POST /v1/owners/{id}/deactivate` | ADMIN | 200. Đã ngừng rồi thì vẫn 200, không sự kiện mới, phiên bản giữ nguyên |
 
 Chưa có đường bật lại chủ nhà. Từ chối ngừng dùng khi còn cơ sở đang hoạt động (409 `HAS_ACTIVE_CHILDREN`) sẽ thêm ở Task 8.
@@ -101,10 +101,10 @@ Các mã chung (401, 400 `MALFORMED_REQUEST`...) xem `libs-common.md`.
 
 `OwnerUpserted` (routing key `property.owner.upserted.v1`, phiên bản định dạng 1), mang toàn bộ trạng thái: `ownerId, name, kind, active`. Ghi vào bảng chờ gửi cùng giao dịch khi **tạo**, **sửa** và **ngừng dùng**. `aggregateId` = mã chủ nhà.
 
-`aggregateVersion` = cột `version` sau khi lưu. Chủ nhà mới tạo có số **0**; mỗi lần sửa hoặc ngừng dùng tăng 1. Lần `PUT` không đổi nội dung vẫn tăng 1 (cố ý, để mỗi sự kiện một số riêng). Gọi `deactivate` trên chủ nhà đã ngừng không phát sự kiện.
+`aggregateVersion` = cột `version` sau khi lưu. Chủ nhà mới tạo có số **0**; mỗi lần sửa hoặc ngừng dùng có thay đổi thật tăng đúng 1 (0, 1, 2...), không nhảy cóc. `PUT` không đổi nội dung, hoặc `deactivate` trên chủ nhà đã ngừng, không phát sự kiện và không đổi phiên bản.
 
 Thân tin lấy từ cột `jsonb` của bảng chờ gửi nên có khoảng trắng sau dấu hai chấm; bên nhận đọc bằng bộ phân tích JSON, đừng so chuỗi.
 
 ## Khóa lạc quan
 
-`OwnerRepository.findWithVersionBumpById` nạp với `OPTIMISTIC_FORCE_INCREMENT`: phiên bản tăng ở mỗi lần ghi. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException`; `ConcurrencyHandler` đổi thành 409 `CONCURRENT_UPDATE`. Handler này đặt `@Order(HIGHEST_PRECEDENCE)` vì `ProblemHandler` của thư viện bắt mọi `Exception` thành 500.
+Cột `version` (`@Version`) tăng 1 mỗi lần ghi thật. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException`; `ConcurrencyHandler` đổi thành 409 `CONCURRENT_UPDATE`. Handler này đặt `@Order(HIGHEST_PRECEDENCE)` vì `ProblemHandler` của thư viện bắt mọi `Exception` thành 500.

@@ -13,4 +13,17 @@
 
     <artifactId>bmy-events</artifactId>
     <name>BMY - định nghĩa sự kiện</name>
+
+    <dependencies>
+        <!-- Jackson 3 (gói tools.jackson); phiên bản do BOM của Spring Boot quản lý. Thư viện thuần, không kéo Spring. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 </project>

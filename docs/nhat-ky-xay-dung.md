@@ -73,3 +73,12 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Khác với kế hoạch:** thêm `infra/postgres/init.sh` (ngoài danh sách tệp của brief) và cổng 9001 cho giao diện quản trị MinIO.
 
 **Còn treo:** Không.
+
+## Task 3: Module sự kiện (2026-11-28)
+**Đã làm:** `libs/events`: `EventEnvelope`, `EventJson`, `RoutingKeys`, bốn bản ghi sự kiện của property (`OwnerUpserted`, `PropertyUpserted`, `UnitUpserted`, `UnitItemsReplaced`), `EventJsonTest` (2 test). Tài liệu: `docs/dich-vu/libs-events.md`.
+**Cách chạy và kiểm:** `./mvnw -pl libs/events test`, mong đợi 2 test đạt.
+**Quyết định:**
+- Spring Boot 4.2.0 dùng Jackson 3: `EventJson.mapper()` trả `tools.jackson.databind.ObjectMapper` (tạo bằng `JsonMapper.builder()`); phụ thuộc `tools.jackson.core:jackson-databind` do BOM quản lý. Jackson 3 có sẵn java.time và mặc định ghi `Instant` dạng ISO-8601; chỉ tắt `FAIL_ON_UNKNOWN_PROPERTIES`. Ngoại lệ là unchecked.
+- Module không phụ thuộc Spring; chỉ `spring-boot-starter-test` (phạm vi test) để có JUnit, AssertJ và `mockito-core` cho `argLine` của surefire.
+**Khác với kế hoạch:** Chỉ đổi gói import sang Jackson 3 (`tools.jackson.*`) trong test.
+**Còn treo:** Không.

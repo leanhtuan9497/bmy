@@ -1,0 +1,47 @@
+# libs/events: định nghĩa sự kiện
+
+Thư viện thuần (artifact `vn.bmy:bmy-events`): không Spring, không phụ thuộc `libs/common`. Chỉ có các bản ghi sự kiện, tên routing key và `ObjectMapper` chung. Mọi dịch vụ phát hoặc nhận sự kiện đều dùng nó.
+
+## ObjectMapper
+
+`EventJson.mapper()` trả `tools.jackson.databind.ObjectMapper` (Jackson 3, Spring Boot 4 mặc định dùng bản này; không phải `com.fasterxml.jackson.databind.ObjectMapper`). Cấu hình: `Instant` ghi dạng chuỗi ISO-8601 (`2026-11-25T03:00:00Z`), bỏ qua trường lạ khi đọc. Ngoại lệ của Jackson 3 là loại không kiểm tra (unchecked). Đọc phong bì có kiểu: `new tools.jackson.core.type.TypeReference<EventEnvelope<UnitUpserted>>() {}`.
+
+## Phong bì `EventEnvelope<T>`
+
+| Trường | Ý nghĩa |
+|---|---|
+| `eventId` | Mã duy nhất của sự kiện; bên nhận dùng để loại sự kiện trùng. |
+| `type` | Loại sự kiện, bằng routing key. |
+| `version` | Phiên bản định dạng sự kiện (hiện là 1). |
+| `occurredAt` | Thời điểm xảy ra (`Instant`). |
+| `aggregateId` | Mã đối tượng: chủ nhà, cơ sở hoặc phòng. |
+| `aggregateVersion` | Số phiên bản của đối tượng, tăng một sau mỗi lần sửa. |
+| `payload` | Nội dung sự kiện. |
+
+## Sự kiện của property-service (gói `vn.bmy.events.property`)
+
+| Bản ghi | Routing key | aggregateId | Trường |
+|---|---|---|---|
+| `OwnerUpserted` | `property.owner.upserted.v1` | `ownerId` | `ownerId, name, kind (SELF/EXTERNAL), active` |
+| `PropertyUpserted` | `property.property.upserted.v1` | `propertyId` | `propertyId, ownerId, name, kind (APARTMENT_BUILDING/VILLA), address, active` |
+| `UnitUpserted` | `property.unit.upserted.v1` | `unitId` | `unitId, propertyId, ownerId, code, name, kind (ROOM/WHOLE_VILLA), listedRentVnd, active` |
+| `UnitItemsReplaced` | `property.unit-items.replaced.v1` | `unitId` | `unitId, items[{name, quantity, condition}]` |
+
+`RoutingKeys.EXCHANGE = "bmy.events"`, `RoutingKeys.DEAD_LETTER_EXCHANGE = "bmy.events.dlx"`. Tiền tính bằng đồng (`long`).
+
+## Quy tắc phiên bản cho bên nhận
+
+- Bỏ qua sự kiện có `aggregateVersion` nhỏ hơn hoặc bằng bản đang giữ của cùng `aggregateId`.
+- Phải chịu được sự kiện trùng (cùng `eventId`).
+- Bên phát có thể thêm trường mới vào bản ghi mà không đổi `version`; bên nhận bỏ qua trường lạ. Đổi nghĩa hoặc bỏ trường thì tăng `version` và routing key (`.v2`), giữ phát song song bản cũ cho đến khi mọi bên nhận đã chuyển.
+
+## Thêm sự kiện mới
+
+1. Thêm `record` vào gói của dịch vụ phát (`vn.bmy.events.<dịch vụ>`).
+2. Thêm hằng số vào `RoutingKeys` theo mẫu `<dịch vụ>.<đối tượng>.<hành động>.v1`.
+3. Thêm test khứ hồi (ghi rồi đọc lại) vào `EventJsonTest`.
+4. Cập nhật bảng trong tài liệu này.
+
+## Chạy test
+
+`./mvnw -pl libs/events test`

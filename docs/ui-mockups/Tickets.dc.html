@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Sự cố và bảo trì</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700">Sự cố và bảo trì</h1>
+        <div style="color: #55635C">Mọi cơ sở · 5 việc đang mở · 1 việc quá 3 ngày</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Lịch sử theo phòng</button>
+        <button type="button" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Tạo việc bảo trì</button>
+      </div>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start">
+      <section aria-labelledby="c1" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="c1" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Mới nhận · 2</h2>
+        <sc-for list="{{ fresh }}" as="t" hint-placeholder-count="2">
+          <article style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
+            <div style="font-weight: 600">{{t.title}}</div>
+            <div style="color: #55635C">{{t.meta}}</div>
+            <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">{{t.action}}</button>
+          </article>
+        </sc-for>
+      </section>
+
+      <section aria-labelledby="c2" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="c2" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đang xử lý · 3</h2>
+        <sc-for list="{{ doing }}" as="t" hint-placeholder-count="3">
+          <article style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
+            <div style="font-weight: 600">{{t.title}}</div>
+            <div style="color: #55635C">{{t.meta}}</div>
+            <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">{{t.action}}</button>
+          </article>
+        </sc-for>
+      </section>
+
+      <section aria-labelledby="c3" style="background: #E9EDEA; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="c3" style="margin: 0; padding: 2px 4px; font-size: 15px; font-weight: 700">Đã xong tháng này · 4</h2>
+        <sc-for list="{{ done }}" as="t" hint-placeholder-count="2">
+          <article style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{t.room}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.kind}}</span></div>
+            <div style="font-weight: 600">{{t.title}}</div>
+            <div style="color: #55635C">{{t.meta}}</div>
+          </article>
+        </sc-for>
+        <a href="Tickets.dc.html" style="padding: 4px; font-weight: 600">Xem cả 4 việc đã xong</a>
+        <a href="TicketDetail.dc.html" style="padding: 4px; font-weight: 600">Mở chi tiết sự cố P.305</a>
+      </section>
+    </div>
+
+    <div role="status" style="background: #FFF1DC; border: 1px solid #F0CF9B; border-radius: 12px; padding: 12px 16px; color: #5E2E00"><strong>P.305:</strong> máy lạnh đã được báo hỏng 3 lần trong 6 tháng. Cân nhắc thay máy mới thay vì sửa tiếp.</div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+var N = { bg: '#E8EBE9', fg: '#3D4943' };
+var W = { bg: '#FFF1DC', fg: '#8A4200' };
+var B = { bg: '#FDE7E4', fg: '#A3261F' };
+function t(room, c, kind, title, meta, action) {
+return { room: room, bg: c.bg, fg: c.fg, kind: kind, title: title, meta: meta, action: action };
+}
+return {
+fresh: [
+t('P.203', N, 'Máy lạnh', 'Máy lạnh chảy nước xuống sàn', 'Khách báo 08:12 hôm nay · 2 ảnh · vào phòng lúc nào cũng được', 'Giao cho thợ'),
+t('P.104', N, 'Internet', 'Wifi chập chờn buổi tối', 'Khách báo hôm qua 21:30 · không có ảnh', 'Giao cho thợ')
+],
+doing: [
+t('P.305', B, 'Quá 3 ngày', 'Máy lạnh không lạnh', 'Giao anh Tuấn (thợ điện lạnh) ngày 21/11 · chờ linh kiện', 'Cập nhật'),
+t('P.301', W, 'Nước', 'Bồn rửa thoát nước chậm', 'Giao chú Bảy ngày 24/11 · hẹn sáng mai', 'Cập nhật'),
+t('Villa', W, 'Định kỳ', 'Vệ sinh máy lạnh 3 tháng', 'Việc định kỳ · hẹn 28/11 · 4 máy', 'Cập nhật')
+],
+done: [
+t('P.203', N, 'Nước', 'Vòi sen rỉ nước', 'Xong 13/11 · chi phí 180.000 ₫ · chủ nhà chịu'),
+t('P.102', N, 'Đồ đạc', 'Bản lề tủ quần áo gãy', 'Xong 09/11 · chi phí 120.000 ₫ · tính vào hóa đơn khách')
+]
+};
+}
+}
+</script>
+</body>
+</html>

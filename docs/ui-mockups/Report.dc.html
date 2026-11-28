@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Khách báo sự cố</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 15px; line-height: 1.45; display: flex; flex-direction: column">
+  <header style="padding: 20px 20px 12px">
+    <div style="font-size: 13px; color: #55635C">Apartment 12 phòng · Phòng 203</div>
+    <h1 style="margin: 2px 0 0; font-size: 22px; font-weight: 700">Báo sự cố <span style="font-weight: 400; font-size: 15px; color: #55635C">· Report an issue</span></h1>
+  </header>
+
+  <div style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 20px 16px; display: flex; flex-direction: column; gap: 16px">
+    <fieldset style="border: 0; margin: 0; padding: 0">
+      <legend style="padding: 0; font-weight: 600; margin-bottom: 8px">Sự cố thuộc loại nào?</legend>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{ kinds }}" as="k" hint-placeholder-count="6">
+          <button type="button" onClick="{{ k.pick }}" aria-pressed="{{ k.pressed }}" style="min-height: 52px; border-radius: 10px; border: 2px solid {{k.border}}; background: {{k.bg}}; color: {{k.fg}}; font: inherit; font-size: 14px; font-weight: 600; padding: 4px">{{k.name}}</button>
+        </sc-for>
+      </div>
+    </fieldset>
+
+    <div>
+      <label for="desc" style="display: block; font-weight: 600; margin-bottom: 8px">Mô tả ngắn</label>
+      <textarea id="desc" rows="3" style="box-sizing: border-box; width: 100%; border: 1px solid #8A968F; border-radius: 10px; padding: 12px 14px; font: inherit; color: #17211D; background: #FFFFFF; resize: none">Máy lạnh chảy nước xuống sàn từ tối qua, vẫn mát bình thường.</textarea>
+    </div>
+
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px"><span style="font-weight: 600">Ảnh</span><span style="font-size: 13px; color: #55635C">2 / 5</span></div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+        <div role="img" aria-label="Ảnh 1 đã đính kèm" style="height: 96px; border-radius: 10px; background: #CBD5CF; display: flex; align-items: flex-end; padding: 6px; box-sizing: border-box; font-size: 12px; font-weight: 600; color: #17211D">Ảnh 1</div>
+        <div role="img" aria-label="Ảnh 2 đã đính kèm" style="height: 96px; border-radius: 10px; background: #CBD5CF; display: flex; align-items: flex-end; padding: 6px; box-sizing: border-box; font-size: 12px; font-weight: 600; color: #17211D">Ảnh 2</div>
+        <button type="button" style="height: 96px; border: 1px dashed #8A968F; border-radius: 10px; background: #FFFFFF; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600">Thêm ảnh</button>
+      </div>
+    </div>
+
+    <fieldset style="border: 0; margin: 0; padding: 0">
+      <legend style="padding: 0; font-weight: 600; margin-bottom: 8px">Khi nào có thể vào phòng sửa?</legend>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <label style="display: flex; align-items: center; gap: 10px; min-height: 44px; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 0 14px"><input type="radio" name="when" checked> Bất kỳ lúc nào, kể cả khi tôi vắng</label>
+        <label style="display: flex; align-items: center; gap: 10px; min-height: 44px; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 10px; padding: 0 14px"><input type="radio" name="when"> Chỉ khi tôi có mặt, hãy gọi trước</label>
+      </div>
+    </fieldset>
+
+    <section aria-labelledby="old-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 12px 14px">
+      <h2 id="old-h" style="margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #55635C">Sự cố đã báo</h2>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+        <div><div style="font-weight: 600">Vòi sen rỉ nước</div><div style="font-size: 13px; color: #55635C">Báo ngày 12/11 · xong ngày 13/11</div></div>
+        <span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E2F1ED; color: #0B5A4B">Đã xong</span>
+      </div>
+    </section>
+  </div>
+
+  <footer style="background: #FFFFFF; border-top: 1px solid #DDE3DE; padding: 12px 20px 20px">
+    <button type="button" style="width: 100%; height: 52px; border: 0; border-radius: 10px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 700">Gửi báo sự cố</button>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+var self = this;
+var picked = (this.state && this.state.kind) || 'Máy lạnh';
+var kinds = ['Điện', 'Nước', 'Máy lạnh', 'Đồ đạc', 'Internet', 'Khác'].map(function (n) {
+var on = n === picked;
+return {
+name: n,
+pressed: on ? 'true' : 'false',
+border: on ? '#0E6B5A' : '#C9D2CC',
+bg: on ? '#E2F1ED' : '#FFFFFF',
+fg: on ? '#0B5A4B' : '#17211D',
+pick: function () { self.setState({ kind: n }); }
+};
+});
+return { kinds: kinds };
+}
+}
+</script>
+</body>
+</html>

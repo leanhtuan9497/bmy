@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Biên bản nhận phòng</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700">Biên bản nhận phòng · P.304</h1>
+      <div style="color: #55635C">Ngô Bảo Trân · vào ở 18/11/2026 · đang lập, chưa ký</div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-labelledby="area-h" style="flex: 3 1 460px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
+          <h2 id="area-h" style="margin: 0; font-size: 17px; font-weight: 700">Tình trạng theo khu vực</h2>
+          <span style="color: #55635C">3 / 4 khu vực đã có ảnh</span>
+        </div>
+        <sc-for list="{{ areas }}" as="a" hint-placeholder-count="4">
+          <div style="padding: 14px 20px; border-bottom: 1px solid #EDF0ED; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 700">{{a.name}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{a.bg}}; color: {{a.fg}}">{{a.state}}</span></div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <div role="img" aria-label="Chỗ đặt ảnh {{a.name}}" style="flex: 0 0 96px; height: 72px; border: 2px dashed #8A968F; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #3D4943; background: #F4F6F3">{{a.photos}}</div>
+              <div style="flex: 1 1 240px; min-width: 0">
+                <div>{{a.items}}</div>
+                <div style="color: #55635C">{{a.note}}</div>
+              </div>
+              <button type="button" style="flex: 0 0 auto; align-self: center; min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm ảnh</button>
+            </div>
+          </div>
+        </sc-for>
+        <div style="padding: 12px 20px; color: #55635C">Mỗi ảnh được ghi kèm ngày giờ chụp. Khi trả phòng, các ảnh này hiện cạnh ảnh lúc trả để so sánh.</div>
+      </section>
+
+      <div style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <section aria-labelledby="m-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 id="m-h" style="margin: 0; font-size: 17px; font-weight: 700">Chỉ số đầu</h2>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+            <div><label for="k1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Điện (kWh)</label><input id="k1" type="text" inputmode="numeric" value="2.740" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div><label for="k2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Nước (m³)</label><input id="k2" type="text" inputmode="numeric" value="198" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+          </div>
+          <div style="color: #55635C">Đã có ảnh hai đồng hồ, chụp 18/11 lúc 09:20.</div>
+        </section>
+
+        <section aria-labelledby="h-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 8px">
+          <h2 id="h-h" style="margin: 0; font-size: 17px; font-weight: 700">Giao cho khách</h2>
+          <label style="display: flex; align-items: center; gap: 12px; min-height: 44px"><input type="checkbox" checked style="width: 20px; height: 20px"><span>2 chìa khóa phòng</span></label>
+          <label style="display: flex; align-items: center; gap: 12px; min-height: 44px"><input type="checkbox" checked style="width: 20px; height: 20px"><span>1 thẻ từ cổng</span></label>
+          <label style="display: flex; align-items: center; gap: 12px; min-height: 44px"><input type="checkbox" checked style="width: 20px; height: 20px"><span>1 điều khiển máy lạnh</span></label>
+        </section>
+
+        <section aria-labelledby="s-h" style="background: #FFFFFF; border: 2px solid #0E6B5A; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 id="s-h" style="margin: 0; font-size: 17px; font-weight: 700">Chữ ký</h2>
+          <div role="img" aria-label="Ô khách ký bằng ngón tay" style="height: 110px; border: 2px dashed #8A968F; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #3D4943; font-weight: 600; background: #F4F6F3">Khách ký tại đây</div>
+          <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Ký và khóa biên bản</button>
+          <p style="margin: 0; color: #55635C">Sau khi ký, biên bản không sửa được nữa. Còn thiếu ảnh nhà vệ sinh; bổ sung trước khi ký.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+var ok = { state: 'Tốt', bg: '#E2F1ED', fg: '#0B5A4B' };
+var note = { state: 'Có ghi chú', bg: '#FFF1DC', fg: '#8A4200' };
+var miss = { state: 'Thiếu ảnh', bg: '#FDE7E4', fg: '#A3261F' };
+function a(s, name, photos, items, n) { return { state: s.state, bg: s.bg, fg: s.fg, name: name, photos: photos, items: items, note: n }; }
+return {
+areas: [
+a(ok, 'Phòng ngủ', '4 ảnh', 'Giường 1m6, nệm, tủ quần áo 3 cánh, bàn làm việc, ghế, rèm cửa', 'Không có hư hỏng'),
+a(note, 'Bếp', '3 ảnh', 'Bếp từ đơn, tủ lạnh 150 lít, kệ bếp', 'Mặt kệ bếp có một vết xước dài khoảng 5 cm từ trước'),
+a(miss, 'Nhà vệ sinh', 'Chưa có', 'Bình nóng lạnh, vòi sen, gương, bồn rửa', 'Cần chụp trước khi ký'),
+a(ok, 'Thiết bị điện', '2 ảnh', 'Máy lạnh, 3 đèn trần, 4 ổ cắm, quạt hút', 'Máy lạnh vệ sinh ngày 10/11')
+]
+};
+}
+}
+</script>
+</body>
+</html>

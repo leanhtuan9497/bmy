@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chi tiết hợp đồng</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <a href="Contracts.dc.html" style="font-weight: 600">‹ Hợp đồng</a>
+        <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">P.102 · Vũ Đức Long</h1>
+        <div style="color: #55635C">17/12/2025 – 16/12/2026 · <span style="color: #8A4200; font-weight: 600">hết hạn sau 21 ngày</span></div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Tải tệp hợp đồng</button>
+        <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Báo trả phòng</button>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <div style="flex: 3 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <section aria-labelledby="info-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <h2 id="info-h" style="margin: 0 0 12px; font-size: 17px; font-weight: 700">Thông tin hợp đồng</h2>
+          <dl style="margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 24px">
+            <div><dt style="color: #55635C; font-size: 13px">Khách thuê</dt><dd style="margin: 0; font-weight: 600"><a href="Tenants.dc.html">Vũ Đức Long</a> · [SỐ ĐIỆN THOẠI]</dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Số người ở</dt><dd style="margin: 0; font-weight: 600">1 người</dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Cọc đang giữ</dt><dd style="margin: 0; font-weight: 600">5.500.000 ₫</dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Số dư trả thừa</dt><dd style="margin: 0; font-weight: 600">0 ₫</dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Công nợ</dt><dd style="margin: 0; font-weight: 600">0 ₫</dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Tạm trú</dt><dd style="margin: 0; font-weight: 600">Đã đăng ký 20/12/2025</dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Biên bản nhận phòng</dt><dd style="margin: 0; font-weight: 600"><a href="Checkin.dc.html">Đã ký 17/12/2025</a></dd></div>
+            <div><dt style="color: #55635C; font-size: 13px">Phí áp dụng</dt><dd style="margin: 0; font-weight: 600">Theo mặc định của cơ sở</dd></div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="rent-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
+            <h2 id="rent-h" style="margin: 0; font-size: 17px; font-weight: 700">Giá thuê theo giai đoạn</h2>
+            <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm giai đoạn giá</button>
+          </div>
+          <div style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #EDF0ED"><div><div style="font-weight: 600">17/12/2025 – 16/12/2026</div><div style="color: #55635C">Đang áp dụng</div></div><div style="font-weight: 700">5.500.000 ₫ / tháng</div></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; background: #F3FAF8"><div><div style="font-weight: 600">Từ 17/12/2026</div><div style="color: #55635C">Nháp · có hiệu lực khi bạn xác nhận gia hạn</div></div><div style="font-weight: 700">5.800.000 ₫ / tháng</div></div>
+        </section>
+
+        <section aria-labelledby="inv-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+          <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE"><h2 id="inv-h" style="margin: 0; font-size: 17px; font-weight: 700">Hóa đơn gần đây</h2></div>
+          <sc-for list="{{ invoices }}" as="i" hint-placeholder-count="3">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 11px 20px; border-bottom: 1px solid #EDF0ED">
+              <a href="InvoiceDetail.dc.html" style="flex: 1 1 200px; font-weight: 600">{{i.code}} · {{i.period}}</a>
+              <span style="font-weight: 600; font-variant-numeric: tabular-nums">{{i.total}}</span>
+              <span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E2F1ED; color: #0B5A4B">{{i.state}}</span>
+            </div>
+          </sc-for>
+        </section>
+      </div>
+
+      <aside aria-labelledby="ext-h" style="flex: 2 1 320px; min-width: 0; background: #FFFFFF; border: 2px solid #0E6B5A; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="ext-h" style="margin: 0; font-size: 17px; font-weight: 700">Gia hạn hợp đồng</h2>
+        <div><label for="e1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày kết thúc mới</label><input id="e1" type="text" value="16/12/2027" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+        <div><label for="e2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Giá thuê từ 17/12/2026</label><input id="e2" type="text" inputmode="numeric" value="5.800.000" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"><div style="margin-top: 4px; color: #55635C">Tăng 300.000 ₫ (5,5%) so với hiện tại</div></div>
+        <div><label for="e3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tiền cọc</label><select id="e3" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Giữ nguyên 5.500.000 ₫</option><option>Thu thêm 300.000 ₫ cho đủ một tháng thuê mới</option></select></div>
+        <div role="status" style="background: #E2F1ED; border-radius: 10px; padding: 10px 14px; color: #0B5A4B"><strong>Lịch phòng:</strong> P.102 trống đến hết 16/12/2027, gia hạn không chồng với hợp đồng nào.</div>
+        <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Xác nhận gia hạn đến 16/12/2027</button>
+        <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Tạo phụ lục gia hạn từ mẫu</button>
+        <p style="margin: 0; color: #55635C">Giá mới được tính từ hóa đơn phát hành ngày 26/11, vì hóa đơn đó thu tiền thuê của tháng 12 và chia theo ngày cho hai mức giá.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+invoices: [
+{ code: 'HD2611P102', period: 'tháng 11/2026', total: '6.152.000 ₫', state: 'Đã thu đủ' },
+{ code: 'HD2610P102', period: 'tháng 10/2026', total: '6.098.000 ₫', state: 'Đã thu đủ' },
+{ code: 'HD2609P102', period: 'tháng 9/2026', total: '6.240.000 ₫', state: 'Đã thu đủ' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

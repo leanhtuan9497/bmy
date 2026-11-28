@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tạo hợp đồng</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700">Hợp đồng mới</h1>
+      <div style="color: #55635C">Bản nháp · chưa giữ chỗ trên lịch cho đến khi kích hoạt</div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <form style="flex: 2 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <fieldset style="margin: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <legend style="font-size: 16px; font-weight: 700; padding: 0 6px">1. Phòng và thời hạn</legend>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
+            <div><label for="f-room" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Phòng</label><select id="f-room" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Apartment · P.401</option></select></div>
+            <div><label for="f-from" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày bắt đầu</label><input id="f-from" type="text" value="01/12/2026" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-to" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ngày kết thúc</label><input id="f-to" type="text" value="30/11/2027" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+          </div>
+          <div role="status" style="margin-top: 12px; background: #E2F1ED; border-radius: 8px; padding: 8px 12px; color: #0B5A4B; font-weight: 500">P.401 trống từ 01/11/2026. Khoảng thời gian này không chồng với hợp đồng nào.</div>
+        </fieldset>
+
+        <fieldset style="margin: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <legend style="font-size: 16px; font-weight: 700; padding: 0 6px">2. Khách thuê</legend>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
+            <div><label for="f-name" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Họ tên người đứng tên</label><input id="f-name" type="text" value="Mai Khánh Linh" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-phone" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Điện thoại</label><input id="f-phone" type="text" value="[SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-id" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Số giấy tờ</label><input id="f-id" type="text" value="[SỐ CCCD / HỘ CHIẾU]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+            <div><label for="f-people" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Số người ở</label><input id="f-people" type="text" inputmode="numeric" value="2" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px">
+            <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px dashed #8A968F; border-radius: 8px; background: #F4F6F3; color: #3D4943; font: inherit; font-weight: 600">Chụp ảnh giấy tờ</button>
+            <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Thêm người ở cùng</button>
+          </div>
+        </fieldset>
+
+        <fieldset style="margin: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <legend style="font-size: 16px; font-weight: 700; padding: 0 6px">3. Tiền thuê, cọc và phí</legend>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
+            <div><label for="f-rent" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tiền thuê mỗi tháng</label><input id="f-rent" type="text" value="7.000.000 ₫" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div><label for="f-dep" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Tiền cọc (mặc định 1 tháng)</label><input id="f-dep" type="text" value="7.000.000 ₫" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+          </div>
+          <div style="margin-top: 14px; font-size: 13px; color: #55635C">Phí áp dụng (lấy từ cài đặt của cơ sở, sửa được cho riêng hợp đồng này)</div>
+          <sc-for list="{{ fees }}" as="f" hint-placeholder-count="4">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #EDF0ED">
+              <div><span style="font-weight: 600">{{f.name}}</span> <span style="color: #55635C">· {{f.how}}</span></div>
+              <div style="display: flex; align-items: center; gap: 12px"><span>{{f.price}}</span><button type="button" style="min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Sửa</button></div>
+            </div>
+          </sc-for>
+        </fieldset>
+      </form>
+
+      <aside aria-labelledby="sum-h" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="sum-h" style="margin: 0; font-size: 17px; font-weight: 700">Hóa đơn đầu sẽ tạo</h2>
+        <dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px">
+          <dt>Tiền cọc</dt><dd style="margin: 0; text-align: right">7.000.000 ₫</dd>
+          <dt>Tiền thuê 01/12 – 31/12</dt><dd style="margin: 0; text-align: right">7.000.000 ₫</dd>
+          <dt style="font-weight: 700; padding-top: 8px; border-top: 1px solid #DDE3DE">Tổng</dt><dd style="margin: 0; text-align: right; font-weight: 700; font-size: 18px; padding-top: 8px; border-top: 1px solid #DDE3DE">14.000.000 ₫</dd>
+        </dl>
+        <p style="margin: 0; color: #55635C">Tiền cọc được ghi riêng, không tính là doanh thu. Điện, nước và phí của tháng 12 sẽ nằm trong hóa đơn kỳ 26/12.</p>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Kích hoạt hợp đồng</button>
+          <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Tạo tệp hợp đồng từ mẫu</button>
+          <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Lưu nháp</button>
+        </div>
+        <div style="border-top: 1px solid #DDE3DE; padding-top: 12px; color: #55635C">Sau khi kích hoạt: lập biên bản nhận phòng và đăng ký tạm trú sẽ xuất hiện trong việc cần chú ý.</div>
+        <a href="ImportContract.dc.html" style="font-weight: 600">Nhập hợp đồng đang chạy (khách đã ở sẵn)</a>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+fees: [
+{ name: 'Điện', how: 'theo đồng hồ, bậc thang', price: 'Biểu giá của cơ sở' },
+{ name: 'Nước', how: 'theo đồng hồ, một giá', price: '[ĐƠN GIÁ] / m³' },
+{ name: 'Phí dịch vụ', how: 'cố định mỗi tháng', price: '300.000 ₫' },
+{ name: 'Gửi xe', how: 'cố định mỗi tháng', price: 'Không áp dụng' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chủ nhà</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <a href="Rooms.dc.html" style="font-weight: 600">‹ Cơ sở và phòng</a>
+        <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">Chủ nhà</h1>
+        <div style="color: #55635C">Mỗi cơ sở thuộc về đúng một chủ nhà. Doanh thu và chi phí được gom theo chủ nhà.</div>
+      </div>
+      <button type="button" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Thêm chủ nhà</button>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-label="Danh sách chủ nhà" style="flex: 3 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{ owners }}" as="o" hint-placeholder-count="2">
+          <article style="background: #FFFFFF; border: 2px solid {{o.border}}; border-radius: 12px; padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+            <div style="flex: 1 1 240px; min-width: 0">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><span style="font-size: 17px; font-weight: 700">{{o.name}}</span><span style="padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{o.bg}}; color: {{o.fg}}">{{o.tag}}</span></div>
+              <div style="color: #55635C">{{o.contact}}</div>
+              <div>{{o.props}}</div>
+            </div>
+            <div style="flex: 0 0 auto; text-align: right"><div style="color: #55635C; font-size: 13px">Đã thu tháng 11</div><div style="font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums">{{o.income}}</div></div>
+          </article>
+        </sc-for>
+        <div role="note" style="background: #E8EBE9; border-radius: 12px; padding: 12px 16px; color: #3D4943">Bảng kê gửi chủ nhà, phí vận hành và tài khoản xem riêng cho chủ nhà thuộc phần 3. Ở phần 1, chủ nhà chỉ dùng để gắn cơ sở và gom số liệu.</div>
+      </section>
+
+      <aside aria-labelledby="od-h" style="flex: 2 1 320px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="od-h" style="margin: 0; font-size: 17px; font-weight: 700">Sửa chủ nhà</h2>
+        <div><label for="w1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Họ tên hoặc tên pháp nhân</label><input id="w1" type="text" value="[TÊN CHỦ NHÀ KHÁC]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+        <div><label for="w2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Điện thoại</label><input id="w2" type="text" inputmode="tel" value="[SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+        <div><label for="w3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Email</label><input id="w3" type="email" value="[EMAIL]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+        <div><label for="w4" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Ghi chú</label><textarea id="w4" rows="3" style="box-sizing: border-box; width: 100%; border: 1px solid #8A968F; border-radius: 8px; padding: 10px 12px; font: inherit; color: #17211D">Gửi vận hành từ 01/2027, chỉ quan tâm doanh thu cuối tháng.</textarea></div>
+        <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Lưu</button>
+        <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #A3261F; font: inherit; font-weight: 600">Ngừng dùng chủ nhà này</button>
+        <p style="margin: 0; color: #55635C">Chủ nhà còn cơ sở đang hoạt động thì không ngừng dùng được.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+owners: [
+{ name: '[TÊN CỦA BẠN]', tag: 'Chính bạn', bg: '#E2F1ED', fg: '#0B5A4B', border: '#DDE3DE', contact: '[SỐ ĐIỆN THOẠI] · [EMAIL]', props: '2 cơ sở: Apartment 12 phòng · Villa 3 phòng ngủ', income: '68.400.000 ₫' },
+{ name: '[TÊN CHỦ NHÀ KHÁC]', tag: 'Gửi vận hành · chưa bắt đầu', bg: '#FFF1DC', fg: '#8A4200', border: '#0E6B5A', contact: '[SỐ ĐIỆN THOẠI] · [EMAIL]', props: 'Chưa có cơ sở · dữ liệu mẫu để minh họa', income: '0 ₫' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

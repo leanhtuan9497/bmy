@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chi tiết sự cố</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <a href="Tickets.dc.html" style="font-weight: 600">‹ Sự cố và bảo trì</a>
+        <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">P.305 · Máy lạnh không lạnh</h1>
+        <div style="color: #55635C">Lý Nhật Nam báo ngày 20/11/2026 lúc 19:45 · qua đường link của hợp đồng</div>
+      </div>
+      <span style="padding: 6px 14px; border-radius: 999px; font-weight: 700; background: #FDE7E4; color: #A3261F">Đang xử lý · quá 3 ngày</span>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <div style="flex: 3 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <section aria-labelledby="d-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 id="d-h" style="margin: 0; font-size: 17px; font-weight: 700">Khách mô tả</h2>
+          <div>"Máy lạnh bật lên chỉ ra gió, không mát, để 24 độ cả tiếng phòng vẫn nóng. Em đã thử tắt bật lại."</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <div role="img" aria-label="Chỗ đặt ảnh khách gửi thứ nhất" style="flex: 0 0 120px; height: 90px; border: 2px dashed #8A968F; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #3D4943; background: #F4F6F3">Ảnh khách gửi 1</div>
+            <div role="img" aria-label="Chỗ đặt ảnh khách gửi thứ hai" style="flex: 0 0 120px; height: 90px; border: 2px dashed #8A968F; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #3D4943; background: #F4F6F3">Ảnh khách gửi 2</div>
+          </div>
+          <div style="color: #55635C">Vào phòng: khách có nhà sau 18:00 các ngày trong tuần.</div>
+        </section>
+
+        <section aria-labelledby="tl-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 8px">
+          <h2 id="tl-h" style="margin: 0 0 4px; font-size: 17px; font-weight: 700">Diễn biến</h2>
+          <sc-for list="{{ events }}" as="e" hint-placeholder-count="4">
+            <div style="display: flex; gap: 14px; padding: 9px 0; border-bottom: 1px solid #EDF0ED"><div style="flex: 0 0 96px; color: #55635C">{{e.when}}</div><div style="flex: 1 1 auto"><span style="font-weight: 600">{{e.what}}</span> <span style="color: #55635C">{{e.more}}</span></div></div>
+          </sc-for>
+          <div style="display: flex; gap: 8px; padding: 12px 0">
+            <label style="flex: 1 1 auto"><span style="position: absolute; left: -9999px">Ghi chú mới</span><input type="text" placeholder="Thêm ghi chú, khách sẽ thấy trong trang trạng thái" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></label>
+            <button type="button" style="flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm</button>
+          </div>
+        </section>
+
+        <div role="status" style="background: #FFF1DC; border: 1px solid #F0CF9B; border-radius: 12px; padding: 12px 16px; color: #5E2E00"><strong>Lịch sử phòng:</strong> đây là lần thứ 3 máy lạnh P.305 được báo hỏng trong 6 tháng (06/2026 nạp ga 350.000 ₫, 09/2026 thay tụ 420.000 ₫).</div>
+      </div>
+
+      <aside aria-labelledby="x-h" style="flex: 2 1 320px; min-width: 0; background: #FFFFFF; border: 2px solid #0E6B5A; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="x-h" style="margin: 0; font-size: 17px; font-weight: 700">Xử lý</h2>
+        <div><label for="t1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Trạng thái</label><select id="t1" style="width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 10px; font: inherit; background: #FFFFFF; color: #17211D"><option>Đang xử lý</option><option>Đã giao</option><option>Đã xong</option></select></div>
+        <div><label for="t2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Người xử lý</label><input id="t2" type="text" value="Anh Tuấn (thợ điện lạnh) · [SỐ ĐIỆN THOẠI]" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; color: #17211D"></div>
+        <div><label for="t3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chi phí</label><input id="t3" type="text" inputmode="numeric" value="850.000" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+        <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="padding: 0; font-size: 13px; color: #55635C; margin-bottom: 6px">Ai chịu chi phí</legend>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 2px solid #0E6B5A; border-radius: 10px; padding: 10px 14px; background: #F3FAF8"><input type="radio" name="who" checked style="margin-top: 4px"><span><span style="font-weight: 600">Chủ nhà</span><br><span style="color: #55635C">Ghi một khoản chi gắn với P.305</span></span></label>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 1px solid #DDE3DE; border-radius: 10px; padding: 10px 14px"><input type="radio" name="who" style="margin-top: 4px"><span><span style="font-weight: 600">Khách thuê</span><br><span style="color: #55635C">Thêm khoản phát sinh vào hóa đơn kỳ tới</span></span></label>
+        </fieldset>
+        <button type="button" style="min-height: 44px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm ảnh sau khi sửa</button>
+        <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Đánh dấu đã xong</button>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+events: [
+{ when: '23/11 10:30', what: 'Chờ linh kiện', more: '· anh Tuấn báo cần thay bo mạch, hẹn 26/11' },
+{ when: '22/11 18:40', what: 'Thợ đã kiểm tra tại phòng', more: '· hỏng bo mạch dàn lạnh' },
+{ when: '21/11 08:15', what: 'Giao cho anh Tuấn', more: '· bởi [TÊN CỦA BẠN]' },
+{ when: '20/11 19:45', what: 'Khách báo sự cố', more: '· 2 ảnh' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

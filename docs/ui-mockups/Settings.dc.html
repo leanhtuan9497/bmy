@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Cài đặt phí và lịch nhắc</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700">Cài đặt · Apartment 12 phòng</h1>
+      <div style="color: #55635C">Áp dụng mặc định cho mọi hợp đồng của cơ sở này. Từng hợp đồng có thể sửa riêng.</div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-labelledby="fee-h" style="flex: 3 1 480px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
+          <h2 id="fee-h" style="margin: 0; font-size: 17px; font-weight: 700">Các khoản phí</h2>
+          <button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Thêm khoản phí</button>
+        </div>
+        <sc-for list="{{ fees }}" as="f" hint-placeholder-count="5">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #EDF0ED">
+            <div style="flex: 1 1 140px; font-weight: 700">{{f.name}}</div>
+            <div style="flex: 1 1 180px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E8EBE9; color: #3D4943">{{f.how}}</span></div>
+            <div style="flex: 1 1 160px; text-align: right">{{f.price}}</div>
+            <button type="button" style="min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #0E6B5A; font: inherit; font-weight: 600">Sửa</button>
+          </div>
+        </sc-for>
+        <div style="padding: 16px 20px 20px">
+          <h3 style="margin: 0 0 4px; font-size: 15px; font-weight: 700">Biểu giá điện bậc thang</h3>
+          <div style="color: #55635C; margin-bottom: 10px">Hiệu lực từ [NGÀY]. Nhập theo biểu giá hiện hành của ngành điện; hệ thống không tự kiểm tra tính hợp pháp của đơn giá.</div>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; min-width: 420px; border-collapse: collapse">
+              <thead><tr style="text-align: left; color: #55635C; font-size: 13px"><th scope="col" style="padding: 8px 0; font-weight: 600">Bậc</th><th scope="col" style="padding: 8px 0; font-weight: 600">Từ kWh</th><th scope="col" style="padding: 8px 0; font-weight: 600">Đến kWh</th><th scope="col" style="padding: 8px 0; font-weight: 600; text-align: right">Đơn giá</th></tr></thead>
+              <tbody>
+                <sc-for list="{{ tiers }}" as="t" hint-placeholder-count="5">
+                  <tr style="border-top: 1px solid #EDF0ED"><th scope="row" style="padding: 9px 0; text-align: left; font-weight: 600">{{t.n}}</th><td style="padding: 9px 0">{{t.from}}</td><td style="padding: 9px 0">{{t.to}}</td><td style="padding: 9px 0; text-align: right">[ĐƠN GIÁ] ₫</td></tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div style="flex: 2 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+        <section aria-labelledby="cyc-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <h2 id="cyc-h" style="margin: 0 0 12px; font-size: 17px; font-weight: 700">Chu kỳ hàng tháng</h2>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+            <div><label for="d1" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Đọc đồng hồ</label><input id="d1" type="text" inputmode="numeric" value="25" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div><label for="d2" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Phát hành</label><input id="d2" type="text" inputmode="numeric" value="26" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+            <div><label for="d3" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Hạn đóng</label><input id="d3" type="text" inputmode="numeric" value="5" style="box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8A968F; border-radius: 8px; padding: 0 12px; font: inherit; font-weight: 600; color: #17211D"></div>
+          </div>
+          <div style="margin-top: 10px; color: #55635C">Ngày trong tháng. Hạn đóng tính sang tháng sau.</div>
+        </section>
+
+        <section aria-labelledby="rem-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 12px">
+          <h2 id="rem-h" style="margin: 0 0 4px; font-size: 17px; font-weight: 700">Lịch nhắc đóng tiền</h2>
+          <sc-for list="{{ reminders }}" as="r" hint-placeholder-count="4">
+            <label style="display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid #EDF0ED"><input type="checkbox" checked style="width: 20px; height: 20px"><span style="flex: 1 1 auto"><span style="font-weight: 600">{{r.when}}</span><br><span style="color: #55635C">{{r.what}}</span></span></label>
+          </sc-for>
+        </section>
+
+        <section aria-labelledby="bank-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px 20px">
+          <h2 id="bank-h" style="margin: 0 0 8px; font-size: 17px; font-weight: 700">Tài khoản nhận tiền</h2>
+          <div style="font-weight: 600">[NGÂN HÀNG CỦA BẠN] · [SỐ TÀI KHOẢN]</div>
+          <div style="color: #55635C">Dùng cho mã QR trên hóa đơn và để khớp tiền về khi bạn nạp tệp sao kê.</div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+fees: [
+{ name: 'Điện', how: 'Theo đồng hồ, bậc thang', price: 'Theo biểu giá bên dưới' },
+{ name: 'Nước', how: 'Theo đồng hồ, một giá', price: '[ĐƠN GIÁ] ₫ / m³' },
+{ name: 'Phí dịch vụ', how: 'Cố định mỗi tháng', price: '300.000 ₫ / phòng' },
+{ name: 'Rác', how: 'Theo đầu người', price: '[ĐƠN GIÁ] ₫ / người' },
+{ name: 'Gửi xe', how: 'Cố định mỗi tháng', price: '[ĐƠN GIÁ] ₫ / xe' }
+],
+tiers: [
+{ n: 'Bậc 1', from: '0', to: '[NGƯỠNG]' },
+{ n: 'Bậc 2', from: '[NGƯỠNG]', to: '[NGƯỠNG]' },
+{ n: 'Bậc 3', from: '[NGƯỠNG]', to: '[NGƯỠNG]' },
+{ n: 'Bậc 4', from: '[NGƯỠNG]', to: '[NGƯỠNG]' },
+{ n: 'Bậc 5', from: '[NGƯỠNG]', to: 'trở lên' }
+],
+reminders: [
+{ when: 'Trước hạn 3 ngày', what: 'Nhắc nhẹ kèm đường link hóa đơn' },
+{ when: 'Đúng ngày hạn', what: 'Nhắc hôm nay là hạn đóng' },
+{ when: 'Sau hạn 1 ngày', what: 'Báo quá hạn, hỏi lý do' },
+{ when: 'Sau hạn 7 ngày', what: 'Báo cho bạn để gọi điện trực tiếp' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

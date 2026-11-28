@@ -1,0 +1,72 @@
+# BMY: hệ thống quản lý cho thuê lưu trú
+
+Hệ thống tự xây để vận hành nhà cho thuê: hiện có một tòa apartment 12 phòng (chỉ thuê dài hạn) và một villa 3 phòng ngủ (thuê nguyên căn, cả ngắn hạn lẫn dài hạn), dự kiến tăng nhiều. Về sau nhận vận hành cho chủ nhà khác, họ chỉ cần xem doanh thu.
+
+Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
+
+## Trạng thái
+
+Đã xong thiết kế, 28 màn phác giao diện và kế hoạch 1. **Chưa có dòng mã nào.** Việc kế tiếp là thực hiện kế hoạch 1.
+
+## Đọc trước khi làm
+
+| Tài liệu | Nội dung |
+|---|---|
+| `docs/superpowers/specs/2026-11-25-nen-va-cho-thue-dai-han-design.md` | Bản thiết kế: mục tiêu, kiến trúc, mô hình dữ liệu, luồng nghiệp vụ. Nguồn sự thật khi có mâu thuẫn. |
+| `docs/superpowers/plans/2026-11-25-ke-hoach-1-nen-va-property-service.md` | Kế hoạch 1 (11 việc): nền, thư viện chung, property-service, gateway, CI. |
+| `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md` | Nghiên cứu vận hành và phần mềm cùng loại; lý do đằng sau nhiều quyết định. |
+| `docs/architecture/kien-truc-he-thong.html` | Sơ đồ kiến trúc và các luồng chính. Mở bằng trình duyệt. |
+| `docs/ui-mockups/` | Mã nguồn 28 màn phác (tệp `.dc.html`, chỉ số trong `canvas.json`). Dữ liệu là mẫu. |
+
+Bản xem trực tuyến (riêng tư, cần chủ dự án cấp quyền):
+- Giao diện: https://claude.ai/artifact/8M45WHpGXYdx7cdSEaFChJ
+- Kiến trúc: https://claude.ai/artifact/5BRJxGmBzn2aP32WUa2u2L
+
+## Quyết định đã chốt (không mở lại nếu chủ dự án không yêu cầu)
+
+- Tự xây, không mua phần mềm có sẵn.
+- Backend Java, **microservice thật ngay từ đầu**; frontend React + TypeScript.
+- Mỗi cơ sở thuộc về một chủ nhà ngay từ đầu, để sau này vận hành hộ chủ khác.
+- Cách tính phí (điện, nước, dịch vụ...) cấu hình được theo cơ sở và theo hợp đồng.
+- Mọi khoản thu về **một** tài khoản ngân hàng của chủ dự án.
+- Dài hạn: thu cọc trước, cọc bằng một tháng tiền thuê, tiền thuê đóng hằng tháng. Ngắn hạn: cọc trước hoặc trả đủ.
+- **Không dùng bên trung gian báo tiền về** (SePay, Casso...) ở giai đoạn này. QR tự sinh theo chuẩn VietQR; tiền về được ghi nhận bằng nạp tệp sao kê hoặc ghi tay. Nguồn giao dịch nằm sau một interface để cắm nguồn tự động sau.
+- Có chức năng báo sự cố và bảo trì (maintenance-service); có thể làm ứng dụng cho người thuê sau này.
+
+## Kiến trúc tóm tắt
+
+- Java 25, Spring Boot bản ổn định mới nhất, Maven nhiều module, gói gốc `vn.bmy`.
+- Dịch vụ: `gateway`, `property-service`, `leasing-service`, `finance-service`, `notification-service`, `maintenance-service`. Đăng nhập qua Keycloak (vai trò `ADMIN`, `STAFF`, `OWNER_VIEWER`, `TENANT`).
+- PostgreSQL: mỗi dịch vụ một database và một tài khoản riêng; thay đổi cấu trúc chỉ qua Flyway.
+- **Các dịch vụ không gọi HTTP lẫn nhau**, chỉ trao đổi sự kiện qua RabbitMQ (exchange `bmy.events`). Sự kiện ghi vào bảng chờ gửi (outbox) cùng giao dịch với dữ liệu; bên nhận phải chịu được sự kiện trùng.
+- Leasing tính "khách nợ gì và vì sao"; Finance giữ hóa đơn, thanh toán và sổ cái ghi kép chỉ thêm, không sửa.
+- Chạy bằng Docker Compose trên một máy chủ; chưa dùng Kubernetes.
+
+## Quy ước
+
+- Tiền: đồng Việt Nam, kiểu `long`, không có phần lẻ.
+- Múi giờ nghiệp vụ `Asia/Ho_Chi_Minh`; ngày nghiệp vụ dùng `LocalDate`, mốc kỹ thuật dùng `Instant`.
+- Khóa chính `UUID`; mọi bảng nghiệp vụ có `created_at`, `created_by`, `updated_at`, `updated_by`.
+- Đường dẫn ngoài: `/api/<dịch vụ>/v1/...` (gateway bỏ tiền tố `/api/<dịch vụ>`); `/public/**` cho chức năng của khách, không cần đăng nhập.
+- Lỗi trả về `application/problem+json`, có trường `code` ổn định.
+- Kiểm thử tích hợp dùng PostgreSQL và RabbitMQ thật qua Testcontainers, không dùng H2. Viết test trước.
+- Văn bản tiếng Việt có dấu phải nguyên vẹn ở mọi tầng (UTF-8).
+
+## Thứ tự xây
+
+1. Nền, thư viện chung, property-service, gateway, CI *(đã có kế hoạch)*
+2. leasing-service
+3. finance-service
+4. notification-service
+5. maintenance-service
+6. Giao diện web
+7. Triển khai lên máy chủ thật (viết khi có máy chủ; xong trước khi nhập dữ liệu thật)
+
+Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để dựa trên tên và quy ước thật trong mã.
+
+## Điểm còn mở
+
+- Tiền thuê đóng đầu tháng cho tháng sắp ở hay cuối tháng cho tháng đã ở. Thiết kế đang giả định đóng trước.
+- Tên ngân hàng và một tệp sao kê mẫu: cần trước kế hoạch 3 để viết bộ đọc tệp.
+- Nơi đặt kho mã và CI: kế hoạch 1 đang giả định GitHub và GitHub Actions.
+- Pháp lý chưa xác minh, cần hỏi kế toán hoặc luật sư: ngưỡng thuế cho thuê 2026, hóa đơn điện tử, cách tính giá điện cho người thuê theo Nghị định 133/2026, quy định giữ tiền hộ chủ nhà.

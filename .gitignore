@@ -1,0 +1,31 @@
+# Build
+target/
+*.class
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node / web
+node_modules/
+dist/
+.vite/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+
+# Bí mật và cấu hình máy
+.env
+.env.*
+!.env.example
+infra/.env
+.claude/settings.local.json
+
+# Hệ điều hành và log
+.DS_Store
+Thumbs.db
+*.log

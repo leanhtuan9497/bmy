@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Tổng quan trên điện thoại</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column">
+  <div style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+    <header style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+      <div>
+        <h1 style="margin: 0; font-size: 22px; font-weight: 700">Tổng quan</h1>
+        <div style="color: #55635C">Thứ Tư, 25/11 · kỳ tháng 11</div>
+      </div>
+      <button type="button" style="min-height: 44px; padding: 0 12px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Tất cả cơ sở</button>
+    </header>
+
+    <section aria-label="Số liệu tháng" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 12px 14px"><div style="color: #55635C; font-size: 13px">Đang thuê</div><div style="font-size: 20px; font-weight: 700">12 / 13</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 12px 14px"><div style="color: #55635C; font-size: 13px">Đã thu</div><div style="font-size: 20px; font-weight: 700">68,4 triệu</div><div style="color: #55635C; font-size: 12px">84% đã phát hành</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 12px 14px"><div style="color: #55635C; font-size: 13px">Còn phải thu</div><div style="font-size: 20px; font-weight: 700; color: #A3261F">12,6 triệu</div><div style="color: #55635C; font-size: 12px">2 hóa đơn quá hạn</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 12px 14px"><div style="color: #55635C; font-size: 13px">Chi phí</div><div style="font-size: 20px; font-weight: 700">7,25 triệu</div></div>
+    </section>
+
+    <section aria-labelledby="mt-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+      <div style="display: flex; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid #DDE3DE"><h2 id="mt-h" style="margin: 0; font-size: 16px; font-weight: 700">Việc cần chú ý</h2><span style="color: #55635C">6 việc</span></div>
+      <sc-for list="{{ todos }}" as="t" hint-placeholder-count="6">
+        <a href="{{t.href}}" style="display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 14px; border-bottom: 1px solid #EDF0ED; color: #17211D; text-decoration: none">
+          <span style="flex: 0 0 auto; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}">{{t.tag}}</span>
+          <span style="flex: 1 1 auto; min-width: 0"><span style="display: block; font-weight: 600">{{t.title}}</span><span style="display: block; font-size: 13px; color: #55635C">{{t.detail}}</span></span>
+          <span aria-hidden="true" style="flex: 0 0 auto; color: #55635C; font-size: 18px">›</span>
+        </a>
+      </sc-for>
+    </section>
+  </div>
+
+  <nav aria-label="Điều hướng chính" style="flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); background: #FFFFFF; border-top: 1px solid #DDE3DE">
+    <a href="MainMobile.dc.html" aria-current="page" style="display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 12px; font-weight: 700; color: #0B5A4B; border-top: 3px solid #0E6B5A; text-decoration: none">Tổng quan</a>
+    <a href="Meter.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 12px; font-weight: 500; color: #3D4943; border-top: 3px solid transparent; text-decoration: none">Đồng hồ</a>
+    <a href="ReconcileMobile.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 12px; font-weight: 500; color: #3D4943; border-top: 3px solid transparent; text-decoration: none">Thu tiền</a>
+    <a href="Tickets.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 12px; font-weight: 500; color: #3D4943; border-top: 3px solid transparent; text-decoration: none">Sự cố</a>
+    <a href="Main.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 12px; font-weight: 500; color: #3D4943; border-top: 3px solid transparent; text-decoration: none">Thêm</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+var warn = { bg: '#FFF1DC', fg: '#8A4200' };
+var bad = { bg: '#FDE7E4', fg: '#A3261F' };
+var info = { bg: '#E2F1ED', fg: '#0B5A4B' };
+function row(c, tag, title, detail, href) { return { bg: c.bg, fg: c.fg, tag: tag, title: title, detail: detail, href: href }; }
+return {
+todos: [
+row(info, 'Hôm nay', 'Đọc đồng hồ kỳ 11', 'Đã nhập 7 / 12 phòng', 'Meter.dc.html'),
+row(bad, 'Quá hạn', '2 hóa đơn quá hạn', 'P.203, P.305 · 12.600.000 ₫', 'InvoiceDetail.dc.html'),
+row(warn, 'Đối soát', '1 khoản tiền về chưa khớp', '4.500.000 ₫ · 09:14', 'ReconcileMobile.dc.html'),
+row(warn, 'Hợp đồng', 'P.102 hết hạn sau 21 ngày', 'Chưa có gia hạn', 'ContractDetail.dc.html'),
+row(warn, 'Tạm trú', 'P.304 chưa đăng ký', 'Vào ở từ 18/11', 'Tenants.dc.html'),
+row(info, 'Cọc', 'P.201 chờ hoàn cọc', 'Trả phòng 30/11', 'Settlement.dc.html')
+]
+};
+}
+}
+</script>
+</body>
+</html>

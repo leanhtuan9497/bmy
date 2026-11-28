@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đọc đồng hồ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 15px; line-height: 1.45; display: flex; flex-direction: column">
+  <header style="background: #17211D; color: #FFFFFF; padding: 18px 20px 16px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+      <div>
+        <div style="font-size: 13px; color: #D5DDD8">Apartment 12 phòng · Kỳ 11/2026</div>
+        <h1 style="margin: 0; font-size: 21px; font-weight: 700">Đọc đồng hồ</h1>
+      </div>
+      <div style="font-weight: 700; font-size: 17px">7 / 11</div>
+    </div>
+    <div role="img" aria-label="Đã nhập 7 trên 11 phòng" style="height: 6px; border-radius: 3px; background: #3D4943; margin-top: 12px"><div style="width: 64%; height: 6px; border-radius: 3px; background: #6FCFB9"></div></div>
+  </header>
+
+  <div style="flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+      <h2 style="margin: 0; font-size: 26px; font-weight: 700">Phòng 203</h2>
+      <span style="color: #55635C">Hoàng Mai Chi · 2 người</span>
+    </div>
+
+    <section aria-labelledby="pw-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <h3 id="pw-h" style="margin: 0; font-size: 17px; font-weight: 700">Điện</h3>
+        <span style="color: #55635C">Kỳ trước: 4.182</span>
+      </div>
+      <div style="display: flex; gap: 12px; align-items: stretch">
+        <div style="flex: 1 1 auto; min-width: 0">
+          <label for="pw-in" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chỉ số mới (kWh)</label>
+          <input id="pw-in" type="text" inputmode="numeric" value="4327" style="box-sizing: border-box; width: 100%; height: 56px; border: 2px solid #0E6B5A; border-radius: 10px; padding: 0 14px; font: inherit; font-size: 24px; font-weight: 700; color: #17211D; background: #FFFFFF">
+        </div>
+        <button type="button" aria-label="Chụp ảnh đồng hồ điện" style="flex: 0 0 96px; border: 1px dashed #8A968F; border-radius: 10px; background: #F4F6F3; color: #3D4943; font: inherit; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+          Chụp ảnh
+        </button>
+      </div>
+      <div style="display: flex; justify-content: space-between; background: #E2F1ED; border-radius: 8px; padding: 8px 12px; color: #0B5A4B; font-weight: 600"><span>Dùng trong kỳ</span><span>145 kWh · kỳ trước 138</span></div>
+      <div style="font-size: 13px; color: #3D4943">Chụp ảnh để hệ thống đọc số và đối chiếu giúp bạn</div>
+    </section>
+
+    <section aria-labelledby="wt-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <h3 id="wt-h" style="margin: 0; font-size: 17px; font-weight: 700">Nước</h3>
+        <span style="color: #55635C">Kỳ trước: 318</span>
+      </div>
+      <div style="display: flex; gap: 12px; align-items: stretch">
+        <div style="flex: 1 1 auto; min-width: 0">
+          <label for="wt-in" style="display: block; font-size: 13px; color: #55635C; margin-bottom: 4px">Chỉ số mới (m³)</label>
+          <input id="wt-in" type="text" inputmode="numeric" value="329" style="box-sizing: border-box; width: 100%; height: 56px; border: 1px solid #8A968F; border-radius: 10px; padding: 0 14px; font: inherit; font-size: 24px; font-weight: 700; color: #17211D; background: #FFFFFF">
+        </div>
+        <div role="img" aria-label="Đã có ảnh đồng hồ nước" style="flex: 0 0 96px; border: 1px solid #B9DAD1; border-radius: 10px; background: #E2F1ED; color: #0B5A4B; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+          Đã có ảnh
+        </div>
+      </div>
+      <div style="display: flex; justify-content: space-between; background: #E2F1ED; border-radius: 8px; padding: 8px 12px; color: #0B5A4B; font-weight: 600"><span>Dùng trong kỳ</span><span>11 m³ · kỳ trước 10</span></div>
+      <div style="font-size: 13px; color: #3D4943">Số đọc từ ảnh: <strong>329</strong> · khớp với số bạn nhập</div>
+    </section>
+
+    <section aria-labelledby="rm-h">
+      <h3 id="rm-h" style="margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #55635C">Các phòng trong kỳ</h3>
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{ rooms }}" as="r" hint-placeholder-count="11">
+          <button type="button" aria-label="{{r.label}}" style="min-height: 44px; border-radius: 8px; border: 2px solid {{r.border}}; background: {{r.bg}}; color: {{r.fg}}; font: inherit; font-size: 13px; font-weight: 600; padding: 0">{{r.code}}</button>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+
+  <footer style="background: #FFFFFF; border-top: 1px solid #DDE3DE; padding: 12px 20px 20px; display: flex; gap: 10px">
+    <button type="button" style="flex: 0 0 110px; height: 52px; border: 1px solid #C9D2CC; border-radius: 10px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 600">Phòng trước</button>
+    <button type="button" style="flex: 1 1 auto; height: 52px; border: 0; border-radius: 10px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 700">Lưu và sang P.204</button>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+var codes = ['101', '102', '103', '104', '201', '202', '203', '204', '301', '304', '305'];
+var rooms = codes.map(function (c, i) {
+var done = i < 6;
+var cur = c === '203';
+return {
+code: c,
+label: 'Phòng ' + c + (cur ? ', đang nhập' : (done ? ', đã nhập' : ', chưa nhập')),
+border: cur ? '#0E6B5A' : (done ? '#B9DAD1' : '#C9D2CC'),
+bg: cur ? '#FFFFFF' : (done ? '#E2F1ED' : '#FFFFFF'),
+fg: done || cur ? '#0B5A4B' : '#3D4943'
+};
+});
+return { rooms: rooms };
+}
+}
+</script>
+</body>
+</html>

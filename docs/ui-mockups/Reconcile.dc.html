@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Thu tiền và đối soát</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700">Thu tiền và đối soát</h1>
+        <div style="color: #55635C">Tài khoản [NGÂN HÀNG CỦA BẠN] · sao kê đã nạp đến 10:05 hôm nay · 6 dòng mới, 0 dòng trùng</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <a href="ManualPayment.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 600; text-decoration: none">Ghi thu bằng tay</a>
+        <a href="StatementImport.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Nạp tệp sao kê</a>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-labelledby="tx-h" style="flex: 3 1 460px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #DDE3DE">
+          <h2 id="tx-h" style="margin: 0; font-size: 17px; font-weight: 700">Tiền về theo sao kê và ghi tay</h2>
+          <span style="color: #8A4200; font-weight: 600">1 khoản cần đối soát</span>
+        </div>
+        <sc-for list="{{ txs }}" as="t" hint-placeholder-count="6">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #EDF0ED; background: {{t.rowBg}}; border-left: 4px solid {{t.edge}}">
+            <div style="flex: 1 1 240px; min-width: 0">
+              <div style="font-weight: 600">{{t.note}}</div>
+              <div style="color: #55635C">{{t.when}} · {{t.result}}</div>
+            </div>
+            <div style="font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums">{{t.amount}}</div>
+            <span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{t.bg}}; color: {{t.fg}}">{{t.state}}</span>
+          </div>
+        </sc-for>
+      </section>
+
+      <aside aria-labelledby="mt-h" style="flex: 2 1 340px; min-width: 0; background: #FFFFFF; border: 2px solid #C98A2B; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="mt-h" style="margin: 0; font-size: 17px; font-weight: 700">Gán khoản 4.500.000 ₫</h2>
+        <div style="color: #55635C">Nội dung "chuyen tien phong" không chứa mã hóa đơn, nên hệ thống không tự khớp. Người gửi: [TÊN TRÊN SAO KÊ].</div>
+        <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="padding: 0; font-weight: 600; margin-bottom: 8px">Hóa đơn còn nợ có thể khớp</legend>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 2px solid #0E6B5A; border-radius: 10px; padding: 12px 14px; background: #F3FAF8"><input type="radio" name="inv" checked style="margin-top: 4px"><span><span style="font-weight: 600">P.305 · Lý Nhật Nam · HD2611P305</span><br><span style="color: #55635C">Còn nợ 6.120.000 ₫ · sau khi gán còn thiếu 1.620.000 ₫</span></span></label>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px"><input type="radio" name="inv" style="margin-top: 4px"><span><span style="font-weight: 600">P.203 · Hoàng Mai Chi · HD2611P203</span><br><span style="color: #55635C">Còn nợ 6.480.000 ₫ · sau khi gán còn thiếu 1.980.000 ₫</span></span></label>
+          <label style="display: flex; align-items: flex-start; gap: 10px; border: 1px solid #DDE3DE; border-radius: 10px; padding: 12px 14px"><input type="radio" name="inv" style="margin-top: 4px"><span><span style="font-weight: 600">Không liên quan đến tiền thuê</span><br><span style="color: #55635C">Bỏ qua khoản này, không ghi vào doanh thu</span></span></label>
+        </fieldset>
+        <button type="button" style="min-height: 48px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 700">Ghi nhận thu một phần cho P.305</button>
+        <p style="margin: 0; color: #55635C">Nếu khách trả thừa, phần dư được giữ làm số dư của hợp đồng và tự trừ vào hóa đơn kế tiếp.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+var ok = { state: 'Tự khớp', bg: '#E2F1ED', fg: '#0B5A4B', rowBg: '#FFFFFF', edge: '#FFFFFF' };
+var need = { state: 'Cần đối soát', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1', edge: '#C98A2B' };
+var cash = { state: 'Ghi tay · tiền mặt', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF', edge: '#FFFFFF' };
+function t(s, note, when, result, amount) {
+return { state: s.state, bg: s.bg, fg: s.fg, rowBg: s.rowBg, edge: s.edge, note: note, when: when, result: result, amount: amount };
+}
+return {
+txs: [
+t(ok, 'HD2611P301', 'Hôm nay 10:02', 'P.301 · Trần Minh Khôi · thu đủ', '7.180.000 ₫'),
+t(need, 'chuyen tien phong', 'Hôm nay 09:14', 'chưa gán hóa đơn', '4.500.000 ₫'),
+t(ok, 'HD2611P104 le thu ha', 'Hôm qua 20:41', 'P.104 · Lê Thu Hà · thu đủ', '6.420.000 ₫'),
+t(cash, 'Thu tại phòng', 'Hôm qua 08:30', 'P.202 · Phạm Quốc Bảo · thu đủ', '6.050.000 ₫'),
+t(ok, 'HD2611P103', '23/11 19:12', 'P.103 · Đỗ Thanh Tâm · thu đủ', '6.611.000 ₫'),
+t(ok, 'HD2611P204', '22/11 07:55', 'P.204 · Đặng Anh Tú · thu đủ', '6.919.000 ₫')
+]
+};
+}
+}
+</script>
+</body>
+</html>

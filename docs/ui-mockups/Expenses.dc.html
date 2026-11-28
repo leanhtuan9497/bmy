@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chi phí</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700">Chi phí · tháng 11/2026</h1>
+        <div style="color: #55635C">Mọi cơ sở · mỗi khoản gắn với một phòng hoặc một cơ sở, từ đó biết thuộc chủ nhà nào</div>
+      </div>
+      <button type="button" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font: inherit; font-weight: 600">Ghi khoản chi</button>
+    </header>
+
+    <section aria-label="Tổng hợp tháng" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Tổng chi</div><div style="font-size: 26px; font-weight: 700">7.250.000 ₫</div><div style="color: #55635C">6 khoản</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Vận hành chung</div><div style="font-size: 26px; font-weight: 700">3.950.000 ₫</div><div style="color: #55635C">Điện chung, internet, vệ sinh</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Sửa chữa và bảo trì</div><div style="font-size: 26px; font-weight: 700">3.300.000 ₫</div><div style="color: #55635C">3 khoản · 2 khoản từ sự cố</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 18px 20px"><div style="color: #55635C">Thu về trừ chi phí</div><div style="font-size: 26px; font-weight: 700">61.150.000 ₫</div><div style="color: #55635C">Đã thu 68.400.000 ₫</div></div>
+    </section>
+
+    <section aria-labelledby="ex-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+      <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE"><h2 id="ex-h" style="margin: 0; font-size: 17px; font-weight: 700">Các khoản chi</h2></div>
+      <div style="overflow-x: auto">
+        <table style="width: 100%; min-width: 780px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+          <thead>
+            <tr style="text-align: left; color: #55635C; font-size: 13px">
+              <th scope="col" style="padding: 10px 20px; font-weight: 600">Ngày</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Khoản chi</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Loại</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Gắn với</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Chứng từ</th>
+              <th scope="col" style="padding: 10px 20px; font-weight: 600; text-align: right">Số tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+              <tr style="border-top: 1px solid #EDF0ED">
+                <td style="padding: 12px 20px; white-space: nowrap">{{r.date}}</td>
+                <th scope="row" style="padding: 12px; text-align: left; font-weight: 600">{{r.name}}<div style="font-weight: 400; color: #55635C; font-size: 13px">{{r.note}}</div></th>
+                <td style="padding: 12px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #E8EBE9; color: #3D4943">{{r.kind}}</span></td>
+                <td style="padding: 12px">{{r.target}}</td>
+                <td style="padding: 12px">{{r.proof}}</td>
+                <td style="padding: 12px 20px; text-align: right; font-weight: 700; white-space: nowrap">{{r.amount}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+          <tfoot>
+            <tr style="border-top: 2px solid #DDE3DE; font-weight: 700"><th scope="row" colspan="5" style="padding: 14px 20px; text-align: left">Tổng tháng 11</th><td style="padding: 14px 20px; text-align: right">7.250.000 ₫</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+function r(date, name, note, kind, target, proof, amount) {
+return { date: date, name: name, note: note, kind: kind, target: target, proof: proof, amount: amount };
+}
+return {
+rows: [
+r('20/11', 'Bảo trì máy bơm nước', 'Thay phớt và vệ sinh bồn', 'Bảo trì', 'Apartment (cả tòa)', 'Có ảnh hóa đơn', '3.000.000 ₫'),
+r('15/11', 'Điện khu vực chung', 'Hành lang, máy bơm, camera', 'Vận hành', 'Apartment (cả tòa)', 'Có ảnh hóa đơn', '1.870.000 ₫'),
+r('13/11', 'Sửa vòi sen', 'Từ sự cố khách báo ngày 12/11', 'Sửa chữa', 'P.203', 'Có ảnh', '180.000 ₫'),
+r('09/11', 'Thay bản lề tủ quần áo', 'Lỗi do khách, đã tính vào hóa đơn', 'Sửa chữa', 'P.102', 'Có ảnh', '120.000 ₫'),
+r('05/11', 'Internet tháng 11', 'Gói dùng chung cả tòa', 'Vận hành', 'Apartment (cả tòa)', 'Chưa có', '880.000 ₫'),
+r('03/11', 'Vệ sinh khu vực chung', 'Thuê ngoài, 4 buổi', 'Vận hành', 'Apartment (cả tòa)', 'Có ảnh', '1.200.000 ₫')
+]
+};
+}
+}
+</script>
+</body>
+</html>

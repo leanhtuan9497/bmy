@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Kết quả nạp sao kê</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <a href="Reconcile.dc.html" style="font-weight: 600">‹ Thu tiền và đối soát</a>
+        <h1 style="margin: 2px 0 0; font-size: 26px; font-weight: 700">Kết quả nạp sao kê</h1>
+        <div style="color: #55635C">Tệp [TÊN TỆP SAO KÊ] · [NGÂN HÀNG CỦA BẠN] · các giao dịch từ 21/11 đến 25/11/2026</div>
+      </div>
+      <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 600">Nạp tệp khác</button>
+    </header>
+
+    <section aria-label="Tóm tắt tệp" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px">
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Dòng đọc được</div><div style="font-size: 26px; font-weight: 700">14</div><div style="color: #55635C">0 dòng lỗi định dạng</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Tự khớp hóa đơn</div><div style="font-size: 26px; font-weight: 700; color: #0B5A4B">5</div><div style="color: #55635C">33.310.000 ₫</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Cần bạn đối soát</div><div style="font-size: 26px; font-weight: 700; color: #8A4200">1</div><div style="color: #55635C">4.500.000 ₫</div></div>
+      <div style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px; padding: 16px 20px"><div style="color: #55635C">Bỏ qua</div><div style="font-size: 26px; font-weight: 700">8</div><div style="color: #55635C">5 tiền ra · 3 dòng đã nạp lần trước</div></div>
+    </section>
+
+    <section aria-labelledby="r-h" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+      <div style="padding: 16px 20px; border-bottom: 1px solid #DDE3DE"><h2 id="r-h" style="margin: 0; font-size: 17px; font-weight: 700">Từng dòng tiền vào</h2></div>
+      <div style="overflow-x: auto">
+        <table style="width: 100%; min-width: 820px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+          <thead>
+            <tr style="text-align: left; color: #55635C; font-size: 13px">
+              <th scope="col" style="padding: 10px 20px; font-weight: 600">Ngày giờ</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Nội dung chuyển khoản</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600; text-align: right">Số tiền</th>
+              <th scope="col" style="padding: 10px 12px; font-weight: 600">Kết quả</th>
+              <th scope="col" style="padding: 10px 20px; font-weight: 600">Xử lý</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="9">
+              <tr style="border-top: 1px solid #EDF0ED; background: {{r.rowBg}}">
+                <td style="padding: 11px 20px; white-space: nowrap">{{r.when}}</td>
+                <th scope="row" style="padding: 11px 12px; text-align: left; font-weight: 600">{{r.note}}</th>
+                <td style="padding: 11px 12px; text-align: right; font-weight: 700; white-space: nowrap">{{r.amount}}</td>
+                <td style="padding: 11px 12px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{r.bg}}; color: {{r.fg}}">{{r.state}}</span></td>
+                <td style="padding: 11px 20px">{{r.result}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+      <a href="Reconcile.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 700; text-decoration: none">Đối soát 1 khoản còn lại</a>
+      <span style="color: #55635C">Nạp lại cùng tệp này không tạo khoản thu trùng: mỗi dòng được nhận diện bằng số tham chiếu của ngân hàng.</span>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+var ok = { state: 'Tự khớp', bg: '#E2F1ED', fg: '#0B5A4B', rowBg: '#FFFFFF' };
+var need = { state: 'Cần đối soát', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1' };
+var dup = { state: 'Đã nạp trước đó', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF' };
+function r(s, when, note, amount, result) { return { state: s.state, bg: s.bg, fg: s.fg, rowBg: s.rowBg, when: when, note: note, amount: amount, result: result }; }
+return {
+rows: [
+r(ok, '25/11 10:02', 'HD2611P301', '7.180.000 ₫', 'P.301 · Trần Minh Khôi · thu đủ'),
+r(need, '25/11 09:14', 'chuyen tien phong', '4.500.000 ₫', 'Không có mã hóa đơn'),
+r(ok, '24/11 20:41', 'HD2611P104 le thu ha', '6.420.000 ₫', 'P.104 · Lê Thu Hà · thu đủ'),
+r(ok, '23/11 19:12', 'HD2611P103', '6.611.000 ₫', 'P.103 · Đỗ Thanh Tâm · thu đủ'),
+r(ok, '22/11 07:55', 'HD2611P204', '6.919.000 ₫', 'P.204 · Đặng Anh Tú · thu đủ'),
+r(ok, '21/11 16:30', 'HD2611P101', '6.180.000 ₫', 'P.101 · Nguyễn Hoài An · thu đủ'),
+r(dup, '21/11 09:05', 'HD2611P304', '3.120.000 ₫', 'Bỏ qua, đã ghi nhận từ tệp ngày 21/11'),
+r(dup, '21/11 08:47', 'HD2611P102', '6.152.000 ₫', 'Bỏ qua, đã ghi nhận từ tệp ngày 21/11'),
+r(dup, '21/11 08:10', 'HD2611VILLA', '45.000.000 ₫', 'Bỏ qua, đã ghi nhận từ tệp ngày 21/11')
+]
+};
+}
+}
+</script>
+</body>
+</html>

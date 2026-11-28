@@ -1,0 +1,350 @@
+<title>Kiến trúc quản lý cho thuê</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Bố cục: một cột đọc từ trên xuống; mỗi hình một khối, hình rộng tự cuộn ngang trong khung của nó. */
+:root {
+  --bg: #F4F6F3; --surface: #FFFFFF; --fg: #17211D; --muted: #55635C; --line: #C9D2CC;
+  --accent: #0E6B5A; --accent-soft: #E2F1ED; --warn: #8A4200; --warn-soft: #FFF1DC; --ext: #E9EDEA;
+  --font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121815; --surface: #1B2420; --fg: #E8EEEA; --muted: #A3B1AA; --line: #3F4E46;
+    --accent: #5CC7AE; --accent-soft: #16372F; --warn: #F0B766; --warn-soft: #3A2A10; --ext: #26312B;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121815; --surface: #1B2420; --fg: #E8EEEA; --muted: #A3B1AA; --line: #3F4E46;
+  --accent: #5CC7AE; --accent-soft: #16372F; --warn: #F0B766; --warn-soft: #3A2A10; --ext: #26312B;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 32px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 36px; }
+h1 { margin: 0; font-size: 30px; line-height: 1.2; text-wrap: balance; }
+h2 { margin: 0 0 6px; font-size: 20px; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--muted); margin-top: 8px; }
+section { display: flex; flex-direction: column; gap: 14px; }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.scroll { overflow-x: auto; padding: 16px; }
+.scroll svg { display: block; width: 100%; min-width: 820px; height: auto; }
+figcaption { border-top: 1px solid var(--line); padding: 12px 16px; color: var(--muted); font-size: 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend i { display: inline-block; width: 28px; border-top: 2px solid var(--muted); }
+.legend i.dash { border-top-style: dashed; }
+.tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 10px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 13px; }
+td code, li code, p code { font-family: var(--mono); font-size: 13px; }
+ol.plans { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+ol.plans li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+ol.plans li.now { border: 2px solid var(--accent); padding: 11px 15px; }
+ol.plans b { display: block; }
+ol.plans small { color: var(--muted); font-size: 13px; }
+/* SVG */
+svg text { font-family: var(--font); fill: var(--fg); }
+svg .h { font-size: 14px; font-weight: 700; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .m { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+svg .l { font-size: 12px; fill: var(--fg); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+svg .w { font-size: 12px; fill: var(--warn); font-weight: 600; }
+svg .bx { fill: var(--surface); stroke: var(--fg); stroke-width: 1.4; }
+svg .ex { fill: var(--ext); stroke: var(--line); stroke-width: 1.4; }
+svg .ac { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; }
+svg .db { fill: var(--ext); stroke: var(--fg); stroke-width: 1.4; }
+svg .later { stroke-dasharray: 6 4; }
+svg .ln { stroke: var(--fg); stroke-width: 1.5; fill: none; }
+svg .ev { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 7 4; fill: none; }
+svg .life { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 3 4; }
+svg .ah { fill: var(--fg); }
+svg .aha { fill: var(--accent); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Kiến trúc hệ thống quản lý cho thuê</h1>
+    <p class="lead">Bốn hình dưới đây cho thấy các dịch vụ nối với nhau thế nào, một tháng thu tiền chạy qua những đâu, vì sao sự kiện không bị mất, và tiền về tài khoản được ghi nhận ra sao. Nội dung theo bản thiết kế phần 1; chưa có dòng mã nào được viết.</p>
+  </header>
+
+  <section>
+    <div>
+      <h2>1. Toàn cảnh các thành phần</h2>
+      <p>Mọi yêu cầu đi qua một cổng duy nhất. Mỗi dịch vụ giữ cơ sở dữ liệu riêng và không gọi thẳng dịch vụ khác; chúng phối hợp bằng sự kiện qua RabbitMQ.</p>
+    </div>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 1130 500" role="img" aria-label="Sơ đồ kiến trúc: web quản trị, khách thuê và tệp sao kê ngân hàng đi qua cổng API tới năm dịch vụ, mỗi dịch vụ có cơ sở dữ liệu riêng và trao đổi sự kiện qua RabbitMQ">
+          <defs>
+            <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+            <marker id="a1e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="aha"/></marker>
+          </defs>
+          <!-- hàng trên: bên ngoài -->
+          <rect class="ex" x="60" y="20" width="160" height="60" rx="8"/>
+          <text class="h" x="140" y="46" text-anchor="middle">Kho tệp S3</text>
+          <text class="s" x="140" y="64" text-anchor="middle">ảnh, giấy tờ, biên bản</text>
+          <rect class="bx" x="260" y="20" width="200" height="60" rx="8"/>
+          <text class="h" x="360" y="46" text-anchor="middle">Web quản trị (React)</text>
+          <text class="s" x="360" y="64" text-anchor="middle">máy tính và điện thoại</text>
+          <rect class="bx" x="500" y="20" width="200" height="60" rx="8"/>
+          <text class="h" x="600" y="46" text-anchor="middle">Khách thuê</text>
+          <text class="s" x="600" y="64" text-anchor="middle">link hóa đơn, báo sự cố</text>
+          <rect class="ex" x="740" y="20" width="200" height="60" rx="8"/>
+          <text class="h" x="840" y="46" text-anchor="middle">Ngân hàng của bạn</text>
+          <text class="s" x="840" y="64" text-anchor="middle">bạn tải tệp sao kê về</text>
+          <line class="ln" x1="260" y1="50" x2="223" y2="50" marker-end="url(#a1)"/>
+          <text class="l" x="240" y="100" text-anchor="middle">tải tệp trực tiếp</text>
+          <line class="ln" x1="360" y1="80" x2="360" y2="137" marker-end="url(#a1)"/>
+          <text class="l" x="370" y="114">/api/** kèm mã đăng nhập</text>
+          <line class="ln" x1="600" y1="80" x2="600" y2="137" marker-end="url(#a1)"/>
+          <text class="l" x="610" y="114">/public/**</text>
+          <line class="ln" x1="840" y1="80" x2="840" y2="137" marker-end="url(#a1)"/>
+          <text class="l" x="850" y="114">nạp sao kê</text>
+          <!-- cổng -->
+          <rect class="bx" x="60" y="140" width="880" height="60" rx="8"/>
+          <text class="h" x="500" y="166" text-anchor="middle">Cổng API (Spring Cloud Gateway)</text>
+          <text class="s" x="500" y="185" text-anchor="middle">kiểm tra mã đăng nhập · định tuyến theo dịch vụ · không chứa nghiệp vụ</text>
+          <rect class="ex" x="980" y="140" width="130" height="60" rx="8"/>
+          <text class="h" x="1045" y="166" text-anchor="middle">Keycloak</text>
+          <text class="s" x="1045" y="185" text-anchor="middle">đăng nhập, vai trò</text>
+          <line class="ln" x1="940" y1="170" x2="977" y2="170" marker-end="url(#a1)"/>
+          <text class="l" x="1010" y="128" text-anchor="middle">lấy khóa kiểm tra mã</text>
+          <!-- cổng → dịch vụ -->
+          <line class="ln" x1="140" y1="200" x2="140" y2="257" marker-end="url(#a1)"/>
+          <line class="ln" x1="320" y1="200" x2="320" y2="257" marker-end="url(#a1)"/>
+          <line class="ln" x1="500" y1="200" x2="500" y2="257" marker-end="url(#a1)"/>
+          <line class="ln" x1="680" y1="200" x2="680" y2="257" marker-end="url(#a1)"/>
+          <line class="ln" x1="860" y1="200" x2="860" y2="257" marker-end="url(#a1)"/>
+          <!-- dịch vụ -->
+          <rect class="bx" x="60" y="260" width="160" height="110" rx="8"/>
+          <text class="h" x="140" y="284" text-anchor="middle">Tài sản</text>
+          <text class="s" x="140" y="303" text-anchor="middle">chủ nhà, cơ sở,</text>
+          <text class="s" x="140" y="318" text-anchor="middle">phòng, đồ đạc</text>
+          <rect class="db" x="60" y="338" width="160" height="32"/>
+          <text class="m" x="140" y="358" text-anchor="middle">property_db</text>
+
+          <rect class="bx" x="240" y="260" width="160" height="110" rx="8"/>
+          <text class="h" x="320" y="284" text-anchor="middle">Cho thuê</text>
+          <text class="s" x="320" y="303" text-anchor="middle">hợp đồng, lịch phòng,</text>
+          <text class="s" x="320" y="318" text-anchor="middle">chỉ số, tính kỳ</text>
+          <rect class="db" x="240" y="338" width="160" height="32"/>
+          <text class="m" x="320" y="358" text-anchor="middle">leasing_db</text>
+
+          <rect class="bx" x="420" y="260" width="160" height="110" rx="8"/>
+          <text class="h" x="500" y="284" text-anchor="middle">Tài chính</text>
+          <text class="s" x="500" y="303" text-anchor="middle">hóa đơn, thu tiền,</text>
+          <text class="s" x="500" y="318" text-anchor="middle">cọc, sổ cái</text>
+          <rect class="db" x="420" y="338" width="160" height="32"/>
+          <text class="m" x="500" y="358" text-anchor="middle">finance_db</text>
+
+          <rect class="bx later" x="600" y="260" width="160" height="110" rx="8"/>
+          <text class="h" x="680" y="284" text-anchor="middle">Bảo trì (phần 1b)</text>
+          <text class="s" x="680" y="303" text-anchor="middle">khách báo sự cố,</text>
+          <text class="s" x="680" y="318" text-anchor="middle">giao việc, chi phí</text>
+          <rect class="db later" x="600" y="338" width="160" height="32"/>
+          <text class="m" x="680" y="358" text-anchor="middle">maintenance_db</text>
+
+          <rect class="bx" x="780" y="260" width="160" height="110" rx="8"/>
+          <text class="h" x="860" y="284" text-anchor="middle">Thông báo</text>
+          <text class="s" x="860" y="303" text-anchor="middle">gửi tin, lịch nhắc,</text>
+          <text class="s" x="860" y="318" text-anchor="middle">việc cần chú ý</text>
+          <rect class="db" x="780" y="338" width="160" height="32"/>
+          <text class="m" x="860" y="358" text-anchor="middle">notification_db</text>
+
+          <rect class="ex" x="980" y="285" width="130" height="60" rx="8"/>
+          <text class="h" x="1045" y="311" text-anchor="middle">Email · Zalo</text>
+          <text class="s" x="1045" y="330" text-anchor="middle">hóa đơn, lời nhắc</text>
+          <line class="ln" x1="940" y1="315" x2="977" y2="315" marker-end="url(#a1)"/>
+          <!-- dịch vụ ↔ bus -->
+          <line class="ev" x1="140" y1="373" x2="140" y2="427" marker-start="url(#a1e)" marker-end="url(#a1e)"/>
+          <line class="ev" x1="320" y1="373" x2="320" y2="427" marker-start="url(#a1e)" marker-end="url(#a1e)"/>
+          <line class="ev" x1="500" y1="373" x2="500" y2="427" marker-start="url(#a1e)" marker-end="url(#a1e)"/>
+          <line class="ev" x1="680" y1="373" x2="680" y2="427" marker-start="url(#a1e)" marker-end="url(#a1e)"/>
+          <line class="ev" x1="860" y1="373" x2="860" y2="427" marker-start="url(#a1e)" marker-end="url(#a1e)"/>
+          <text class="l" x="150" y="405">phát và nghe</text>
+          <rect class="ac" x="60" y="430" width="880" height="50" rx="8"/>
+          <text class="h" x="500" y="452" text-anchor="middle">RabbitMQ · bmy.events</text>
+          <text class="s" x="500" y="470" text-anchor="middle">kênh sự kiện duy nhất giữa các dịch vụ</text>
+        </svg>
+      </div>
+      <figcaption>Đường liền là lời gọi trực tiếp; đường đứt màu xanh là sự kiện. Không có mũi tên nào nối thẳng hai dịch vụ với nhau. Dịch vụ Bảo trì (viền đứt) xây sau phần 1. Hiện chưa dùng bên trung gian nào để báo tiền về: bạn nạp tệp sao kê hoặc ghi tay.</figcaption>
+    </figure>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Dịch vụ</th><th>Giữ dữ liệu gì</th><th>Phát sự kiện chính</th><th>Nghe sự kiện từ</th></tr></thead>
+        <tbody>
+          <tr><td><b>Tài sản</b><br><code>property-service</code></td><td>Chủ nhà, cơ sở, phòng, đồ đạc</td><td>Chủ nhà, cơ sở, phòng được tạo hoặc sửa</td><td>Không</td></tr>
+          <tr><td><b>Cho thuê</b><br><code>leasing-service</code></td><td>Khách, hợp đồng, lịch chiếm chỗ, cấu hình phí, chỉ số, biên bản</td><td>Hợp đồng có hiệu lực, khoản phải thu của kỳ, hợp đồng sắp hết hạn, kết thúc</td><td>Tài sản</td></tr>
+          <tr><td><b>Tài chính</b><br><code>finance-service</code></td><td>Hóa đơn, thanh toán, giao dịch ngân hàng, cọc, chi phí, sổ cái</td><td>Hóa đơn đã phát hành, đã thu đủ, quá hạn, tiền về chưa khớp</td><td>Tài sản, Cho thuê, Bảo trì</td></tr>
+          <tr><td><b>Thông báo</b><br><code>notification-service</code></td><td>Mẫu tin, lịch nhắc, việc cần chú ý</td><td>Không</td><td>Cho thuê, Tài chính, Bảo trì</td></tr>
+          <tr><td><b>Bảo trì</b><br><code>maintenance-service</code></td><td>Sự cố, người xử lý, lịch sử theo phòng</td><td>Sự cố mới, sự cố đã đóng kèm chi phí</td><td>Tài sản, Cho thuê</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div>
+      <h2>2. Một tháng thu tiền chạy qua những đâu</h2>
+      <p>Cho thuê biết khách nợ gì và vì sao. Tài chính biết hóa đơn, thu tiền và sổ sách. Hai bên chỉ nối với nhau bằng sự kiện, nên Tài chính không cần biết quy tắc tính giá.</p>
+    </div>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 1000 530" role="img" aria-label="Trình tự một kỳ: người vận hành nhập chỉ số và chốt kỳ ở Cho thuê, Cho thuê phát sự kiện khoản phải thu, Tài chính tạo hóa đơn nháp, người vận hành phát hành, Thông báo gửi link cho khách, khách chuyển khoản, Tài chính ghi nhận và Thông báo nhắc theo lịch">
+          <defs>
+            <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+            <marker id="a2e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="aha"/></marker>
+          </defs>
+          <line class="life" x1="100" y1="60" x2="100" y2="520"/>
+          <line class="life" x1="300" y1="60" x2="300" y2="520"/>
+          <line class="life" x1="500" y1="60" x2="500" y2="520"/>
+          <line class="life" x1="700" y1="60" x2="700" y2="520"/>
+          <line class="life" x1="900" y1="60" x2="900" y2="520"/>
+          <rect class="bx" x="20" y="20" width="160" height="40" rx="8"/><text class="h" x="100" y="45" text-anchor="middle">Người vận hành</text>
+          <rect class="bx" x="220" y="20" width="160" height="40" rx="8"/><text class="h" x="300" y="45" text-anchor="middle">Cho thuê</text>
+          <rect class="bx" x="420" y="20" width="160" height="40" rx="8"/><text class="h" x="500" y="45" text-anchor="middle">Tài chính</text>
+          <rect class="bx" x="620" y="20" width="160" height="40" rx="8"/><text class="h" x="700" y="45" text-anchor="middle">Thông báo</text>
+          <rect class="bx" x="820" y="20" width="160" height="40" rx="8"/><text class="h" x="900" y="45" text-anchor="middle">Khách thuê</text>
+
+          <line class="ln" x1="100" y1="100" x2="297" y2="100" marker-end="url(#a2)"/>
+          <text class="l" x="200" y="93" text-anchor="middle">nhập chỉ số kèm ảnh (ngày 25)</text>
+          <line class="ln" x1="100" y1="144" x2="297" y2="144" marker-end="url(#a2)"/>
+          <text class="l" x="200" y="137" text-anchor="middle">chốt kỳ</text>
+          <line class="ev" x1="300" y1="188" x2="497" y2="188" marker-end="url(#a2e)"/>
+          <text class="l" x="400" y="181" text-anchor="middle">khoản phải thu của kỳ</text>
+          <line class="ln" x1="500" y1="232" x2="103" y2="232" marker-end="url(#a2)"/>
+          <text class="l" x="400" y="225" text-anchor="middle">hóa đơn nháp để xem lại</text>
+          <line class="ln" x1="100" y1="276" x2="497" y2="276" marker-end="url(#a2)"/>
+          <text class="l" x="200" y="269" text-anchor="middle">phát hành (ngày 26)</text>
+          <line class="ev" x1="500" y1="320" x2="697" y2="320" marker-end="url(#a2e)"/>
+          <text class="l" x="600" y="313" text-anchor="middle">hóa đơn đã phát hành</text>
+          <line class="ln" x1="700" y1="364" x2="897" y2="364" marker-end="url(#a2)"/>
+          <text class="l" x="800" y="357" text-anchor="middle">đường link + mã QR</text>
+          <line class="ln" x1="900" y1="408" x2="503" y2="408" marker-end="url(#a2)"/>
+          <text class="l" x="760" y="401" text-anchor="middle">chuyển khoản; bạn nạp sao kê hoặc ghi tay</text>
+          <line class="ev" x1="500" y1="452" x2="697" y2="452" marker-end="url(#a2e)"/>
+          <text class="l" x="600" y="445" text-anchor="middle">đã thu đủ hoặc quá hạn</text>
+          <line class="ln" x1="700" y1="496" x2="897" y2="496" marker-end="url(#a2)"/>
+          <text class="l" x="800" y="489" text-anchor="middle">nhắc quanh hạn (ngày 5)</text>
+        </svg>
+      </div>
+      <figcaption>
+        <div class="legend"><span><i></i>thao tác hoặc tin gửi trực tiếp</span><span><i class="dash" style="border-color: var(--accent)"></i>sự kiện qua RabbitMQ</span></div>
+        Sửa chỉ số sai: bấm tính lại cho riêng một hợp đồng. Cho thuê phát lại sự kiện với số lần tính tăng thêm một, Tài chính thay hóa đơn nháp (hoặc ghi đảo hóa đơn đã phát hành rồi tạo bản mới).
+      </figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div>
+      <h2>3. Vì sao sự kiện không mất và không bị xử lý hai lần</h2>
+      <p>Sự kiện được ghi vào cơ sở dữ liệu cùng lúc với dữ liệu nghiệp vụ, rồi mới được đẩy đi. Bên nhận ghi lại mã sự kiện đã xử lý.</p>
+    </div>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 1000 200" role="img" aria-label="Dịch vụ phát ghi dữ liệu và dòng sự kiện trong một giao dịch, tiến trình đẩy đưa sang RabbitMQ, dịch vụ nhận kiểm tra bảng sự kiện đã xử lý trước khi chạy">
+          <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+          <rect class="bx" x="20" y="30" width="260" height="100" rx="8"/>
+          <text class="h" x="150" y="54" text-anchor="middle">Dịch vụ phát</text>
+          <text class="s" x="150" y="74" text-anchor="middle">một giao dịch ghi cả hai:</text>
+          <text class="s" x="150" y="93" text-anchor="middle">dữ liệu nghiệp vụ</text>
+          <text class="m" x="150" y="112" text-anchor="middle">+ dòng trong outbox_event</text>
+          <line class="ln" x1="280" y1="80" x2="327" y2="80" marker-end="url(#a3)"/>
+          <rect class="bx" x="330" y="30" width="170" height="100" rx="8"/>
+          <text class="h" x="415" y="54" text-anchor="middle">Tiến trình đẩy</text>
+          <text class="s" x="415" y="74" text-anchor="middle">đọc dòng chưa gửi,</text>
+          <text class="s" x="415" y="93" text-anchor="middle">đẩy, chờ xác nhận,</text>
+          <text class="s" x="415" y="112" text-anchor="middle">rồi mới đánh dấu</text>
+          <line class="ln" x1="500" y1="80" x2="547" y2="80" marker-end="url(#a3)"/>
+          <rect class="ac" x="550" y="30" width="140" height="100" rx="8"/>
+          <text class="h" x="620" y="76" text-anchor="middle">RabbitMQ</text>
+          <text class="m" x="620" y="96" text-anchor="middle">bmy.events</text>
+          <line class="ln" x1="690" y1="80" x2="737" y2="80" marker-end="url(#a3)"/>
+          <rect class="bx" x="740" y="30" width="240" height="100" rx="8"/>
+          <text class="h" x="860" y="54" text-anchor="middle">Dịch vụ nhận</text>
+          <text class="m" x="860" y="74" text-anchor="middle">đã có trong processed_event?</text>
+          <text class="s" x="860" y="93" text-anchor="middle">có: bỏ qua</text>
+          <text class="s" x="860" y="112" text-anchor="middle">chưa: xử lý và ghi dấu cùng giao dịch</text>
+          <text class="w" x="150" y="162" text-anchor="middle">Giao dịch hủy: không có sự kiện</text>
+          <text class="w" x="525" y="162" text-anchor="middle">RabbitMQ ngừng: dòng nằm chờ, đẩy lại sau</text>
+          <text class="w" x="860" y="162" text-anchor="middle">Bị đẩy trùng: chỉ chạy một lần</text>
+        </svg>
+      </div>
+      <figcaption>Ba dòng chữ màu là ba tình huống hỏng hóc và điều xảy ra khi đó. Đây là lý do một hóa đơn không bao giờ bị thiếu hay bị tạo hai lần dù một dịch vụ khởi động lại giữa chừng.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div>
+      <h2>4. Tiền về tài khoản được ghi nhận thế nào</h2>
+      <p>Hệ thống chỉ tự ghi nhận khi chắc chắn. Mọi trường hợp còn lại vào một hàng chờ để bạn gán tay.</p>
+    </div>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 1000 310" role="img" aria-label="Luồng đối soát: tiền về, kiểm tra mã giao dịch đã xử lý, kiểm tra nội dung có đúng một mã hóa đơn và số tiền bằng số còn nợ, tự ghi nhận hoặc đưa vào hàng cần đối soát với ba kết quả">
+          <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+          <rect class="ex" x="20" y="120" width="150" height="60" rx="8"/>
+          <text class="h" x="95" y="146" text-anchor="middle">Tiền về</text>
+          <text class="s" x="95" y="165" text-anchor="middle">dòng trong tệp sao kê</text>
+          <line class="ln" x1="170" y1="150" x2="217" y2="150" marker-end="url(#a4)"/>
+          <rect class="ac" x="220" y="120" width="190" height="60" rx="30"/>
+          <text class="h" x="315" y="146" text-anchor="middle">Dòng sao kê này</text>
+          <text class="h" x="315" y="165" text-anchor="middle">đã xử lý chưa?</text>
+          <line class="ln" x1="315" y1="120" x2="315" y2="73" marker-end="url(#a4)"/>
+          <text class="l" x="325" y="100">rồi</text>
+          <rect class="bx" x="240" y="20" width="150" height="50" rx="8"/>
+          <text class="h" x="315" y="50" text-anchor="middle">Bỏ qua</text>
+          <line class="ln" x1="410" y1="150" x2="467" y2="150" marker-end="url(#a4)"/>
+          <text class="l" x="438" y="142" text-anchor="middle">chưa</text>
+          <rect class="ac" x="470" y="120" width="230" height="60" rx="30"/>
+          <text class="h" x="585" y="146" text-anchor="middle">Đúng một mã hóa đơn và</text>
+          <text class="h" x="585" y="165" text-anchor="middle">số tiền bằng số còn nợ?</text>
+          <line class="ln" x1="585" y1="120" x2="585" y2="73" marker-end="url(#a4)"/>
+          <text class="l" x="595" y="100">đúng</text>
+          <rect class="bx" x="480" y="20" width="210" height="50" rx="8"/>
+          <text class="h" x="585" y="42" text-anchor="middle">Tự ghi nhận thanh toán</text>
+          <text class="s" x="585" y="59" text-anchor="middle">kèm bút toán sổ cái</text>
+          <line class="ln" x1="700" y1="150" x2="757" y2="150" marker-end="url(#a4)"/>
+          <text class="l" x="728" y="142" text-anchor="middle">không</text>
+          <rect class="bx" x="760" y="120" width="220" height="60" rx="8"/>
+          <text class="h" x="870" y="146" text-anchor="middle">Hàng cần đối soát</text>
+          <text class="s" x="870" y="165" text-anchor="middle">người vận hành gán tay</text>
+          <polyline class="ln" points="870,180 870,212"/>
+          <polyline class="ln" points="610,212 920,212"/>
+          <line class="ln" x1="610" y1="212" x2="610" y2="237" marker-end="url(#a4)"/>
+          <line class="ln" x1="765" y1="212" x2="765" y2="237" marker-end="url(#a4)"/>
+          <line class="ln" x1="920" y1="212" x2="920" y2="237" marker-end="url(#a4)"/>
+          <rect class="bx" x="540" y="240" width="140" height="50" rx="8"/>
+          <text class="h" x="610" y="262" text-anchor="middle">Trả thiếu</text>
+          <text class="s" x="610" y="279" text-anchor="middle">hóa đơn thu một phần</text>
+          <rect class="bx" x="695" y="240" width="140" height="50" rx="8"/>
+          <text class="h" x="765" y="262" text-anchor="middle">Trả thừa</text>
+          <text class="s" x="765" y="279" text-anchor="middle">phần dư thành số dư</text>
+          <rect class="bx" x="850" y="240" width="140" height="50" rx="8"/>
+          <text class="h" x="920" y="262" text-anchor="middle">Không liên quan</text>
+          <text class="s" x="920" y="279" text-anchor="middle">không ghi doanh thu</text>
+        </svg>
+      </div>
+      <figcaption>Tiền về vào hệ thống khi bạn nạp tệp sao kê tải từ ngân hàng; ngoài ra bạn có thể ghi tay từng khoản thu. Bước kiểm tra đầu tiên bảo đảm nạp lại cùng một tệp, hoặc hai tệp chồng ngày, không ghi trùng. Một nguồn tự động có thể cắm vào sau mà không đổi luồng này.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <div>
+      <h2>5. Thứ tự xây</h2>
+      <p>Mỗi kế hoạch cho ra một phần chạy và kiểm thử được. Kế hoạch sau được viết khi kế hoạch trước xây xong.</p>
+    </div>
+    <ol class="plans">
+      <li class="now"><b>1. Nền và Tài sản</b><small>Hạ tầng, thư viện sự kiện, bảo mật, cổng API. Kế hoạch đã viết, chưa xây.</small></li>
+      <li><b>2. Cho thuê</b><small>Hợp đồng, lịch phòng, phí, chỉ số, bàn giao, tính kỳ.</small></li>
+      <li><b>3. Tài chính</b><small>Hóa đơn, thu tiền, đối soát, cọc, chi phí, sổ cái.</small></li>
+      <li><b>4. Thông báo</b><small>Gửi tin, lịch nhắc, việc cần chú ý.</small></li>
+      <li><b>5. Bảo trì</b><small>Khách báo sự cố, giao việc, lịch sử theo phòng.</small></li>
+      <li><b>6. Giao diện web</b><small>14 màn hình đã phác.</small></li>
+    </ol>
+  </section>
+</div>

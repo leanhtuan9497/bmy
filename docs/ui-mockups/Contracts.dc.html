@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Danh sách hợp đồng</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#0E6B5A}a:hover{color:#094A3F}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F4F6F3; color: #17211D; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+  <nav aria-label="Điều hướng chính" style="flex: 1 1 220px; box-sizing: border-box; background: #17211D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; padding: 0 12px 20px">Quản lý cho thuê</div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Tổng quan</a>
+    <a href="Timeline.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Lịch phòng</a>
+    <a href="Rooms.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cơ sở và phòng</a>
+    <a href="Contracts.dc.html" aria-current="page" style="display: block; padding: 11px 12px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Hợp đồng</a>
+    <a href="Billing.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chốt kỳ và hóa đơn</a>
+    <a href="Reconcile.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Thu tiền và đối soát</a>
+    <a href="Expenses.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Chi phí</a>
+    <a href="Tickets.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Sự cố và bảo trì</a>
+    <a href="Settings.dc.html" style="display: block; padding: 11px 12px; border-radius: 8px; color: #D5DDD8; text-decoration: none">Cài đặt</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+      <div>
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700">Hợp đồng</h1>
+        <div style="color: #55635C">Mọi cơ sở · 12 đang hiệu lực · 1 sắp hết hạn · 1 đã báo trả phòng</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <a href="ImportContract.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 600; text-decoration: none">Nhập hợp đồng đang chạy</a>
+        <a href="Contract.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: #0E6B5A; color: #FFFFFF; font-weight: 600; text-decoration: none">Tạo hợp đồng</a>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px">
+      <div role="tablist" aria-label="Hợp đồng và khách thuê" style="display: flex; gap: 8px">
+        <a role="tab" aria-selected="true" href="Contracts.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font-weight: 600; text-decoration: none">Hợp đồng</a>
+        <a role="tab" aria-selected="false" href="Tenants.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font-weight: 500; text-decoration: none">Khách thuê</a>
+      </div>
+      <div role="group" aria-label="Lọc theo trạng thái" style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 14px; border: 2px solid #0E6B5A; border-radius: 8px; background: #E2F1ED; color: #0B5A4B; font: inherit; font-weight: 600">Đang chạy · 13</button>
+        <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Nháp · 1</button>
+        <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #C9D2CC; border-radius: 8px; background: #FFFFFF; color: #17211D; font: inherit; font-weight: 500">Đã kết thúc · 3</button>
+      </div>
+    </div>
+
+    <section aria-label="Danh sách hợp đồng" style="background: #FFFFFF; border: 1px solid #DDE3DE; border-radius: 12px">
+      <div style="overflow-x: auto">
+        <table style="width: 100%; min-width: 860px; border-collapse: collapse; font-variant-numeric: tabular-nums">
+          <thead>
+            <tr style="text-align: left; color: #55635C; font-size: 13px">
+              <th scope="col" style="padding: 12px 20px; font-weight: 600">Phòng · Khách</th>
+              <th scope="col" style="padding: 12px; font-weight: 600">Thời hạn</th>
+              <th scope="col" style="padding: 12px; font-weight: 600; text-align: right">Giá thuê</th>
+              <th scope="col" style="padding: 12px; font-weight: 600; text-align: right">Cọc đang giữ</th>
+              <th scope="col" style="padding: 12px; font-weight: 600">Trạng thái</th>
+              <th scope="col" style="padding: 12px 20px; font-weight: 600"><span style="position: absolute; left: -9999px">Thao tác</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="13">
+              <tr style="border-top: 1px solid #EDF0ED; background: {{r.rowBg}}">
+                <th scope="row" style="text-align: left; padding: 11px 20px; font-weight: 400"><span style="font-weight: 700">{{r.code}}</span> · {{r.tenant}}</th>
+                <td style="padding: 11px 12px">{{r.term}}</td>
+                <td style="padding: 11px 12px; text-align: right">{{r.rent}}</td>
+                <td style="padding: 11px 12px; text-align: right">{{r.deposit}}</td>
+                <td style="padding: 11px 12px"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: {{r.bg}}; color: {{r.fg}}">{{r.state}}</span></td>
+                <td style="padding: 11px 20px; text-align: right"><a href="{{r.href}}" style="font-weight: 600; white-space: nowrap">{{r.action}}</a></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+var ok = { state: 'Đang hiệu lực', bg: '#E2F1ED', fg: '#0B5A4B', rowBg: '#FFFFFF', action: 'Xem', href: 'ContractDetail.dc.html' };
+var soon = { state: 'Hết hạn sau 21 ngày', bg: '#FFF1DC', fg: '#8A4200', rowBg: '#FFFAF1', action: 'Gia hạn', href: 'ContractDetail.dc.html' };
+var out = { state: 'Đã báo trả phòng', bg: '#E8EBE9', fg: '#3D4943', rowBg: '#FFFFFF', action: 'Quyết toán', href: 'Settlement.dc.html' };
+function r(s, code, tenant, term, rent) {
+return { state: s.state, bg: s.bg, fg: s.fg, rowBg: s.rowBg, action: s.action, href: s.href, code: code, tenant: tenant, term: term, rent: rent, deposit: rent };
+}
+return {
+rows: [
+r(soon, 'P.102', 'Vũ Đức Long', '17/12/2025 – 16/12/2026', '5.500.000 ₫'),
+r(out, 'P.201', 'Bùi Gia Huy', '01/03/2026 – 30/11/2026', '6.000.000 ₫'),
+r(ok, 'P.101', 'Nguyễn Hoài An', '01/07/2025 – 30/06/2027', '5.500.000 ₫'),
+r(ok, 'P.103', 'Đỗ Thanh Tâm', '01/04/2026 – 31/03/2027', '5.800.000 ₫'),
+r(ok, 'P.104', 'Lê Thu Hà', '01/09/2026 – 31/08/2027', '5.800.000 ₫'),
+r(ok, 'P.202', 'Phạm Quốc Bảo', '01/06/2026 – 31/05/2027', '6.000.000 ₫'),
+r(ok, 'P.203', 'Hoàng Mai Chi', '01/05/2026 – 30/04/2027', '6.000.000 ₫'),
+r(ok, 'P.204', 'Đặng Anh Tú', '01/02/2026 – 31/01/2027', '6.200.000 ₫'),
+r(ok, 'P.301', 'Trần Minh Khôi', '01/10/2026 – 30/09/2027', '6.500.000 ₫'),
+r(ok, 'P.304', 'Ngô Bảo Trân', '18/11/2026 – 17/11/2027', '6.500.000 ₫'),
+r(ok, 'P.305', 'Lý Nhật Nam', '01/08/2026 – 31/07/2027', '5.800.000 ₫'),
+r(ok, 'Villa', 'Gia đình ông Park', '01/09/2026 – 28/02/2027', '45.000.000 ₫')
+]
+};
+}
+}
+</script>
+</body>
+</html>

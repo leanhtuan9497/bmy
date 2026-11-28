@@ -8,7 +8,7 @@ on:
     branches: [main]
 
 # Pull request: lượt chạy cũ bị hủy khi có lượt mới. Trên main không hủy, các lượt xếp hàng chạy lần lượt,
-# để commit nào trên main cũng có ảnh gắn nhãn mã commit.
+# để lượt chạy trên main không bị hủy giữa chừng (GitHub vẫn chỉ giữ một lượt chờ; xem docs/dich-vu/ci.md).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

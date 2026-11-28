@@ -6,7 +6,9 @@ Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
 
 ## Trạng thái
 
-Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ, và kế hoạch 1. **Chưa có dòng mã nào.** Việc kế tiếp là thực hiện kế hoạch 1.
+Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ. **Kế hoạch 1 đã xây xong** (nền, `libs/events`, `libs/common`, `property-service`, `gateway`, Docker Compose, CI). Việc kế tiếp: chốt các điểm còn mở của dịch vụ Cho thuê rồi viết kế hoạch 2 (leasing-service).
+
+Chạy trên máy: cần JDK 25 và Docker; dùng `./mvnw` (không cần cài Maven). `./mvnw -B verify` chạy toàn bộ test (cần Docker cho Testcontainers). Dựng cả cụm và kiểm từ đầu đến cuối: xem `README.md`.
 
 ## Đọc trước khi làm
 
@@ -16,6 +18,9 @@ Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
 | `docs/superpowers/plans/2026-11-25-ke-hoach-1-nen-va-property-service.md` | Kế hoạch 1 (11 việc): nền, thư viện chung, property-service, gateway, CI. |
 | `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md` | Nghiên cứu vận hành và phần mềm cùng loại; lý do đằng sau nhiều quyết định. |
 | `docs/architecture/kien-truc-he-thong.html` | Sơ đồ kiến trúc và các luồng chính. Mở bằng trình duyệt. |
+| `README.md` | Phiên bản, yêu cầu máy, cách chạy cả cụm, cách chạy test, bảng cổng. |
+| `docs/dich-vu/` | Tài liệu của mã đã xây: `ha-tang.md`, `libs-events.md`, `libs-common.md`, `property-service.md`, `gateway.md`, `ci.md`. Đọc trước khi sửa hoặc dùng lại phần tương ứng. |
+| `docs/nhat-ky-xay-dung.md` | Nhật ký xây dựng: mỗi việc đã làm gì, cách kiểm, quyết định kỹ thuật, chỗ khác kế hoạch, việc còn treo. |
 | `docs/ui-mockups/` | Mã nguồn 33 màn phác (tệp `.dc.html`, chỉ số trong `canvas.json`). |
 | `docs/man-hinh/` | Mỗi màn hình một tệp: mục đích, dữ liệu hiển thị, thao tác, quy tắc, trạng thái lỗi. `du-lieu-mau.md` là kịch bản số liệu chung của mọi màn phác. |
 | `docs/nghiep-vu/` | Mỗi nghiệp vụ một tệp: các bước, trạng thái, quy tắc, sự kiện, ngoại lệ, kiểm thử cần có. |
@@ -53,6 +58,7 @@ Chủ dự án yêu cầu mỗi màn hình và mỗi nghiệp vụ có tài li�
 - Sửa hoặc thêm một màn hình (bản phác hay mã giao diện): sửa tệp tương ứng trong `docs/man-hinh/`, theo khung `docs/man-hinh/MAU-TAI-LIEU.md`. Màn mới thì thêm vào `docs/man-hinh/README.md`.
 - Sửa một quy tắc hay một luồng nghiệp vụ: sửa bản thiết kế trước, rồi tệp tương ứng trong `docs/nghiep-vu/`.
 - Số liệu trên màn phác lấy từ `docs/man-hinh/du-lieu-mau.md`; cần số mới thì thêm vào tệp đó trước.
+- Sửa hoặc thêm mã: cập nhật tệp tương ứng trong `docs/dich-vu/` (API, bảng, sự kiện, cấu hình, mã lỗi) và thêm một mục vào `docs/nhat-ky-xay-dung.md`. Dịch vụ mới thì thêm tệp mới trong `docs/dich-vu/`.
 
 ## Quy ước
 
@@ -78,6 +84,12 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 
 ## Điểm còn mở
 
+- CI (`.github/workflows/ci.yml`) chưa chạy lần nào trên GitHub. Việc cần làm sau khi đẩy nhánh nằm ở `docs/dich-vu/ci.md`: chứng minh đỏ, chứng minh xanh, bật bảo vệ nhánh `main`.
+- Kho lưu tệp: ảnh MinIO chính thức không còn kéo được; máy phát triển đang dùng bản cộng đồng `pgsty/minio`. Phải chốt kho tệp (cho cả máy chủ thật) trước kế hoạch 2, nơi đầu tiên có mã tải tệp.
+- Mục 6.5 của bản thiết kế có thêm một quy tắc ngày 2026-11-28, phát hiện khi xây: bên nhận so số phiên bản theo từng cặp (đối tượng, loại sự kiện). Chủ dự án chưa duyệt riêng.
+- Chưa có thao tác "dùng lại" cho chủ nhà, cơ sở, phòng đã ngừng dùng; chủ dự án cần nói có cần không trước khi nhập dữ liệu thật.
+- Mặc định hiện tại: ai có mã đăng nhập hợp lệ đều qua được lớp bảo mật chung, từng API tự kiểm vai trò. Trước khi dùng thật vai trò `OWNER_VIEWER` và `TENANT` (phần 3, ứng dụng khách thuê) cần chặn mặc định hoặc kiểm `aud`.
+- Việc củng cố thư viện chung phải làm ở đầu kế hoạch 2, trước bên nhận sự kiện đầu tiên: xem mục "Còn treo" cuối `docs/nhat-ky-xay-dung.md`.
 - Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.3, 6.5, 6.6, 6.8, 7.2, 7.4, 8.1, 8.5, 10, 12) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
 - Bảng sự kiện ở mục 6.5 còn thiếu (sự kiện của Bảo trì, mở sổ cho hợp đồng nhập, hóa đơn ghi đảo, thanh toán đã ghi nhận) và nhiều quy tắc của Cho thuê chưa chốt (làm tròn khi chia ngày, hóa đơn kỳ của phòng đã báo trả, trả phòng trước hạn, hợp đồng hết hạn không gia hạn, quyền của nhân viên khi tính lại). Danh sách đầy đủ ở `docs/nghiep-vu/README.md`, mục "Điểm còn mở chung", và cuối từng tệp nghiệp vụ. Cần chốt trước kế hoạch 2.
 - Các màn phác chưa được xem lại bằng mắt sau đợt sửa 2026-11-28 (mới qua kiểm tra cơ học: liên kết, ràng buộc dữ liệu, cú pháp).

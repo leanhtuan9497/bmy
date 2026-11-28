@@ -307,3 +307,34 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Quyết định:** Test cuộc đua dùng `@MockitoSpyBean` và gài trên đối tượng gốc bên trong proxy giao dịch (`AopTestUtils.getUltimateTargetObject`); gài qua proxy thì chính lời gài chạy qua bộ chặn giao dịch (`OutboxPublisher` đòi `MANDATORY` và ném lỗi).
 **Khác với kế hoạch:** Không.
 **Còn treo:** Trên `main`, GitHub chỉ giữ một lượt chờ cho mỗi nhóm `concurrency`: đẩy ba commit liên tiếp thì lượt chờ ở giữa vẫn bị thay bằng lượt mới nhất, nên commit đó không có ảnh riêng. Muốn mọi commit đều có ảnh thì phải bỏ hẳn `concurrency` cho `push` lên `main`.
+
+## Còn treo sau kế hoạch 1 (tổng hợp, 2026-11-28)
+
+Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhánh. Những mục này đã được cân nhắc và để lại có chủ ý.
+
+**Làm ở đầu kế hoạch 2, trước bên nhận sự kiện đầu tiên (củng cố thư viện chung):**
+- Tách điều kiện bật của phần bên nhận: hiện `IdempotentConsumer` và factory hàng đợi lỗi cùng phụ thuộc một điều kiện; dịch vụ đặt `spring.rabbitmq.listener.type=direct` sẽ mất cả hai mà không có báo lỗi.
+- Hàng đợi lỗi chưa có đường phát lại dùng được: nút "Move messages" cần plugin shovel (Compose chưa bật), và chưa có số đo độ sâu hàng đợi lỗi.
+- Tiến trình đẩy sự kiện: thêm `mandatory` và hàm nhận tin bị trả về, để sự kiện không có hàng đợi nào nhận được ghi log và đếm, không mất lặng lẽ; cho tiến trình đẩy một bộ lập lịch riêng, vì hiện nó dùng chung một luồng với mọi việc định kỳ khác.
+- Một dòng bảng chờ gửi luôn bị RabbitMQ từ chối sẽ chặn mọi dòng sau nó; hiện chỉ lộ ra qua số đo. Cần đếm số lần thử hoặc cảnh báo.
+- Chuyển `ConcurrencyHandler` (409 `CONCURRENT_UPDATE`) từ property-service vào `libs/common` để dịch vụ sau dùng chung.
+- Keycloak không tới được: yêu cầu nhận 500 không theo `application/problem+json`; nên là 503. Lỗi đi qua `/error` của máy chủ cũng chưa theo định dạng chung.
+- Viết test đầu cuối cho "sự kiện gửi lại chỉ xử lý một lần" và "sự kiện sai thứ tự giữ bản mới" với bên nhận thật đầu tiên; hiện mới có test ở mức thư viện.
+- Gateway chuyển mọi đường dẫn dưới `/api/<dịch vụ>/**`, kể cả `/actuator/**`; nên thu hẹp còn `/api/<dịch vụ>/v*/**`.
+- Bên nhận không được giả định bản sao của đối tượng cha đã có (sự kiện phòng có thể đến trước sự kiện cơ sở).
+
+**Cần chủ dự án quyết:**
+- Kho lưu tệp cho máy phát triển và máy chủ thật (đang dùng tạm `pgsty/minio`).
+- Có cần thao tác "dùng lại" cho chủ nhà, cơ sở, phòng đã ngừng dùng không.
+- Chống ghi đè khi hai người cùng sửa một bản ghi: hiện chỉ bắt được trong khoảng rất ngắn lúc ghi; muốn bắt cả khi một người mở biểu mẫu lâu thì yêu cầu phải mang số phiên bản.
+- Mỗi commit trên `main` có cần một ảnh riêng không (xem mục trên).
+- Chặn mặc định theo vai trò hoặc kiểm `aud`, trước khi vai trò `OWNER_VIEWER` và `TENANT` dùng thật.
+
+**Để kế hoạch triển khai:**
+- Cơ sở dữ liệu ngừng quá khoảng 6 giây thì mọi sự kiện đang xử lý rơi vào hàng đợi lỗi; cân nhắc thử lại lâu hơn cho lỗi kết nối và đặt cảnh báo.
+- Tiến trình đẩy giữ giao dịch trong lúc chờ mạng (xác nhận tối đa 10 giây, nối tối đa 60 giây).
+- Máy chủ chuyển tiếp đặt trước gateway cần `trusted-proxies`; kiểm tra sẵn sàng (readiness) nên bỏ RabbitMQ, vì dịch vụ vẫn phục vụ được khi RabbitMQ ngừng.
+- Grafana đang cho vào không cần đăng nhập; dấu vết mất khi tắt cụm; ứng dụng chờ bộ thu thập khởi động.
+- Giới hạn 512 MB với `MaxRAMPercentage=75` để lại khoảng 128 MB ngoài heap; theo dõi khi chạy thật.
+
+**Nhỏ, sửa khi tiện:** thông báo kiểm tra đầu vào của `libs/common` còn tiếng Anh; danh sách cắt ở 200 dòng không báo; một số test chưa có (hai luồng cùng ngừng dùng, PUT phòng không đổi gì, thay đồ đạc đồng thời); log test còn cảnh báo của Hibernate (23505) và chữ tiếng Việt vỡ dấu trên console Windows; `argLine` của surefire không có ngoặc kép quanh đường dẫn.

@@ -39,7 +39,8 @@ Bản xem trực tuyến (riêng tư, cần chủ dự án cấp quyền):
 - Dịch vụ: `gateway`, `property-service`, `leasing-service`, `finance-service`, `notification-service`, `maintenance-service`. Đăng nhập qua Keycloak (vai trò `ADMIN`, `STAFF`, `OWNER_VIEWER`, `TENANT`).
 - PostgreSQL: mỗi dịch vụ một database và một tài khoản riêng; thay đổi cấu trúc chỉ qua Flyway.
 - **Các dịch vụ không gọi HTTP lẫn nhau**, chỉ trao đổi sự kiện qua RabbitMQ (exchange `bmy.events`). Sự kiện ghi vào bảng chờ gửi (outbox) cùng giao dịch với dữ liệu; bên nhận phải chịu được sự kiện trùng.
-- Leasing tính "khách nợ gì và vì sao"; Finance giữ hóa đơn, thanh toán và sổ cái ghi kép chỉ thêm, không sửa.
+- Mỗi sự kiện mang mã và số phiên bản của đối tượng; bên nhận bỏ qua bản cũ hơn bản đang giữ. Sự kiện lỗi sau 3 lần thử thì sang hàng đợi lỗi. Dịch vụ giữ dữ liệu gốc có thao tác "phát lại toàn bộ" cho dịch vụ ra đời sau.
+- Leasing tính "khách nợ gì và vì sao", kể cả các khoản của hóa đơn đầu; Finance giữ hóa đơn, thanh toán và sổ cái ghi kép chỉ thêm, không sửa.
 - Chạy bằng Docker Compose trên một máy chủ; chưa dùng Kubernetes.
 
 ## Quy ước
@@ -66,7 +67,9 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 
 ## Điểm còn mở
 
-- Tiền thuê đóng đầu tháng cho tháng sắp ở hay cuối tháng cho tháng đã ở. Thiết kế đang giả định đóng trước.
+- Tiền thuê đóng đầu tháng cho tháng sắp ở hay cuối tháng cho tháng đã ở. Thiết kế đang giả định đóng trước. Cần chốt trước kế hoạch 2.
+- Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.5, 6.6, 6.8, 8.1, 8.5) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
+- Giao diện phác còn thiếu so với bản thiết kế: thao tác ghi đảo, trạng thái lỗi và trống, biên bản bàn giao trên điện thoại, vài biểu mẫu; số liệu mẫu giữa các màn còn lệch nhau.
 - Tên ngân hàng và một tệp sao kê mẫu: cần trước kế hoạch 3 để viết bộ đọc tệp.
 - Nơi đặt kho mã và CI: kế hoạch 1 đang giả định GitHub và GitHub Actions.
 - Pháp lý chưa xác minh, cần hỏi kế toán hoặc luật sư: ngưỡng thuế cho thuê 2026, hóa đơn điện tử, cách tính giá điện cho người thuê theo Nghị định 133/2026, quy định giữ tiền hộ chủ nhà.

@@ -177,10 +177,10 @@ svg .aha { fill: var(--accent); }
       <table>
         <thead><tr><th>Dịch vụ</th><th>Giữ dữ liệu gì</th><th>Phát sự kiện chính</th><th>Nghe sự kiện từ</th></tr></thead>
         <tbody>
-          <tr><td><b>Tài sản</b><br><code>property-service</code></td><td>Chủ nhà, cơ sở, phòng, đồ đạc</td><td>Chủ nhà, cơ sở, phòng được tạo hoặc sửa</td><td>Không</td></tr>
-          <tr><td><b>Cho thuê</b><br><code>leasing-service</code></td><td>Khách, hợp đồng, lịch chiếm chỗ, cấu hình phí, chỉ số, biên bản</td><td>Hợp đồng có hiệu lực, khoản phải thu của kỳ, hợp đồng sắp hết hạn, kết thúc</td><td>Tài sản</td></tr>
-          <tr><td><b>Tài chính</b><br><code>finance-service</code></td><td>Hóa đơn, thanh toán, giao dịch ngân hàng, cọc, chi phí, sổ cái</td><td>Hóa đơn đã phát hành, đã thu đủ, quá hạn, tiền về chưa khớp</td><td>Tài sản, Cho thuê, Bảo trì</td></tr>
-          <tr><td><b>Thông báo</b><br><code>notification-service</code></td><td>Mẫu tin, lịch nhắc, việc cần chú ý</td><td>Không</td><td>Cho thuê, Tài chính, Bảo trì</td></tr>
+          <tr><td><b>Tài sản</b><br><code>property-service</code></td><td>Chủ nhà, cơ sở, phòng, đồ đạc</td><td>Chủ nhà, cơ sở, phòng được tạo hoặc sửa; đồ đạc được thay</td><td>Cho thuê</td></tr>
+          <tr><td><b>Cho thuê</b><br><code>leasing-service</code></td><td>Khách, hợp đồng, lịch chiếm chỗ, cấu hình phí, chỉ số, biên bản</td><td>Hợp đồng được tạo hoặc sửa, có hiệu lực, khoản phải thu của kỳ, sắp hết hạn, quyết toán trả phòng đã chốt</td><td>Tài sản, Tài chính</td></tr>
+          <tr><td><b>Tài chính</b><br><code>finance-service</code></td><td>Hóa đơn, thanh toán, giao dịch ngân hàng, cọc, chi phí, sổ cái</td><td>Hóa đơn nháp đã tạo, đã phát hành, đã thu đủ, quá hạn, tiền về chưa khớp, cọc đã xử lý xong</td><td>Tài sản, Cho thuê, Bảo trì</td></tr>
+          <tr><td><b>Thông báo</b><br><code>notification-service</code></td><td>Mẫu tin, lịch nhắc, việc cần chú ý</td><td>Không</td><td>Tài sản, Cho thuê, Tài chính, Bảo trì</td></tr>
           <tr><td><b>Bảo trì</b><br><code>maintenance-service</code></td><td>Sự cố, người xử lý, lịch sử theo phòng</td><td>Sự cố mới, sự cố đã đóng kèm chi phí</td><td>Tài sản, Cho thuê</td></tr>
         </tbody>
       </table>
@@ -274,7 +274,7 @@ svg .aha { fill: var(--accent); }
           <text class="w" x="860" y="162" text-anchor="middle">Bị đẩy trùng: chỉ chạy một lần</text>
         </svg>
       </div>
-      <figcaption>Ba dòng chữ màu là ba tình huống hỏng hóc và điều xảy ra khi đó. Đây là lý do một hóa đơn không bao giờ bị thiếu hay bị tạo hai lần dù một dịch vụ khởi động lại giữa chừng.</figcaption>
+      <figcaption>Ba dòng chữ màu là ba tình huống hỏng hóc và điều xảy ra khi đó. Đây là lý do một hóa đơn không bao giờ bị thiếu hay bị tạo hai lần dù một dịch vụ khởi động lại giữa chừng. Ngoài ra: mỗi sự kiện mang số phiên bản của đối tượng, nên bản sửa cũ đến muộn không đè bản mới; sự kiện xử lý lỗi sau 3 lần thử được chuyển sang hàng đợi lỗi để không làm kẹt các sự kiện sau; dịch vụ ra đời sau được nạp dữ liệu cũ bằng thao tác phát lại toàn bộ.</figcaption>
     </figure>
   </section>
 
@@ -344,7 +344,8 @@ svg .aha { fill: var(--accent); }
       <li><b>3. Tài chính</b><small>Hóa đơn, thu tiền, đối soát, cọc, chi phí, sổ cái.</small></li>
       <li><b>4. Thông báo</b><small>Gửi tin, lịch nhắc, việc cần chú ý.</small></li>
       <li><b>5. Bảo trì</b><small>Khách báo sự cố, giao việc, lịch sử theo phòng.</small></li>
-      <li><b>6. Giao diện web</b><small>14 màn hình đã phác.</small></li>
+      <li><b>6. Giao diện web</b><small>28 màn hình đã phác.</small></li>
+      <li><b>7. Triển khai</b><small>Máy chủ thật, HTTPS, sao lưu, triển khai tự động. Viết khi có máy chủ.</small></li>
     </ol>
   </section>
 </div>

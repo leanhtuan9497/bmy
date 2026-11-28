@@ -1,7 +1,8 @@
 # Thiết kế: kiến trúc hệ thống và phần 1 (nền + cho thuê dài hạn)
 
 Ngày: 2026-11-25
-Trạng thái: chủ dự án đã duyệt ngày 2026-11-25 ("cũng tương đối rồi"). Còn hai điểm mở: tiền thuê đóng trước hay đóng sau (đang để đóng trước), và tên ngân hàng nhận tiền.
+Trạng thái: chủ dự án đã duyệt ngày 2026-11-25 ("cũng tương đối rồi"). Còn hai điểm mở: tiền thuê đóng trước hay đóng sau (đang để đóng trước; cần chốt trước kế hoạch 2), và tên ngân hàng nhận tiền (cần trước kế hoạch 3).
+Sửa ngày 2026-11-28 sau một vòng rà soát: thêm mục 6.8, sửa 6.3, 6.5, 6.6, 7.2, 7.4, 8.1, 8.5, 10 và 12. Các chỗ sửa đều là đề xuất của người viết, chủ dự án chưa duyệt riêng.
 Tài liệu nghiên cứu đi kèm: `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md`
 
 Quy ước trong tài liệu: mục nào ghi **(đã chốt)** là do chủ dự án quyết định trong buổi trao đổi. Mục nào ghi **(đề xuất)** là lựa chọn của người viết, chủ dự án chưa xác nhận riêng từng mục và có thể sửa.
@@ -82,7 +83,7 @@ Kiến trúc ở mục 6 áp dụng cho cả bốn phần. Phần 2–4 sẽ có
 
 Trong hướng B có hai cách triển khai: một ứng dụng chia module sẵn sàng tách (Spring Modulith), hoặc microservice thật ngay từ đầu.
 
-**Đã chốt:** hướng B, backend Java, **microservice thật ngay từ đầu**, giao diện React hoặc Angular. Người viết đã đề xuất hướng A, rồi đề xuất cách chia module trước khi tách, vì chỉ có một người làm; chủ dự án chọn microservice sau khi nghe đánh đổi. Thiết kế dưới đây theo lựa chọn đó và giữ số dịch vụ ít để giảm chi phí vận hành.
+**Đã chốt:** hướng B, backend Java, **microservice thật ngay từ đầu**, giao diện React và TypeScript. Người viết đã đề xuất hướng A, rồi đề xuất cách chia module trước khi tách, vì chỉ có một người làm; chủ dự án chọn microservice sau khi nghe đánh đổi. Thiết kế dưới đây theo lựa chọn đó và giữ số dịch vụ ít để giảm chi phí vận hành.
 
 ### 6.2 Nguyên tắc cắt dịch vụ
 
@@ -95,11 +96,12 @@ Ranh giới dịch vụ đi theo ranh giới giao dịch. Những thứ phải t
 
 | Dịch vụ | Trách nhiệm |
 |---|---|
-| `gateway` | Cổng vào duy nhất. Kiểm tra đăng nhập, định tuyến, mở đường công khai cho trang hóa đơn và cho thông báo từ ngân hàng |
+| `gateway` | Cổng vào duy nhất. Kiểm tra đăng nhập, định tuyến, mở nhóm đường công khai cho chức năng của khách (trang hóa đơn, báo sự cố). Chỉ kiểm tra mã đăng nhập có hợp lệ; kiểm tra vai trò thuộc về từng dịch vụ |
 | `property-service` (Tài sản) | Chủ nhà, cơ sở, phòng, danh mục đồ đạc của phòng |
 | `leasing-service` (Cho thuê) | Khách thuê, hợp đồng, lịch chiếm chỗ, cấu hình phí, chỉ số điện nước, biên bản bàn giao, tính các khoản phải thu mỗi kỳ. Phần 2 thêm booking ngắn hạn vào đây |
 | `finance-service` (Tài chính) | Hóa đơn, thanh toán, đối soát chuyển khoản, cọc, chi phí, sổ cái |
 | `notification-service` (Thông báo) | Gửi tin cho khách (email trước, Zalo sau), danh sách việc cần chú ý cho người vận hành |
+| `maintenance-service` (Bảo trì) | Sự cố khách báo, giao việc, chi phí sửa, lịch sử theo phòng. Thuộc phần 1b (mục 11b) |
 | Keycloak | Đăng nhập và vai trò. Dùng sản phẩm có sẵn, không tự viết |
 | `web` | Giao diện React |
 
@@ -119,7 +121,7 @@ Báo cáo tổng hợp **(đề xuất)**: phần 1 không có dịch vụ báo 
 - **Theo dõi:** OpenTelemetry, kèm bộ Grafana để xem log, số đo và đường đi của yêu cầu.
 - **Chạy thật:** Docker Compose trên một máy chủ thuê, phía trước là một máy chủ chuyển tiếp lo HTTPS. Sao lưu database hàng đêm ra kho lưu trữ.
 - **CI/CD (đề xuất):** mỗi lần đẩy mã, hệ thống tự chạy kiểm thử, dựng cả cụm bằng Docker Compose để chạy thử, rồi đóng ảnh Docker của từng dịch vụ. Triển khai lên máy chủ thật là một kế hoạch riêng, làm khi có máy chủ.
-- **Giao diện:** React **(đề xuất; chủ dự án nói React hoặc Angular đều được)**, TypeScript, Vite, cài được lên màn hình điện thoại. Thư viện giao diện chọn ở bước thiết kế giao diện.
+- **Giao diện:** React và TypeScript **(đã chốt)**, Vite, cài được lên màn hình điện thoại. Thư viện giao diện chọn ở bước thiết kế giao diện.
 
 ### 6.5 Giao tiếp giữa các dịch vụ
 
@@ -127,28 +129,39 @@ Báo cáo tổng hợp **(đề xuất)**: phần 1 không có dịch vụ báo 
 - **Không đồng bộ (sự kiện):** mọi phối hợp giữa các dịch vụ đi qua RabbitMQ.
 - **Không mất sự kiện:** dịch vụ ghi sự kiện vào bảng chờ gửi trong cùng giao dịch với dữ liệu nghiệp vụ; một tiến trình nền đẩy sang RabbitMQ và đánh dấu đã gửi.
 - **Chịu được sự kiện trùng:** bên nhận lưu mã sự kiện đã xử lý; nhận lại thì bỏ qua.
-- **Bản sao dữ liệu tham chiếu:** Cho thuê và Tài chính giữ bản sao tối thiểu của phòng, cơ sở, chủ nhà (mã, tên, thuộc chủ nào), cập nhật qua sự kiện từ Tài sản. Tài chính giữ ảnh chụp tên khách và tên phòng trên từng hóa đơn tại thời điểm phát hành.
-- **Định dạng sự kiện:** JSON có số phiên bản, khai báo trong một module dùng chung.
+- **Bản sao dữ liệu tham chiếu:** dịch vụ nào cần dữ liệu của dịch vụ khác thì giữ một bản sao tối thiểu, cập nhật qua sự kiện. Cho thuê, Tài chính, Thông báo và Bảo trì giữ bản sao phòng, cơ sở, chủ nhà (mã, tên, địa chỉ, thuộc chủ nào) từ Tài sản. Cho thuê giữ thêm danh mục đồ đạc của phòng để làm mẫu biên bản. Thông báo và Bảo trì giữ bản sao hợp đồng đang chạy (phòng, tên khách, điện thoại, email) từ Cho thuê. Tài chính giữ ảnh chụp tên khách và tên phòng trên từng hóa đơn tại thời điểm phát hành.
+- **Định dạng sự kiện:** JSON có số phiên bản, khai báo trong một module dùng chung. Mỗi sự kiện mang mã của đối tượng nó nói về và số phiên bản của đối tượng đó, tăng dần sau mỗi lần sửa.
+- **Thứ tự:** RabbitMQ không bảo đảm thứ tự. Bên nhận so số phiên bản của đối tượng: sự kiện cũ hơn bản đang giữ thì bỏ qua. Vì vậy sự kiện loại "được tạo, sửa" luôn mang toàn bộ trạng thái hiện tại, không mang phần thay đổi.
+- **Nạp bù cho dịch vụ ra đời sau:** sự kiện phát đi khi chưa có ai nghe sẽ không được giữ lại. Mỗi dịch vụ giữ dữ liệu gốc có một thao tác "phát lại toàn bộ" (chỉ quản trị gọi được), phát lại trạng thái hiện tại của mọi đối tượng. Khi đưa một dịch vụ mới vào chạy, bước đầu tiên là gọi thao tác này ở các dịch vụ nó nghe. Nhờ quy tắc thứ tự ở trên, phát lại nhiều lần không gây hại.
+- **Sự kiện xử lý lỗi:** bên nhận thử lại vài lần, vẫn lỗi thì chuyển sự kiện sang hàng đợi lỗi riêng của nó và xử lý tiếp các sự kiện sau. Sự kiện trong hàng đợi lỗi không tự mất; người vận hành xem, sửa nguyên nhân rồi cho chạy lại.
+- **Phát hiện lệch:** hệ thống đo số sự kiện đang chờ gửi, tuổi của sự kiện chờ lâu nhất và số sự kiện trong hàng đợi lỗi; vượt ngưỡng thì cảnh báo. Riêng tiền: khi chốt kỳ, Cho thuê phát kèm số hợp đồng đã tính; Tài chính so với số hóa đơn nháp đã tạo, lệch thì tạo việc cần chú ý.
 
 Các sự kiện chính của phần 1:
 
 | Sự kiện | Phát từ | Ai nghe, để làm gì |
 |---|---|---|
-| Chủ nhà / cơ sở / phòng được tạo, sửa | Tài sản | Cho thuê, Tài chính cập nhật bản sao |
-| Hợp đồng có hiệu lực | Cho thuê | Tài chính tạo yêu cầu thu cọc và hóa đơn đầu; Thông báo tạo việc "đăng ký tạm trú" |
+| Chủ nhà / cơ sở / phòng được tạo, sửa | Tài sản | Cho thuê, Tài chính, Thông báo, Bảo trì cập nhật bản sao |
+| Đồ đạc của phòng được thay | Tài sản | Cho thuê cập nhật mẫu biên bản |
+| Hợp đồng được tạo, sửa (kèm tên, điện thoại, email khách) | Cho thuê | Thông báo, Bảo trì cập nhật bản sao; Tài sản biết phòng nào đang có hợp đồng để chặn việc ngừng dùng |
+| Hợp đồng có hiệu lực, kèm các khoản của hóa đơn đầu | Cho thuê | Tài chính tạo yêu cầu thu cọc và hóa đơn đầu; Thông báo tạo việc "đăng ký tạm trú" |
+| Tạm trú đã đăng ký | Cho thuê | Thông báo đóng việc "đăng ký tạm trú" |
+| Đến ngày đọc đồng hồ / kỳ đã chốt | Cho thuê | Thông báo mở và đóng việc "đọc đồng hồ", "chốt kỳ" |
 | Khoản phải thu của kỳ đã chốt | Cho thuê | Tài chính tạo hóa đơn |
 | Hợp đồng sắp hết hạn | Cho thuê | Thông báo tạo việc cần chú ý |
-| Hợp đồng kết thúc, kèm quyết toán | Cho thuê | Tài chính tạo hóa đơn cuối và phiếu xử lý cọc |
-| Hóa đơn đã phát hành | Tài chính | Thông báo gửi cho khách |
+| Quyết toán trả phòng đã chốt | Cho thuê | Tài chính tạo hóa đơn cuối và phiếu xử lý cọc; Thông báo tạo việc "cọc chờ hoàn" |
+| Cọc đã xử lý xong (đã hoàn, hoặc khách đã đóng đủ phần thiếu) | Tài chính | Cho thuê chuyển hợp đồng sang đã kết thúc; Thông báo đóng việc "cọc chờ hoàn" |
+| Hóa đơn nháp đã tạo | Tài chính | Thông báo mở việc "hóa đơn chờ phát hành" |
+| Hóa đơn đã phát hành | Tài chính | Thông báo gửi cho khách, đóng việc "hóa đơn chờ phát hành" |
 | Hóa đơn đã thu đủ / quá hạn | Tài chính | Thông báo cập nhật việc cần chú ý, nhắc khách |
 | Tiền về chưa khớp được | Tài chính | Thông báo tạo việc "cần đối soát" |
 
 ### 6.6 Đăng nhập và phân quyền
 
-- Keycloak phát mã đăng nhập; cổng và từng dịch vụ đều kiểm tra.
-- Vai trò phần 1: quản trị (mọi quyền), nhân viên (mọi cơ sở, không sửa cấu hình và không ghi đảo sổ).
-- Vai trò chủ nhà (chỉ xem) được khai báo sẵn nhưng chưa có màn hình; làm ở phần 3.
-- Mọi thao tác ghi lại ai làm, lúc nào.
+- Keycloak phát mã đăng nhập. Cổng và từng dịch vụ đều kiểm tra mã có hợp lệ; kiểm tra vai trò chỉ làm ở từng dịch vụ.
+- Vai trò phần 1: quản trị (mọi quyền), nhân viên (mọi cơ sở, làm mọi việc hằng ngày, không sửa cấu hình và không ghi đảo sổ).
+- "Cấu hình" gồm: chủ nhà, cơ sở, phòng và giá niêm yết, cấu hình phí và chu kỳ, lịch nhắc, mẫu hợp đồng, tài khoản nhận tiền. Nhân viên sửa được danh mục đồ đạc của phòng, vì đó là việc hằng ngày.
+- Vai trò chủ nhà (chỉ xem) và khách thuê được khai báo sẵn trong Keycloak nhưng chưa dùng; chủ nhà làm ở phần 3, khách thuê làm khi có ứng dụng cho người thuê. Phần 3 sẽ gắn tài khoản chủ nhà với bản ghi chủ nhà bằng mã người dùng của Keycloak.
+- Mọi thao tác ghi lại ai làm, lúc nào (người tạo, người sửa cuối). Lịch sử từng lần sửa chưa có ở phần 1; riêng tiền thì sổ cái đã là lịch sử đầy đủ.
 
 ### 6.7 Quy ước chung
 
@@ -156,11 +169,20 @@ Các sự kiện chính của phần 1:
 - **Thời gian:** múi giờ Việt Nam. Ngày của hợp đồng và kỳ hóa đơn là ngày lịch, không kèm giờ.
 - **Ngôn ngữ:** giao diện quản trị tiếng Việt, mã nguồn chuẩn bị sẵn cho đa ngôn ngữ. Trang hóa đơn công khai hiển thị song ngữ Việt–Anh, vì khách thuê có thể là người nước ngoài.
 
+### 6.8 Việc định kỳ, tệp và tài nguyên (đề xuất)
+
+- **Việc định kỳ:** mỗi dịch vụ tự chạy việc định kỳ của mình (chuyển hóa đơn sang quá hạn ở Tài chính; nhắc đóng tiền ở Thông báo; cảnh báo hợp đồng sắp hết và nhắc ngày đọc đồng hồ ở Cho thuê). Việc chạy mỗi giờ và tự hỏi "hôm nay còn gì chưa làm", nên máy chủ tắt vài giờ rồi bật lại vẫn làm bù, và chạy hai lần không sinh trùng. Mọi container đặt múi giờ `Asia/Ho_Chi_Minh`.
+- **Tệp:** một kho lưu trữ, mỗi dịch vụ một tiền tố và một tài khoản riêng; dịch vụ này không đọc tệp của dịch vụ khác. Tệp được sao lưu hàng đêm cùng database. Kho dùng cho máy chủ thật chọn ở kế hoạch triển khai.
+- **Tải lên không cần đăng nhập** (ảnh báo sự cố): mỗi ảnh tối đa 5 MB, chỉ nhận ảnh JPEG, PNG, HEIC, tối đa 5 ảnh mỗi lần báo và 10 lần báo mỗi ngày cho một đường link. Đường link theo hợp đồng hết hiệu lực 30 ngày sau khi hợp đồng kết thúc.
+- **Dọn dẹp:** sự kiện đã gửi xóa sau 7 ngày; dấu "đã xử lý" ở bên nhận xóa sau 30 ngày.
+- **Ràng buộc qua nhiều dịch vụ:** không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng. Tài sản biết điều đó nhờ bản sao hợp đồng từ Cho thuê. Bản sao có thể chậm vài giây, nên Cho thuê cũng từ chối kích hoạt hợp đồng trên phòng đã ngừng dùng.
+- **Máy chủ:** cả cụm (năm dịch vụ, cổng, Keycloak, PostgreSQL, RabbitMQ, kho tệp, bộ theo dõi) ước cần 6 đến 7,5 GB bộ nhớ; đây là ước lượng thô, chưa đo. Máy chủ tối thiểu 8 GB, nên dùng 16 GB. Mỗi container có giới hạn bộ nhớ.
+
 ## 7. Phần 1: mô hình dữ liệu
 
 ### 7.1 Tài sản
 
-- **Chủ nhà:** tên, loại (chính chủ dự án hoặc chủ bên ngoài), liên hệ, tài khoản ngân hàng nhận tiền.
+- **Chủ nhà:** tên, loại (chính chủ dự án hoặc chủ bên ngoài), liên hệ, tài khoản ngân hàng của chủ nhà. Tài khoản này để trả tiền cho chủ nhà ở phần 3; tài khoản thu tiền của khách cấu hình ở Tài chính (mục 8.3).
 - **Cơ sở:** thuộc một chủ nhà; tên, loại (tòa apartment, villa), địa chỉ.
 - **Phòng (đơn vị cho thuê):** thuộc một cơ sở; mã, tên, loại (phòng trong tòa nhà, nguyên villa), tầng, diện tích, giá thuê niêm yết, đang dùng hay ngừng.
 - **Đồ đạc của phòng:** danh sách đơn giản (tên, số lượng, tình trạng), dùng làm mẫu cho biên bản bàn giao.
@@ -171,7 +193,7 @@ Villa là một đơn vị cho thuê duy nhất **(đã chốt: cho thuê nguyê
 
 - **Khách thuê:** họ tên, điện thoại, email, số giấy tờ, ảnh giấy tờ, ngày sinh, quốc tịch.
 - **Hợp đồng:** một phòng, một khách đứng tên, danh sách người ở cùng, ngày bắt đầu, ngày kết thúc (có thể để trống nếu không thời hạn), số tiền cọc, điều khoản phí, tệp hợp đồng đã ký, trạng thái tạm trú (chưa, đã đăng ký, ngày đăng ký).
-  - Trạng thái: nháp → có hiệu lực → đã báo kết thúc → đã kết thúc; hoặc hủy khi còn nháp.
+  - Trạng thái: nháp → có hiệu lực → đã báo kết thúc → chờ xử lý cọc → đã kết thúc; hoặc hủy khi còn nháp.
   - Hạn đóng tiền lấy theo cấu hình của cơ sở; hợp đồng không có ngày thanh toán riêng **(đề xuất)**.
   - Cọc thu trước khi khách vào; với thuê dài hạn, cọc bằng một tháng tiền thuê và tiền thuê đóng theo từng tháng **(đã chốt)**. Hệ thống điền sẵn số cọc bằng một tháng tiền thuê và cho sửa trên từng hợp đồng.
 - **Giá thuê theo giai đoạn:** giá thuê có ngày bắt đầu áp dụng, để tăng giá hoặc gia hạn không làm mất lịch sử.
@@ -204,7 +226,7 @@ Mỗi khoản phí có một kiểu tính:
   - Trạng thái: nháp → đã phát hành → thu một phần → đã thu đủ; quá hạn khi qua hạn mà chưa đủ. Hóa đơn nháp chưa sinh bút toán và có thể bị thay thế. Hóa đơn đã phát hành chỉ hủy được bằng cách ghi đảo, không xóa.
 - **Dòng hóa đơn:** loại khoản, diễn giải, số lượng, đơn giá, thành tiền; với khoản theo đồng hồ thì kèm chỉ số đầu, chỉ số cuối.
 - **Thanh toán:** số tiền, hình thức (chuyển khoản, tiền mặt), thời điểm, phân bổ vào hóa đơn nào.
-- **Giao dịch ngân hàng:** bản ghi gốc từ nhà cung cấp, mã giao dịch, số tiền, nội dung, trạng thái khớp.
+- **Giao dịch ngân hàng:** dòng gốc đọc từ tệp sao kê (hoặc từ một nguồn tự động cắm thêm sau này), nguồn, mã giao dịch, số tiền, nội dung, trạng thái khớp.
 - **Cọc:** theo hợp đồng; các biến động gồm nhận, trừ (kèm lý do), hoàn.
 - **Chi phí:** số tiền, ngày, loại, gắn với phòng hoặc cơ sở (suy ra chủ nhà), ảnh chứng từ.
 - **Sổ cái:** ghi kép, chỉ thêm. Mỗi bút toán gắn phòng, cơ sở, chủ nhà khi có. Các tài khoản tối thiểu: phải thu của khách, tiền mặt và ngân hàng, doanh thu, cọc đang giữ (nợ phải trả), tiền khách trả thừa (nợ phải trả), chi phí.
@@ -216,7 +238,7 @@ Mỗi khoản phí có một kiểu tính:
 
 1. Tạo khách thuê, tạo hợp đồng nháp cho một phòng.
 2. Kích hoạt hợp đồng: hệ thống ghi dòng lịch chiếm chỗ. Nếu chồng thời gian, cơ sở dữ liệu từ chối và người dùng thấy báo lỗi rõ ràng.
-3. Tài chính nhận sự kiện, tạo hóa đơn đầu gồm tiền cọc và tiền thuê từ ngày bắt đầu đến hết tháng cuối cùng mà chu kỳ hàng tháng đã chạy qua. Ví dụ: cơ sở phát hành ngày 26; khách vào ngày 10 thì hóa đơn đầu tính đến hết tháng đó; khách vào ngày 28 thì hóa đơn đầu tính đến hết tháng sau, vì chu kỳ của tháng sau đã chạy rồi. Tháng không trọn tính theo số ngày ở chia số ngày của tháng đó **(đề xuất)**.
+3. Cho thuê tính các khoản của hóa đơn đầu và gửi kèm sự kiện "hợp đồng có hiệu lực"; Tài chính chỉ tạo hóa đơn từ các khoản đó, không tự tính. Hóa đơn đầu gồm tiền cọc và tiền thuê từ ngày bắt đầu đến hết tháng cuối cùng mà chu kỳ hàng tháng đã chạy qua. Ví dụ: cơ sở phát hành ngày 26; khách vào ngày 10 thì hóa đơn đầu tính đến hết tháng đó; khách vào ngày 28 thì hóa đơn đầu tính đến hết tháng sau, vì chu kỳ của tháng sau đã chạy rồi. Tháng không trọn tính theo số ngày ở chia số ngày của tháng đó **(đề xuất)**.
 4. Lập biên bản nhận phòng: đồ đạc, ảnh, chỉ số điện nước đầu.
 5. Việc "đăng ký tạm trú" xuất hiện trong danh sách cần chú ý cho đến khi được đánh dấu xong.
 
@@ -279,8 +301,9 @@ Nội dung một hóa đơn tháng **(đề xuất, cần chủ dự án xác nh
 1. Ghi nhận báo trả phòng và ngày ra.
 2. Ngày ra: lập biên bản trả phòng, so với biên bản nhận phòng, đọc chỉ số cuối.
 3. Cho thuê tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, các khoản bồi thường nhập tay.
-4. Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách (hoặc khách đóng thêm nếu thiếu).
-5. Ghi nhận hoàn cọc, hợp đồng chuyển đã kết thúc, dòng lịch đóng lại ở ngày ra, phòng trống từ hôm sau.
+4. Người vận hành chốt quyết toán. Trong cùng một giao dịch, Cho thuê đóng dòng lịch ở ngày ra (phòng trống từ hôm sau, không chờ hoàn cọc), chuyển hợp đồng sang "chờ xử lý cọc" và phát sự kiện "quyết toán trả phòng đã chốt".
+5. Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách (hoặc khách đóng thêm nếu thiếu).
+6. Người vận hành ghi nhận đã hoàn cọc (hoặc khách đóng đủ phần thiếu). Tài chính phát sự kiện "cọc đã xử lý xong"; Cho thuê nhận và chuyển hợp đồng sang đã kết thúc.
 
 ### 8.6 Danh sách cần chú ý
 
@@ -305,6 +328,14 @@ Các điểm này không chặn việc xây phần 1, nhưng chủ dự án nên
 - Nghĩa vụ hóa đơn điện tử.
 - Cách tính giá điện cho người thuê theo Nghị định 133/2026.
 - Quy định về việc giữ tiền hộ chủ nhà (liên quan phần 3).
+- Nghĩa vụ bảo vệ dữ liệu cá nhân khi lưu ảnh giấy tờ của khách.
+- Quy định khai báo tạm trú cho khách thuê là người nước ngoài.
+
+Cần tra cứu kỹ thuật trước khi dùng, người viết chưa xác minh:
+
+- Giới hạn độ dài nội dung chuyển khoản trong mã VietQR. Con số 19 ký tự ở mục 8.3 chưa có nguồn.
+- Ngân hàng có thêm chữ vào đầu hoặc cắt bớt nội dung chuyển khoản không; điều này quyết định quy tắc khớp "chứa đúng một mã hóa đơn" có chạy được không.
+- Số hiệu "Nghị định 133/2026" ở trên: người viết chưa đối chiếu với văn bản gốc.
 
 ## 11. Thứ tự xây và phần để lại cho người xây
 
@@ -334,7 +365,7 @@ Chủ dự án đã đồng ý cả tám mục dưới đây ("1 đến 8 đi").
 | 5 | Đọc chỉ số từ ảnh đồng hồ để đối chiếu với số nhập tay | Cho thuê | Một sản phẩm Việt Nam đã làm; giảm nhập sai. Cần thử độ chính xác trước |
 | 6 | Biên bản bàn giao: ảnh theo từng khu vực có dấu thời gian, khách ký trên màn hình, khóa sau khi ký, so sánh nhận và trả cạnh nhau | Cho thuê | Là bằng chứng khi trừ cọc |
 | 7 | Tạo tệp hợp đồng từ mẫu, điền sẵn thông tin khách và phòng | Cho thuê | Người dùng phần mềm khác phàn nàn phải làm tay từng phòng |
-| 8 | Khách báo sự cố kèm ảnh qua đường link, theo dõi trạng thái xử lý | Dịch vụ mới hoặc Cho thuê | Tính năng chung của mọi sản phẩm cùng loại; hiện chưa có trong bốn phần |
+| 8 | Khách báo sự cố kèm ảnh qua đường link, theo dõi trạng thái xử lý | Bảo trì (`maintenance-service`) | Tính năng chung của mọi sản phẩm cùng loại; hiện chưa có trong bốn phần |
 
 Cách xếp **(đề xuất)**:
 
@@ -358,7 +389,7 @@ Chủ dự án có thể làm ứng dụng cho người thuê trong tương lai.
 
 - Các chức năng dành cho khách (xem hóa đơn, báo sự cố, xem trạng thái) nằm trên một nhóm đường dẫn riêng ở cổng, tách khỏi nhóm của người vận hành.
 - Mỗi khách thuê là một bản ghi riêng có số điện thoại, nên sau này gắn được với một tài khoản đăng nhập mà không phải đổi dữ liệu.
-- Keycloak thêm vai trò khách thuê khi làm ứng dụng; các đường link công khai hiện tại vẫn dùng song song.
+- Vai trò khách thuê đã khai báo sẵn trong Keycloak, bắt đầu dùng khi làm ứng dụng; các đường link công khai hiện tại vẫn dùng song song.
 
 ## 11c. Phác thảo giao diện
 
@@ -408,9 +439,10 @@ Các màn hình cho biết API cần trả về những gì. Kế hoạch xây b
   /leasing-service
   /finance-service
   /notification-service
+  /maintenance-service
 /libs
   /events        định nghĩa sự kiện dùng chung
-  /common        bảng chờ gửi, chống trùng, lưu tệp, bảo mật
+  /common        bảng chờ gửi, chống trùng, hàng đợi lỗi, lưu tệp, bảo mật
 /web             giao diện React
 /infra           Docker Compose, Keycloak, RabbitMQ, PostgreSQL, theo dõi
 /docs

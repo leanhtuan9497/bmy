@@ -16,7 +16,7 @@ Mọi cổng chỉ mở trên `127.0.0.1`, không mở ra mạng ngoài.
 | Dịch vụ | Ảnh | Cổng trên máy | Giới hạn bộ nhớ | Ghi chú |
 |---|---|---|---|---|
 | postgres | `postgres:18-alpine` | 5432 | 512m | Sáu database và sáu tài khoản cùng tên: `property_db`, `leasing_db`, `finance_db`, `notification_db`, `maintenance_db`, `keycloak_db`. Tài khoản chỉ vào được database của mình. |
-| rabbitmq | `rabbitmq:4.4-management-alpine` | 5672, 15672 (quản trị) | 512m | Exchange `bmy.events` do ứng dụng khai báo. |
+| rabbitmq | `rabbitmq:4.4-management-alpine` | 5672, 15672 (quản trị) | 512m | Exchange `bmy.events` do ứng dụng khai báo. Plugin bật theo tệp `infra/rabbitmq/enabled_plugins` (gắn chỉ đọc vào `/etc/rabbitmq/enabled_plugins`): `rabbitmq_management`, `rabbitmq_shovel`, `rabbitmq_shovel_management`. Shovel cho nút "Move messages" trên trang hàng đợi, dùng để phát lại hàng đợi lỗi (xem `libs-common.md`). Kiểm: `docker compose -f infra/docker-compose.infra.yml exec rabbitmq rabbitmq-plugins list -e`. |
 | keycloak | `quay.io/keycloak/keycloak:26.8.2` | 8081 (trong mạng Docker: `keycloak:8080`) | 1g | Realm `bmy`, chế độ `start-dev`. |
 | minio | `pgsty/minio@sha256:b6bf...2372` (tag `RELEASE.2026-08-04T00-00-00Z`) | 9000 (S3), 9001 (giao diện) | 512m | Bucket `bmy-files`. Fork cộng đồng, vì `minio/minio` không còn trên Docker Hub; ghim theo digest vì tag của fork có thể bị đẩy lại. |
 | otel-collector | `otel/opentelemetry-collector:0.166.0` | 4318 (OTLP HTTP) | 128m | Nhận dấu vết và số đo, chuyển đi. Cấu hình `infra/otel/collector.yaml`. |

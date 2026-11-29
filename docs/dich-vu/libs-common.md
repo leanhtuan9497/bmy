@@ -104,7 +104,14 @@ Mỗi ngày (mặc định 3 giờ 30 sáng giờ Việt Nam) xóa dòng đã g�
 
 ## Bên nhận: chống trùng, bỏ bản cũ, hàng đợi lỗi
 
-Tự cấu hình bởi `ConsumerAutoConfiguration` (gói `vn.bmy.common.inbox`).
+Tự cấu hình bởi hai lớp trong gói `vn.bmy.common.inbox`, bật độc lập:
+
+| Lớp | Bật khi | Bean |
+|---|---|---|
+| `ConsumerAutoConfiguration` | có `JdbcTemplate` và `TransactionTemplate` (không cần RabbitMQ) | `IdempotentConsumer`, `InboxCleanup` |
+| `ListenerContainerAutoConfiguration` | có `ConnectionFactory` của Spring AMQP (sau `RabbitAutoConfiguration`) | `bmyListenerContainerFactory`, `RabbitListenerConfigurer` (đặt factory mặc định), `DeadLetterMetrics` |
+
+Chỉ hỗ trợ `spring.rabbitmq.listener.type=simple` (mặc định của Spring Boot). Đặt kiểu khác (`direct`, `stream`) thì ứng dụng không khởi động, lỗi: `bmy-common chỉ hỗ trợ spring.rabbitmq.listener.type=simple (đang đặt direct): factory thử lại và hàng đợi lỗi dựng trên SimpleRabbitListenerContainerFactory.` Kiểm bằng chính thuộc tính, vì Spring Boot 4.2 dựng `SimpleRabbitListenerContainerFactoryConfigurer` với mọi kiểu listener.
 
 ### Viết một bên nhận
 
@@ -194,10 +201,18 @@ Nguyên nhân lỗi không đi theo tin (lời từ chối không mang được 
 
 Người vận hành:
 - Xem: trang quản trị RabbitMQ (cổng 15672) → Queues → `<queueName>.dlq` → "Get messages", chọn Ack mode "Nack message requeue true" để chỉ xem, tin vẫn nằm lại.
-- Phát lại (sau khi đã sửa nguyên nhân): chuyển tin từ `<queueName>.dlq` về `<queueName>`. Cách dễ nhất là nút "Move messages" trên trang hàng đợi, cần bật plugin shovel trong container: `rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`. Tin phát lại có cùng `eventId`; vì lần trước lỗi nên không có dấu trong `processed_event`, nó được xử lý bình thường.
+- Phát lại (sau khi đã sửa nguyên nhân): trang quản trị → Queues → `<queueName>.dlq` → mục "Move messages", ô "Destination queue" ghi `<queueName>`, bấm "Move messages". Plugin shovel đã bật sẵn trong Compose (`infra/rabbitmq/enabled_plugins`, xem `ha-tang.md`); nút này tạo một shovel tạm, chuyển hết tin đang có rồi tự xóa. Tin phát lại có cùng `eventId`; vì lần trước lỗi nên không có dấu trong `processed_event`, nó được xử lý bình thường.
 - Bỏ hẳn: "Purge Messages" trên trang hàng đợi lỗi.
 
-Nên đặt cảnh báo khi một hàng đợi `.dlq` có tin (việc của task triển khai).
+### Số đo hàng đợi lỗi (`DeadLetterMetrics`)
+
+| Tên | Thẻ | Ý nghĩa |
+|---|---|---|
+| `bmy.consumer.dlq.depth` | `queue=<queueName>.dlq` | số tin đang nằm trong hàng đợi lỗi |
+
+- Một gauge cho mỗi hàng đợi có tên kết thúc bằng `.dlq` trong mọi bean `Declarables` của ứng dụng (tức mọi hàng đợi khai bằng `ConsumerQueues.declare`). Hàng đợi khai cách khác không được đo.
+- Giá trị hỏi RabbitMQ (`AmqpAdmin.getQueueInfo`) mỗi lần lấy số đo. Không đọc được (mất kết nối, hàng đợi chưa có) thì là `NaN` và ghi log `WARN`.
+- Dùng để đặt cảnh báo khi giá trị lớn hơn 0 (việc của task triển khai).
 
 ### Dọn dẹp `InboxCleanup`
 
@@ -415,6 +430,8 @@ class OwnerApiTest extends IntegrationTestBase {
 - `IdempotentConsumerTest` (3 test): một sự kiện chạy một lần cho mỗi bên nhận; `action` lỗi không để lại dấu; 8 luồng giao cùng sự kiện chỉ chạy một lần.
 - `VersionGuardTest` (4 test): cũ hơn, bằng, mới hơn, chưa có bản sao.
 - `DeadLetterIntegrationTest` (1 test): tin "boom" được gọi đúng 3 lần rồi sang `test.copy.dlq`, tin sau nó vẫn được xử lý. Hàng đợi `test.copy` và bên nhận thử `TestCopyListener` khai trong ứng dụng thử; `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms`.
+- `DeadLetterMetricsIntegrationTest` (1 test): `bmy.consumer.dlq.depth{queue=test.copy.dlq}` là 0 khi hàng đợi rỗng và thành 1 sau khi tin "boom" rơi vào hàng đợi lỗi.
+- `ListenerContainerAutoConfigurationTest` (3 test, không container): `spring.rabbitmq.listener.type=direct` làm ứng dụng không khởi động với thông báo rõ; kiểu mặc định có `bmyListenerContainerFactory` và `IdempotentConsumer`; không có RabbitMQ thì vẫn có `IdempotentConsumer`, không có factory.
 - `InboxCleanupIntegrationTest` (1 test): chỉ xóa dấu quá 30 ngày.
 - `SecurityIntegrationTest` (14 test): 7 test của brief (401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json) và thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã.
 - `ProblemHandlerIntegrationTest` (8 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết.

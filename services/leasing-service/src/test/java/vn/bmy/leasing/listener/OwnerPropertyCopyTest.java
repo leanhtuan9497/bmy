@@ -168,6 +168,25 @@ class OwnerPropertyCopyTest extends IntegrationTestBase {
         // Dòng log chỉ có tên lớp ngoại lệ, không có mẩu nào của thân tin (thân có thể chứa dữ liệu khách thuê).
         assertThat(lines).allSatisfy(line -> assertThat(line).doesNotContain("đây").doesNotContain("JSON {")
                 .matches(".*\\): [\\w.$]+Exception"));
+        // Không dòng log nào khác (dòng hết lượt thử của thư viện, error handler của container) chép mảnh thân tin;
+        // Jackson chép token đầu vào thông điệp: "Unrecognized token 'đây'".
+        assertThat(output.getAll()).doesNotContain("'đây'").doesNotContain("đây không phải");
+    }
+
+    @Test
+    void databaseFailureGoesToDlqWithoutRowDataInLog(CapturedOutput output) {
+        // Thiếu tên cơ sở: lệnh ghi vi phạm NOT NULL, PostgreSQL chép cả dòng (kể cả địa chỉ) vào thông báo lỗi.
+        String marker = "DD" + UUID.randomUUID().toString().substring(0, 8);
+        UUID propertyId = UUID.randomUUID();
+        var event = sender.envelope(RoutingKeys.PROPERTY_UPSERTED, propertyId, 0,
+                new PropertyUpserted(propertyId, UUID.randomUUID(), null, "VILLA", marker + " Đường Bí Mật", true));
+        sender.send(event);
+        await().atMost(Duration.ofSeconds(15)).until(() -> messageCount(DLQ) == 1);
+        assertThat(exists("property_copy", propertyId)).isFalse();
+        assertThat(output.getAll()).doesNotContain(marker);
+        assertThat(output.getAll().lines().filter(line -> line.contains("messageId=" + event.eventId())))
+                .anySatisfy(line -> assertThat(line).contains("routingKey=" + RoutingKeys.PROPERTY_UPSERTED)
+                        .contains("org.postgresql.util.PSQLException[SQLState=23502"));
     }
 
     @Test

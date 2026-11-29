@@ -1,5 +1,6 @@
 package vn.bmy.common.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,7 +13,10 @@ import java.net.ServerSocket;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -28,6 +32,7 @@ import vn.bmy.common.test.IntegrationTestBase;
  * <p>{@code jwk-set-uri} trỏ tới một cổng trên máy vừa mở rồi đóng: kết nối bị từ chối ngay.
  */
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class AuthUnavailableIntegrationTest extends IntegrationTestBase {
 
     private static final int CLOSED_PORT = closedPort();
@@ -61,6 +66,24 @@ class AuthUnavailableIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/v1/ping").header("Authorization", "Bearer khong-phai-jwt"))
            .andExpect(status().isUnauthorized())
            .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test void unreachableKeycloakLogsOneLineWithRootCauseClass(CapturedOutput output) throws Exception {
+        mvc.perform(get("/v1/ping").header("Authorization", "Bearer " + SignedTestTokens.token(List.of("ADMIN"))))
+           .andExpect(status().isServiceUnavailable());
+        List<String> lines = output.getAll().lines().toList();
+        int index = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains("Không kiểm tra được mã đăng nhập cho GET /v1/ping")) {
+                index = i;
+            }
+        }
+        assertThat(index).as("dòng WARN của lần gọi này").isNotNegative();
+        assertThat(lines.get(index)).matches(".*nguyên nhân gốc=java\\.net\\.\\w+Exception$");
+        // Không có stack trace: dòng sau không phải tên ngoại lệ hay "at ...". Mỗi yêu cầu chỉ một dòng.
+        if (index + 1 < lines.size()) {
+            assertThat(lines.get(index + 1)).doesNotStartWith("org.springframework").doesNotStartWith("\tat ");
+        }
     }
 
     /** Một cổng trên 127.0.0.1 vừa được cấp rồi đóng ngay: không ai nghe. */

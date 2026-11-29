@@ -30,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import jakarta.validation.ConstraintViolationException;
+import vn.bmy.common.logging.SafeExceptions;
 
 /**
  * Chuyển mọi lỗi ra khỏi bộ điều khiển thành {@code application/problem+json} có trường {@code code} ổn định.
@@ -42,7 +43,8 @@ import jakarta.validation.ConstraintViolationException;
  *       theo {@link Problems#codeFor}.</li>
  *   <li>Bị từ chối quyền ở mức phương thức ({@code @PreAuthorize}): 403 {@code FORBIDDEN}, hoặc 401
  *       {@code UNAUTHENTICATED} khi chưa đăng nhập.</li>
- *   <li>Mọi lỗi khác: 500 {@code INTERNAL_ERROR} với lời chung chung; nguyên nhân chỉ ghi log mức {@code ERROR}.</li>
+ *   <li>Mọi lỗi khác: 500 {@code INTERNAL_ERROR} với lời chung chung; nguyên nhân chỉ ghi log mức {@code ERROR}
+ *       (tên lớp và vết gọi, không có thông điệp ngoại lệ).</li>
  * </ul>
  */
 @RestControllerAdvice
@@ -81,7 +83,7 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, WebRequest request) {
-        log.error("Lỗi không mong muốn khi xử lý {}", describe(request), ex);
+        logServerError("Lỗi không mong muốn khi xử lý", request, ex);
         return respond(Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, Problems.INTERNAL_ERROR,
                 vietnameseDetail(Problems.INTERNAL_ERROR)), request);
     }
@@ -135,7 +137,7 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
                     problem.setDetail(detail);
                 }
                 if (statusCode.is5xxServerError()) {
-                    log.error("Lỗi máy chủ khi xử lý {}", describe(request), ex);
+                    logServerError("Lỗi máy chủ khi xử lý", request, ex);
                 }
             }
             setInstance(problem, request);
@@ -179,6 +181,15 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
             case Problems.SERVICE_UNAVAILABLE -> "Dịch vụ tạm thời không phục vụ được. Vui lòng thử lại sau.";
             default -> null;
         };
+    }
+
+    /**
+     * Ghi lỗi máy chủ mức {@code ERROR}: chuỗi tên lớp và vết gọi, không có thông điệp ngoại lệ. Thông điệp có thể chép
+     * dữ liệu người dùng gửi lên (PostgreSQL chép cả dòng vi phạm ràng buộc vào {@code Failing row contains}); xem
+     * {@link SafeExceptions}.
+     */
+    private static void logServerError(String what, WebRequest request, Throwable ex) {
+        log.error("{} {}: {}", what, describe(request), SafeExceptions.describe(ex), SafeExceptions.redacted(ex));
     }
 
     private static String describe(WebRequest request) {

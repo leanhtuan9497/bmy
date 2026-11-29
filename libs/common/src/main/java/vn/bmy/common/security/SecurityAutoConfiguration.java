@@ -12,6 +12,7 @@ import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OA
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -123,8 +124,10 @@ public class SecurityAutoConfiguration {
     private static AuthenticationFailureHandler bearerFailureHandler(AuthenticationEntryPoint entryPoint) {
         return (request, response, exception) -> {
             if (exception instanceof AuthenticationServiceException) {
-                log.warn("Không kiểm tra được mã đăng nhập cho {} {}: không tới được nơi cấp khóa ký",
-                        request.getMethod(), request.getRequestURI(), exception);
+                // Một dòng cho mỗi yêu cầu, không stack trace: khi Keycloak chết, mọi yêu cầu đều đi qua đây.
+                log.warn("Không kiểm tra được mã đăng nhập cho {} {}: không tới được nơi cấp khóa ký, nguyên nhân gốc={}",
+                        request.getMethod(), request.getRequestURI(),
+                        NestedExceptionUtils.getMostSpecificCause(exception).getClass().getName());
                 Problems.write(request, response, Problems.authUnavailable());
                 return;
             }

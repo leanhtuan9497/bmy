@@ -1,5 +1,6 @@
 package vn.bmy.common.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -11,7 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -20,6 +24,7 @@ import vn.bmy.common.test.TestJwt;
 
 /** Định dạng lỗi {@code application/problem+json} của {@link ProblemHandler}, trên ứng dụng thử. */
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class ProblemHandlerIntegrationTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
 
@@ -95,5 +100,16 @@ class ProblemHandlerIntegrationTest extends IntegrationTestBase {
            .andExpect(content().string(not(containsString("bí mật"))))
            .andExpect(content().string(not(containsString("IllegalStateException"))))
            .andExpect(content().string(not(containsString("at vn.bmy"))));
+    }
+
+    @Test
+    void unexpectedErrorLogsClassAndStackTraceButNotMessage(CapturedOutput output) throws Exception {
+        // Thông điệp ngoại lệ có thể chép dữ liệu (dòng database vi phạm ràng buộc): log chỉ giữ tên lớp và vết gọi.
+        mvc.perform(get("/v1/crash").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isInternalServerError());
+        assertThat(output.getAll())
+                .contains("Lỗi không mong muốn khi xử lý GET /v1/crash: java.lang.IllegalStateException")
+                .contains("at vn.bmy.common.TestApplication$TestEndpoints.crash")
+                .doesNotContain("chi tiết bí mật của máy chủ");
     }
 }

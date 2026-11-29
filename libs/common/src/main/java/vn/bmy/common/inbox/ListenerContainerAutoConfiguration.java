@@ -25,13 +25,17 @@ import org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitProperties;
 import org.springframework.boot.rabbitmq.autoconfigure.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.util.ErrorHandler;
+
+import vn.bmy.common.logging.SafeExceptions;
 
 /**
  * Tự cấu hình phần RabbitMQ của bên nhận: factory {@value ConsumerAutoConfiguration#LISTENER_CONTAINER_FACTORY} cho
  * mọi {@code @RabbitListener} và số đo {@link DeadLetterMetrics}.
  *
  * <p>Factory thử mỗi tin tối đa 3 lần ngay trên luồng nhận (chờ {@code bmy.consumer.retry-initial}, rồi gấp 5), sau
- * đó ghi log lỗi và từ chối tin không đưa lại hàng đợi; RabbitMQ chuyển tin sang hàng đợi lỗi đã khai bằng
+ * đó ghi một dòng log lỗi (không có thông điệp ngoại lệ, xem {@link SafeExceptions}) và từ chối tin không đưa lại
+ * hàng đợi; RabbitMQ chuyển tin sang hàng đợi lỗi đã khai bằng
  * {@link ConsumerQueues}. Factory này cũng là factory mặc định: {@code @RabbitListener} không ghi
  * {@code containerFactory} vẫn dùng nó.
  *
@@ -70,6 +74,8 @@ public class ListenerContainerAutoConfiguration {
         factory.setAdviceChain(retryInterceptor(properties));
         // Lỗi nằm ngoài vòng thử lại (ví dụ tin không đọc được) cũng không được đưa lại hàng đợi mãi.
         factory.setDefaultRequeueRejected(false);
+        // Error handler mặc định (ConditionalRejectingErrorHandler) ghi WARN kèm cả chuỗi ngoại lệ, có thể mang dữ liệu.
+        factory.setErrorHandler(quietErrorHandler());
         return factory;
     }
 
@@ -95,17 +101,64 @@ public class ListenerContainerAutoConfiguration {
     }
 
     /**
-     * Hết lượt thử: ghi log lỗi (hàng đợi, mã tin, routing key, nguyên nhân) rồi từ chối không đưa lại hàng đợi.
-     * Lời từ chối không mang được nguyên nhân sang hàng đợi lỗi, nên người vận hành tìm nguyên nhân trong log theo
-     * mã tin.
+     * Hết lượt thử: ghi một dòng log lỗi (hàng đợi, mã tin, routing key, chuỗi tên lớp nguyên nhân theo
+     * {@link SafeExceptions#describe}) rồi từ chối không đưa lại hàng đợi. Không ghi thông điệp hay stack trace của
+     * nguyên nhân: chúng có thể chép dữ liệu của tin hoặc dòng database (tên, điện thoại). Lời từ chối không mang được
+     * nguyên nhân sang hàng đợi lỗi, nên người vận hành tìm nguyên nhân trong log theo mã tin.
      */
     private static MessageRecoverer rejectAndLog() {
         return (Message message, Throwable cause) -> {
-            var props = message.getMessageProperties();
-            log.error("Bỏ tin sang hàng đợi lỗi sau {} lần thử: hàng đợi={}, messageId={}, routingKey={}",
-                    MAX_ATTEMPTS, props.getConsumerQueue(), props.getMessageId(), props.getReceivedRoutingKey(), cause);
-            throw new ListenerExecutionFailedException("Hết lượt thử lại", new AmqpRejectAndDontRequeueException(cause),
-                    message);
+            log.error("Bỏ tin sang hàng đợi lỗi sau {} lần thử: {}, nguyên nhân={}", MAX_ATTEMPTS, describe(message),
+                    SafeExceptions.describe(cause));
+            throw new ListenerExecutionFailedException("Hết lượt thử lại", new RetriesExhaustedException(), message);
         };
+    }
+
+    /**
+     * Thay error handler mặc định của container. Lỗi đã qua {@link #rejectAndLog()} (đã ghi log) thì im lặng; lỗi khác
+     * (hiếm: xảy ra ngoài vòng thử lại) ghi một dòng {@code WARN} cùng dạng, không có thông điệp ngoại lệ. Không ném
+     * lại: container vẫn ném tiếp lỗi gốc sau error handler, và tin bị từ chối không đưa lại hàng đợi vì
+     * {@code defaultRequeueRejected=false}.
+     */
+    static ErrorHandler quietErrorHandler() {
+        return error -> {
+            if (hasCause(error, RetriesExhaustedException.class)) {
+                return;
+            }
+            Message failed = error instanceof ListenerExecutionFailedException listenerError
+                    ? listenerError.getFailedMessage() : null;
+            log.warn("Bên nhận lỗi ngoài vòng thử lại, tin bị từ chối: {}, nguyên nhân={}",
+                    failed == null ? "không rõ tin" : describe(failed), SafeExceptions.describe(error));
+        };
+    }
+
+    private static String describe(Message message) {
+        var props = message.getMessageProperties();
+        return "hàng đợi=" + props.getConsumerQueue() + ", messageId=" + props.getMessageId() + ", routingKey="
+                + props.getReceivedRoutingKey();
+    }
+
+    private static boolean hasCause(Throwable error, Class<? extends Throwable> type) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (type.isInstance(current)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * Dấu "đã hết lượt thử và đã ghi log". Là {@link AmqpRejectAndDontRequeueException} để tin bị từ chối không đưa lại
+     * hàng đợi; không mang nguyên nhân để không nơi nào in lại thông điệp của nó.
+     */
+    static final class RetriesExhaustedException extends AmqpRejectAndDontRequeueException {
+
+        private static final long serialVersionUID = 1L;
+
+        RetriesExhaustedException() {
+            super("Hết " + MAX_ATTEMPTS + " lần thử; nguyên nhân đã ghi log theo messageId");
+        }
     }
 }

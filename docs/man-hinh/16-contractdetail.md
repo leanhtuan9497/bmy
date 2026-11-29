@@ -45,9 +45,13 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 | Tải tệp hợp đồng | Có tệp đã ký | Tải tệp về qua đường link có thời hạn | ADMIN, STAFF |
 | Báo trả phòng | Hợp đồng có hiệu lực | Mở hộp thoại Báo trả phòng | ADMIN, STAFF |
 | Lập biên bản (trả phòng) | Đã báo trả phòng (đề xuất) | Mở Biên bản trả phòng | ADMIN, STAFF |
-| Thêm giai đoạn giá | Hợp đồng có hiệu lực | Thêm một giai đoạn có ngày áp dụng (mục 8.4) | ADMIN, STAFF |
-| Sửa lịch đóng tiền | Hợp đồng nháp hoặc có hiệu lực | Mở biểu mẫu bốn giá trị (chưa vẽ). Lưu xong, lịch mới chỉ có hiệu lực từ hóa đơn chưa phát hành kế tiếp; nếu có khoảng ngày bị tính hai lần hoặc bỏ sót, hóa đơn đó có một dòng bù hoặc trừ theo ngày (mục 7.2b) | Chưa quyết (xem "Điểm còn mở") |
-| Xác nhận gia hạn | Ngày mới sau ngày kết thúc cũ; lịch không chồng | Lùi ngày kết thúc và dòng lịch trong cùng giao dịch; giai đoạn giá nháp thành có hiệu lực | ADMIN, STAFF |
+| Thêm giai đoạn giá | Hợp đồng có hiệu lực; ngày áp dụng là ngày đầu một tháng tiền thuê của hợp đồng, trong thời hạn hợp đồng (Q-20) | Thêm một giai đoạn có ngày áp dụng (mục 8.4); liệt kê các bản tính có tiền thuê từ ngày đó trở đi, không tự tính lại | ADMIN (Q-39) |
+| Sửa lịch đóng tiền | Hợp đồng nháp (qua sửa nháp) hoặc có hiệu lực | Mở biểu mẫu bốn giá trị (chưa vẽ). Lịch mới áp dụng cho các bản tính chưa tạo; bản tính đã có giữ lịch đã lưu trong nó, tiền thuê tính tiếp từ ngày cuối đã tính nên không có ngày nào bị tính hai lần (Q-08) | Nháp: ADMIN, STAFF; có hiệu lực: ADMIN (Q-39) |
+| Sửa ghi đè phí | Hợp đồng có hiệu lực | Thay danh sách ghi đè; khoản còn giữ thì giữ các đơn giá cũ, chỉ thêm đơn giá có ngày hiệu lực mới (Q-17) | ADMIN (Q-39) |
+| Sửa người ở cùng | Hợp đồng có hiệu lực hoặc đã báo trả phòng | Thay danh sách người ở cùng | ADMIN, STAFF |
+| Đổi tạm trú | Hợp đồng có hiệu lực hoặc đã báo trả phòng | Đặt "đã đăng ký" kèm ngày (không ở tương lai) hoặc "chưa đăng ký" (Q-50) | ADMIN, STAFF |
+| Xác nhận gia hạn | Hợp đồng có hiệu lực có ngày kết thúc (kể cả đã qua ngày kết thúc mà chưa xử lý, Q-25); ngày mới sau ngày kết thúc cũ, hoặc bỏ trống để thành không thời hạn; lịch không chồng | Lùi ngày kết thúc và dòng lịch trong cùng giao dịch; giai đoạn giá nháp thành có hiệu lực (giao diện gửi thêm một lệnh thêm giai đoạn giá) | ADMIN, STAFF |
+| Rút ngắn | Hợp đồng có hiệu lực (kể cả không thời hạn); ngày mới không sớm hơn hôm nay và ngày cuối cùng đã tính tiền thuê (Q-26) | Kéo ngày kết thúc và dòng lịch về sớm hơn trong cùng giao dịch | ADMIN, STAFF |
 | Chọn giữ nguyên cọc hoặc thu thêm | Khi gia hạn có tăng giá | Thu thêm thì sinh một khoản phải thu cọc (đề xuất) | ADMIN, STAFF |
 | Tạo phụ lục gia hạn từ mẫu | Đã điền ngày và giá | Tạo tệp từ mẫu, điền sẵn thông tin (mục 11b, mục 7) | ADMIN, STAFF |
 | Sao chép link báo sự cố | Hợp đồng chưa quá 30 ngày sau khi kết thúc | Chép đường link vào bộ nhớ tạm | ADMIN, STAFF |
@@ -67,6 +71,13 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 - Chưa có hóa đơn: khối "Hóa đơn gần đây" ghi "Chưa có hóa đơn".
 - Gia hạn chồng lịch: ô trạng thái lịch chuyển sang màu lỗi, nêu hợp đồng bị chồng và ngày; nút xác nhận bị khóa (đề xuất). Nếu cơ sở dữ liệu vẫn từ chối lúc lưu, báo lỗi rõ ràng (mục 8.1).
 - Ngày kết thúc mới không sau ngày cũ, giá trống hoặc bằng 0: báo ngay dưới ô nhập.
+- Rút ngắn sớm hơn ngày cho phép: API trả 409 `END_DATE_TOO_EARLY`, câu báo nêu ngày sớm nhất được phép; kết thúc sớm hơn nữa thì báo trả phòng.
+- Ngày áp dụng giá không phải ngày đầu tháng tiền thuê: API trả 400 `RENT_PERIOD_NOT_MONTH_START`, câu báo nêu hai ngày hợp lệ gần nhất; giao diện nên cho chọn một trong hai.
+- Người khác vừa sửa hợp đồng: mọi lệnh sửa gửi kèm số phiên bản đang xem, lệch thì 409 `CONCURRENT_UPDATE`; tải lại hợp đồng rồi làm lại (Q-41).
+
+## Trạng thái API (kế hoạch 2b, việc 10)
+
+Đã có (`docs/dich-vu/leasing-service.md`, mục "Sửa hợp đồng đang chạy"): xem hợp đồng, gia hạn (`/extend`), rút ngắn (`/shorten`), thêm giai đoạn giá (`/rent-periods`, trả kèm `affectedReceivables`), sửa lịch đóng tiền (`/payment-schedule`), ghi đè phí (`/fee-overrides`), người ở cùng (`/occupants`), tạm trú (`/residence`). Chưa có: kiểm trước lịch phòng khi gia hạn (khối gia hạn chỉ biết kết quả lúc lưu), báo trả phòng, biên bản, tệp hợp đồng, phụ lục từ mẫu, cọc bổ sung, hóa đơn (Tài chính), đường link báo sự cố.
 - Tài chính hoặc Bảo trì không trả lời: phần của dịch vụ đó ghi "không tải được", các phần khác vẫn hiện (đề xuất).
 - Không đủ quyền: không áp dụng ở phần 1.
 
@@ -75,9 +86,8 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 - Số tiền hai hóa đơn kỳ 10 và kỳ 9 của P.102 trên màn phác chưa có trong `du-lieu-mau.md`.
 - Bản thiết kế không nói ai tạo và giữ đường link báo sự cố của hợp đồng. Bảo trì nhận sự kiện hợp đồng rồi tự tạo mã là hợp với nguyên tắc không gọi nhau (đề xuất).
 - "Thu thêm cọc khi tăng giá" chưa có trong bản thiết kế: chưa rõ sinh hóa đơn gì và ghi sổ thế nào (đề xuất: một hóa đơn chỉ có dòng cọc).
-- Gia hạn và tăng giá có phải là "cấu hình" mà nhân viên không được sửa không: mục 6.6 không liệt kê, nên tài liệu này coi là việc hằng ngày (đề xuất).
-- Ai được sửa lịch đóng tiền của hợp đồng đang chạy: mục 6.6 không nói. (đề xuất: chỉ quản trị, vì nó đổi mọi hóa đơn về sau)
-- Chưa vẽ biểu mẫu sửa lịch đóng tiền, lời báo "có hiệu lực từ hóa đơn nào", và dòng bù hoặc trừ sẽ sinh ra. Có cho đổi trả trước sang trả sau trên hợp đồng đang chạy không: chưa quyết; xem [Chu kỳ hàng tháng](../nghiep-vu/03-chu-ky-hang-thang.md) điểm còn mở 19.
+- Quyền đã chốt ở Q-39: nhân viên gia hạn (cùng giá), rút ngắn, sửa người ở cùng, tạm trú; chỉ quản trị thêm giai đoạn giá, sửa lịch đóng tiền và ghi đè phí của hợp đồng đã kích hoạt. Khối gia hạn của màn phác gộp gia hạn và giá mới trong một nút: với nhân viên, phần giá mới phải ẩn hoặc khóa.
+- Chưa vẽ biểu mẫu sửa lịch đóng tiền và lời báo "hóa đơn kế tiếp sẽ thu gì" (Q-08: quản trị đổi được mọi giá trị, kể cả trả trước sang trả sau; đổi trả sau sang trả trước thì hóa đơn kế tiếp thu hai tháng, giao diện cảnh báo).
 - Dòng lịch đóng tiền trên màn phác không hiện ngày phát hành và kiểu tháng tiền thuê; màn Tạo hợp đồng có hiện ngày phát hành. (đề xuất: hai màn dùng chung một câu tóm tắt)
 - Liên kết "Lập biên bản" trả phòng hiện cả khi khách chưa báo trả phòng. Cần quyết: ẩn đi, hay cho lập thẳng (đề xuất: chỉ hiện sau khi báo trả phòng).
 - Chưa vẽ: sửa người ở cùng, ghi đè phí của hợp đồng, tải lên tệp hợp đồng mới, đổi trạng thái tạm trú ngay tại đây, hủy báo trả phòng.

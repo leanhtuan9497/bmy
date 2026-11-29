@@ -1,5 +1,6 @@
 package vn.bmy.leasing.service;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -19,9 +20,11 @@ import vn.bmy.leasing.repository.TenantRepository;
 public class TenantService {
 
     private final TenantRepository repository;
+    private final ContractService contracts;
 
-    public TenantService(TenantRepository repository) {
+    public TenantService(TenantRepository repository, ContractService contracts) {
         this.repository = repository;
+        this.contracts = contracts;
     }
 
     @Transactional
@@ -33,6 +36,10 @@ public class TenantService {
      * Sửa khách thuê. {@code version} của yêu cầu lệch bản đang lưu: 409 {@code CONCURRENT_UPDATE} (so sánh rõ ràng,
      * vì bản vừa tải luôn mang phiên bản hiện tại nên chỉ {@code @Version} không bắt được khách giữ bản cũ). Không có
      * gì đổi thì không ghi, phiên bản giữ nguyên.
+     *
+     * <p>Họ tên, điện thoại hoặc email đổi (ba trường {@code ContractUpserted} mang): cùng giao dịch, phát lại
+     * {@code ContractUpserted} cho mọi hợp đồng của khách ngoài {@code CANCELLED}, {@code ENDED}, mỗi hợp đồng tăng đúng
+     * 1 phiên bản (Q-34). Chỉ đổi số giấy tờ, ngày sinh, quốc tịch thì không phát gì.
      */
     @Transactional
     public Tenant update(UUID id, TenantRequest request) {
@@ -41,10 +48,17 @@ public class TenantService {
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());
         }
+        String fullName = tenant.getFullName();
+        String phone = tenant.getPhone();
+        String email = tenant.getEmail();
         if (!tenant.apply(request)) {
             return tenant;
         }
         repository.flush();
+        if (!Objects.equals(fullName, tenant.getFullName()) || !Objects.equals(phone, tenant.getPhone())
+                || !Objects.equals(email, tenant.getEmail())) {
+            contracts.republishForTenant(id);
+        }
         return tenant;
     }
 

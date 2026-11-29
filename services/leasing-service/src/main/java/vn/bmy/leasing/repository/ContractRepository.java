@@ -2,6 +2,7 @@ package vn.bmy.leasing.repository;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +24,9 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Contract c where c.id = :id")
     Optional<Contract> findForUpdate(@Param("id") UUID id);
+
+    /** Hợp đồng của khách đứng tên {@code tenantId} có trạng thái ngoài {@code statuses}, theo mã (thứ tự khóa cố định). */
+    List<Contract> findByTenantIdAndStatusNotInOrderById(UUID tenantId, Collection<ContractStatus> statuses);
 
     /** Có hợp đồng khác {@code exceptId} của phòng ở trạng thái {@code status}, ngày kết thúc trước {@code date}. */
     boolean existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(UUID unitId, ContractStatus status, LocalDate date,

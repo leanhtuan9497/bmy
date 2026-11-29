@@ -55,6 +55,14 @@ public class Occupancy extends Auditable {
         return o;
     }
 
+    /**
+     * Đặt lại khoảng ngày (gia hạn, rút ngắn hợp đồng). Database kiểm chồng ngày khi ghi; người gọi flush và nhận lỗi
+     * {@code occupancy_no_overlap}.
+     */
+    public void cover(LocalDate from, LocalDate to) {
+        this.during = range(from, to);
+    }
+
     /** Khoảng {@code [from, to + 1)} dạng chữ của PostgreSQL; {@code to} null là không có ngày cuối. */
     static String range(LocalDate from, LocalDate to) {
         return "[" + from + "," + (to == null ? "infinity" : to.plusDays(1).toString()) + ")";

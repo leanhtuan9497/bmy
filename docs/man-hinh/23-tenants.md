@@ -68,6 +68,8 @@ Danh bạ khách đang ở: tìm một người theo tên, điện thoại hoặ
 
 Đã có: thêm khách, tìm khách (tên, điện thoại; không có "phòng" vì chưa có hợp đồng), xem và sửa họ tên, điện thoại, email, số giấy tờ, ngày sinh, quốc tịch (`docs/dich-vu/leasing-service.md`, mục "Khách thuê"). Chưa có: ảnh giấy tờ (số ảnh luôn 0), tạm trú, hợp đồng, người ở cùng, công nợ, nhãn hồ sơ.
 
+Việc 10: tạm trú và người ở cùng sửa qua hợp đồng (`PUT /v1/contracts/{id}/residence`, `PUT /v1/contracts/{id}/occupants`; hợp đồng có hiệu lực hoặc đã báo trả phòng; ADMIN, STAFF). "Đánh dấu đã đăng ký tạm trú" gửi `REGISTERED` kèm ngày đăng ký, ngày ở tương lai bị từ chối (400). Sửa họ tên, điện thoại hoặc email của khách thì Cho thuê phát lại sự kiện hợp đồng cho mọi hợp đồng của khách trừ hợp đồng đã hủy, đã kết thúc (Q-34), để Thông báo và Bảo trì có liên hệ mới; sửa số giấy tờ, ngày sinh, quốc tịch thì không.
+
 ## Điểm còn mở
 
 - "Liên hệ khẩn cấp" có trên màn phác nhưng không có trong mục 7.2. Cần thêm vào mô hình hoặc bỏ khỏi màn.

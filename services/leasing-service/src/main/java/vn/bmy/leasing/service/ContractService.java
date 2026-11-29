@@ -2,9 +2,11 @@ package vn.bmy.leasing.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -33,6 +36,7 @@ import vn.bmy.leasing.dto.FeeOverrideRequest;
 import vn.bmy.leasing.dto.FeeRateRequest;
 import vn.bmy.leasing.dto.FeeRateResponse;
 import vn.bmy.leasing.dto.OccupantRequest;
+import vn.bmy.leasing.dto.ScheduleRequest;
 import vn.bmy.leasing.dto.UnitCopyResponse;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractFeeOverride;
@@ -41,41 +45,57 @@ import vn.bmy.leasing.entity.FeeItem;
 import vn.bmy.leasing.entity.FeeKind;
 import vn.bmy.leasing.entity.FeeOverrideMode;
 import vn.bmy.leasing.entity.FeeRate;
+import vn.bmy.leasing.entity.Occupancy;
 import vn.bmy.leasing.entity.Occupant;
 import vn.bmy.leasing.entity.PaymentSchedule;
 import vn.bmy.leasing.entity.PropertySettings;
+import vn.bmy.leasing.entity.Receivable;
+import vn.bmy.leasing.entity.ResidenceStatus;
 import vn.bmy.leasing.entity.Tenant;
+import vn.bmy.leasing.exception.Constraints;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.FeeItemRepository;
+import vn.bmy.leasing.repository.OccupancyRepository;
 import vn.bmy.leasing.repository.PropertySettingsRepository;
+import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
- * Hợp đồng nháp (7.2, 7.2b, 7.3): tạo, sửa, hủy, xem, tìm. Nháp chưa giữ chỗ trên lịch phòng, không kiểm chồng
- * ngày, nhưng mỗi lần đổi phát đúng một {@code ContractUpserted} với phiên bản tăng đúng 1 (Q-34, Q-41).
+ * Hợp đồng (7.2, 7.2b, 7.3, 8.4): tạo, sửa, hủy nháp; sửa hợp đồng đang chạy (gia hạn, rút ngắn, giai đoạn giá, lịch,
+ * ghi đè phí, người ở cùng, tạm trú); xem, tìm. Mỗi lần đổi phát đúng một {@code ContractUpserted} với phiên bản tăng
+ * đúng 1 (Q-34, Q-41); yêu cầu không đổi gì thì không ghi, không phát.
  */
 @Service
 public class ContractService {
+
+    static final String CONTRACT_NOT_ACTIVE = "CONTRACT_NOT_ACTIVE";
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final Set<ContractStatus> CLOSED = EnumSet.of(ContractStatus.CANCELLED, ContractStatus.ENDED);
 
     private final ContractRepository repository;
     private final TenantRepository tenants;
     private final UnitCopyRepository units;
     private final PropertySettingsRepository settings;
     private final FeeItemRepository feeItems;
+    private final OccupancyRepository occupancies;
+    private final ReceivableRepository receivables;
     private final FeeService fees;
     private final ContractEvents events;
     private final EntityManager entityManager;
     private final Clock clock;
 
     public ContractService(ContractRepository repository, TenantRepository tenants, UnitCopyRepository units,
-            PropertySettingsRepository settings, FeeItemRepository feeItems, FeeService fees, ContractEvents events,
-            EntityManager entityManager, Clock clock) {
+            PropertySettingsRepository settings, FeeItemRepository feeItems, OccupancyRepository occupancies,
+            ReceivableRepository receivables, FeeService fees, ContractEvents events, EntityManager entityManager,
+            Clock clock) {
         this.repository = repository;
         this.tenants = tenants;
         this.units = units;
         this.settings = settings;
         this.feeItems = feeItems;
+        this.occupancies = occupancies;
+        this.receivables = receivables;
         this.fees = fees;
         this.events = events;
         this.entityManager = entityManager;
@@ -86,7 +106,7 @@ public class ContractService {
     @Transactional
     public Contract createDraft(ContractDraftRequest request) {
         Contract.Terms terms = terms(request);
-        List<ContractFeeOverride.Value> overrides = feeOverrides(request, terms.propertyId());
+        List<ContractFeeOverride.Value> overrides = feeOverrides(request.feeOverridesOrEmpty(), terms.propertyId());
         Contract contract = new Contract(terms);
         contract.replaceOccupants(occupants(request));
         contract.setInitialRent(request.rentVnd());
@@ -107,7 +127,7 @@ public class ContractService {
         requireVersion(contract, request.version());
         requireDraft(contract);
         Contract.Terms terms = terms(request);
-        List<ContractFeeOverride.Value> overrides = feeOverrides(request, terms.propertyId());
+        List<ContractFeeOverride.Value> overrides = feeOverrides(request.feeOverridesOrEmpty(), terms.propertyId());
 
         boolean ownChanged = contract.apply(terms);
         boolean childChanged = contract.replaceOccupants(occupants(request));
@@ -119,11 +139,7 @@ public class ContractService {
         if (overridesChanged) {
             ownChanged |= contract.setFeesCustomized(!overrides.isEmpty());
         }
-        if (!ownChanged) {
-            // Chỉ bảng con đổi: hợp đồng không bẩn nên phải ép tăng phiên bản (bẩn mà ép thì tăng 2). Khóa bi quan
-            // ghi phiên bản mới ngay (bản lạc quan chỉ tăng lúc xác nhận, sự kiện sẽ mang số cũ).
-            entityManager.lock(contract, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        }
+        bumpVersionIfRowClean(contract, ownChanged);
         if (overridesChanged) {
             // Xóa trước rồi mới chèn: ràng buộc duy nhất (contract_id, fee_item_id), Hibernate mặc định xóa sau chèn.
             // Mọi cột của hợp đồng đã đặt xong trước lần flush này, nên dòng hợp đồng chỉ được ghi một lần.
@@ -146,6 +162,210 @@ public class ContractService {
         repository.flush();
         events.publish(contract);
         return contract;
+    }
+
+    /**
+     * Gia hạn (8.4, Q-26): lùi ngày kết thúc và dòng lịch trong một giao dịch; {@code newEndDate} null là thành không
+     * thời hạn. Chỉ {@code ACTIVE}, kể cả hợp đồng đã qua ngày kết thúc mà chưa xử lý (Q-25: gia hạn là cách xử lý nó).
+     * Hợp đồng không thời hạn: 409 {@code CONTRACT_OPEN_ENDED}. Ngày mới trước ngày cũ: 400 {@code VALIDATION_FAILED}.
+     * Chồng lịch phòng: 409 {@code OCCUPANCY_OVERLAP}, không ghi gì.
+     */
+    @Transactional
+    public Contract extend(UUID id, LocalDate newEndDate, long version) {
+        Contract contract = lockForChange(id, version);
+        requireActive(contract);
+        LocalDate current = contract.getEndDate();
+        if (current == null) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_OPEN_ENDED",
+                    "Hợp đồng không thời hạn, không cần gia hạn");
+        }
+        if (newEndDate != null && !newEndDate.isAfter(current)) {
+            if (newEndDate.equals(current)) {
+                return contract;
+            }
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Ngày kết thúc mới phải sau " + DATE.format(current) + ". Kết thúc sớm hơn thì rút ngắn.");
+        }
+        return moveEndDate(contract, newEndDate);
+    }
+
+    /**
+     * Rút ngắn (8.4, Q-26), kể cả hợp đồng không thời hạn rút về có thời hạn. Chỉ {@code ACTIVE}. Ngày mới không sớm hơn
+     * hôm nay, ngày bắt đầu và T (ngày cuối cùng đã tính tiền thuê), sai: 409 {@code END_DATE_TOO_EARLY} nêu ngày sớm
+     * nhất. Ngày mới sau ngày cũ: 400 {@code VALIDATION_FAILED}.
+     */
+    @Transactional
+    public Contract shorten(UUID id, LocalDate newEndDate, long version) {
+        Contract contract = lockForChange(id, version);
+        requireActive(contract);
+        LocalDate current = contract.getEndDate();
+        if (current != null && !newEndDate.isBefore(current)) {
+            if (newEndDate.equals(current)) {
+                return contract;
+            }
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Ngày kết thúc mới phải trước " + DATE.format(current) + ". Kết thúc muộn hơn thì gia hạn.");
+        }
+        LocalDate earliest = later(LocalDate.now(clock), contract.getStartDate());
+        LocalDate rentThrough = receivables.rentCalculatedThrough(contract.getId());
+        if (rentThrough != null) {
+            earliest = later(earliest, rentThrough);
+        }
+        if (newEndDate.isBefore(earliest)) {
+            throw new DomainException(HttpStatus.CONFLICT, "END_DATE_TOO_EARLY",
+                    "Ngày kết thúc sớm nhất được phép là " + DATE.format(earliest)
+                            + " (không trước hôm nay và ngày cuối cùng đã tính tiền thuê). Kết thúc sớm hơn thì báo"
+                            + " trả phòng.");
+        }
+        return moveEndDate(contract, newEndDate);
+    }
+
+    /**
+     * Thêm giai đoạn giá (8.4, Q-20). Chỉ {@code ACTIVE}. Thứ tự kiểm: ngày trong thời hạn hợp đồng (400
+     * {@code RENT_PERIOD_OUT_OF_RANGE}); chưa có giai đoạn cùng ngày (409 {@code RENT_PERIOD_DATE_DUPLICATE}); là ngày
+     * đầu một tháng tiền thuê theo lịch hiện tại (400 {@code RENT_PERIOD_NOT_MONTH_START}, nêu hai ngày hợp lệ gần
+     * nhất). Trả các bản tính có dòng tiền thuê kết thúc từ ngày áp dụng trở đi; không tính lại bản nào.
+     */
+    @Transactional
+    public List<Receivable> addRentPeriod(UUID id, LocalDate effectiveFrom, long rentVnd, long version) {
+        Contract contract = lockForChange(id, version);
+        requireActive(contract);
+        LocalDate start = contract.getStartDate();
+        LocalDate end = contract.getEndDate();
+        if (effectiveFrom.isBefore(start) || (end != null && effectiveFrom.isAfter(end))) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "RENT_PERIOD_OUT_OF_RANGE",
+                    "Ngày áp dụng phải trong thời hạn hợp đồng: từ " + DATE.format(start)
+                            + (end == null ? "" : " đến " + DATE.format(end)));
+        }
+        if (contract.hasRentPeriodFrom(effectiveFrom)) {
+            throw new DomainException(HttpStatus.CONFLICT, "RENT_PERIOD_DATE_DUPLICATE",
+                    "Đã có giai đoạn giá từ ngày " + DATE.format(effectiveFrom));
+        }
+        RentCalendar calendar = new RentCalendar(contract.getSchedule(), start);
+        RentMonth month = calendar.monthContaining(effectiveFrom);
+        if (!month.from().equals(effectiveFrom)) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "RENT_PERIOD_NOT_MONTH_START",
+                    "Ngày áp dụng phải là ngày đầu một tháng tiền thuê của hợp đồng; hai ngày gần nhất: "
+                            + DATE.format(month.from()) + " và " + DATE.format(calendar.next(month).from()));
+        }
+        contract.addRentPeriod(effectiveFrom, rentVnd);
+        commit(contract, false);
+        return receivables.findWithRentEndingOnOrAfter(contract.getId(), effectiveFrom);
+    }
+
+    /**
+     * Đổi lịch đóng tiền của hợp đồng đang chạy (7.2b, Q-08). Chỉ {@code ACTIVE}. Lịch mới áp dụng cho bản tính chưa
+     * tạo; bản tính đã có giữ lịch đã lưu trong nó. {@code scheduleCustomized} = lịch khác bộ mặc định của cơ sở.
+     * {@code START_DAY} thì tháng tiền thuê vẫn tính từ ngày bắt đầu hợp đồng.
+     */
+    @Transactional
+    public Contract changeSchedule(UUID id, ScheduleRequest request, long version) {
+        Contract contract = lockForChange(id, version);
+        requireActive(contract);
+        PaymentSchedule schedule = request.toSchedule(contract.getStartDate());
+        if (!contract.changeSchedule(schedule, !schedule.equals(defaultSchedule(contract.getPropertyId())))) {
+            return contract;
+        }
+        return commit(contract, true);
+    }
+
+    /**
+     * Thay danh sách ghi đè phí của hợp đồng đang chạy (7.3). Chỉ {@code ACTIVE}; kiểm từng ghi đè như nháp. Khác nháp
+     * (xóa rồi chèn lại cả danh sách), ở đây giữ lịch sử đơn giá (Q-17): khoản không còn trong danh sách thì bỏ ghi
+     * đè; khoản còn và cùng cách ({@code mode}) thì sửa tại chỗ, đặt số lượng mới và chỉ thêm đơn giá có ngày hiệu lực
+     * chưa có, đơn giá đã lưu giữ nguyên dù yêu cầu không nhắc tới; khác cách thì thay cả ghi đè. Đơn giá gửi lên trùng
+     * ngày với đơn giá đã lưu mà khác giá: 409 {@code FEE_RATE_DATE_DUPLICATE}.
+     */
+    @Transactional
+    public Contract replaceFeeOverrides(UUID id, List<FeeOverrideRequest> requests, long version) {
+        Contract contract = lockForChange(id, version);
+        requireActive(contract);
+        List<ContractFeeOverride.Value> wanted = feeOverrides(requests, contract.getPropertyId());
+        Map<UUID, ContractFeeOverride> current = contract.getFeeOverrides().stream()
+                .collect(Collectors.toMap(ContractFeeOverride::getFeeItemId, Function.identity()));
+
+        Set<UUID> remove = new HashSet<>(current.keySet());
+        List<ContractFeeOverride.Value> add = new ArrayList<>();
+        Map<ContractFeeOverride, ContractFeeOverride.Value> revise = new HashMap<>();
+        for (ContractFeeOverride.Value value : wanted) {
+            ContractFeeOverride existing = current.get(value.feeItemId());
+            if (existing != null && existing.getMode() == value.mode()) {
+                remove.remove(value.feeItemId());
+                existing.conflictingRateDate(value).ifPresent(d -> {
+                    throw new DomainException(HttpStatus.CONFLICT, "FEE_RATE_DATE_DUPLICATE",
+                            "Ghi đè đã có đơn giá khác hiệu lực từ " + DATE.format(d)
+                                    + "; đơn giá đã lưu không sửa được, hãy thêm đơn giá với ngày hiệu lực mới");
+                });
+                if (existing.differsFrom(value)) {
+                    revise.put(existing, value);
+                }
+            } else {
+                add.add(value);
+            }
+        }
+        if (remove.isEmpty() && add.isEmpty() && revise.isEmpty()) {
+            return contract;
+        }
+        // Như updateDraft: đặt cột của hợp đồng và ép phiên bản trước lần flush giữa chừng, để dòng hợp đồng chỉ ghi
+        // một lần; xóa trước rồi mới chèn (ràng buộc duy nhất (contract_id, fee_item_id) khi một khoản đổi cách).
+        boolean ownChanged = contract.setFeesCustomized(!wanted.isEmpty());
+        bumpVersionIfRowClean(contract, ownChanged);
+        if (!remove.isEmpty()) {
+            contract.removeFeeOverrides(remove);
+            repository.flush();
+        }
+        contract.addFeeOverrides(add);
+        revise.forEach(ContractFeeOverride::revise);
+        repository.flush();
+        events.publish(contract);
+        return contract;
+    }
+
+    /** Thay danh sách người ở cùng của hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN} (nháp sửa qua {@link #updateDraft}). */
+    @Transactional
+    public Contract replaceOccupants(UUID id, List<OccupantRequest> requests, long version) {
+        Contract contract = lockForChange(id, version);
+        requireRunning(contract);
+        if (!contract.replaceOccupants(requests.stream().map(OccupantRequest::toValue).toList())) {
+            return contract;
+        }
+        return commit(contract, false);
+    }
+
+    /**
+     * Tình trạng tạm trú (Q-50) của hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN}. {@code REGISTERED} đòi
+     * {@code registeredOn} không sau hôm nay; {@code NOT_REGISTERED} không nhận {@code registeredOn}; sai: 400
+     * {@code VALIDATION_FAILED}.
+     */
+    @Transactional
+    public Contract changeResidence(UUID id, ResidenceStatus status, LocalDate registeredOn, long version) {
+        Contract contract = lockForChange(id, version);
+        requireRunning(contract);
+        if (status == ResidenceStatus.REGISTERED
+                && (registeredOn == null || registeredOn.isAfter(LocalDate.now(clock)))) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Đã đăng ký tạm trú thì phải có ngày đăng ký, không sau hôm nay");
+        }
+        if (status == ResidenceStatus.NOT_REGISTERED && registeredOn != null) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Chưa đăng ký tạm trú thì không có ngày đăng ký");
+        }
+        if (!contract.changeResidence(status, registeredOn)) {
+            return contract;
+        }
+        return commit(contract, true);
+    }
+
+    /**
+     * Phát lại {@code ContractUpserted} cho mọi hợp đồng của khách ngoài {@code CANCELLED}, {@code ENDED} (Q-34), mỗi
+     * hợp đồng tăng đúng 1 phiên bản. Chạy trong giao dịch sửa khách, sau khi khách đã flush; người gọi chỉ gọi khi họ
+     * tên, điện thoại hoặc email đổi.
+     */
+    @Transactional
+    public void republishForTenant(UUID tenantId) {
+        for (Contract contract : repository.findByTenantIdAndStatusNotInOrderById(tenantId, CLOSED)) {
+            commit(contract, false);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -252,12 +472,16 @@ public class ContractService {
         if (!tenants.existsById(request.tenantId())) {
             throw new DomainException(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "Không tìm thấy khách thuê");
         }
-        PaymentSchedule defaults = settings.findById(unit.propertyId())
-                .orElseGet(() -> PropertySettings.defaults(unit.propertyId())).getSchedule();
+        PaymentSchedule defaults = defaultSchedule(unit.propertyId());
         PaymentSchedule schedule = custom == null ? defaults : custom;
         long deposit = request.depositVnd() == null ? request.rentVnd() : request.depositVnd();
         return new Contract.Terms(unit.id(), unit.propertyId(), unit.ownerId(), request.tenantId(),
                 request.startDate(), request.endDate(), deposit, schedule, !schedule.equals(defaults));
+    }
+
+    /** Lịch mặc định của cơ sở; chưa có dòng cài đặt thì {@link PaymentSchedule#DEFAULT}. */
+    private PaymentSchedule defaultSchedule(UUID propertyId) {
+        return settings.findById(propertyId).orElseGet(() -> PropertySettings.defaults(propertyId)).getSchedule();
     }
 
     private static List<Occupant.Value> occupants(ContractDraftRequest request) {
@@ -270,11 +494,11 @@ public class ContractService {
      * phải đổi ít nhất một trong hai, số lượng chỉ cho kiểu {@code FIXED}, mỗi ngày hiệu lực một giá, 400
      * {@code FEE_OVERRIDE_INVALID}; đơn giá đúng dạng của kiểu tính, 400 {@code FEE_RATE_INVALID}.
      */
-    private List<ContractFeeOverride.Value> feeOverrides(ContractDraftRequest request, UUID propertyId) {
+    private List<ContractFeeOverride.Value> feeOverrides(List<FeeOverrideRequest> requests, UUID propertyId) {
         LocalDate today = LocalDate.now(clock);
         Set<UUID> seen = new HashSet<>();
         List<ContractFeeOverride.Value> values = new ArrayList<>();
-        for (FeeOverrideRequest o : request.feeOverridesOrEmpty()) {
+        for (FeeOverrideRequest o : requests) {
             if (!seen.add(o.feeItemId())) {
                 throw invalidOverride("Mỗi khoản phí chỉ ghi đè một lần");
             }
@@ -316,6 +540,75 @@ public class ContractService {
         if (contract.getVersion() != version) {
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());
+        }
+    }
+
+    /**
+     * Tải và khóa dòng hợp đồng ({@code for update}) tới hết giao dịch, rồi so phiên bản (Q-41). Mọi thao tác sửa hợp
+     * đồng đang chạy đi qua đây, nên chúng chạy lần lượt với nhau và với kích hoạt.
+     */
+    private Contract lockForChange(UUID id, long version) {
+        Contract contract = repository.findForUpdate(id).orElseThrow(
+                () -> new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        requireVersion(contract, version);
+        return contract;
+    }
+
+    private static void requireActive(Contract contract) {
+        if (contract.getStatus() != ContractStatus.ACTIVE) {
+            throw new DomainException(HttpStatus.CONFLICT, CONTRACT_NOT_ACTIVE,
+                    "Chỉ làm được trên hợp đồng đang có hiệu lực");
+        }
+    }
+
+    /** {@code ACTIVE} hoặc {@code NOTICE_GIVEN} (người ở cùng, tạm trú). */
+    private static void requireRunning(Contract contract) {
+        if (contract.getStatus() != ContractStatus.ACTIVE && contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
+            throw new DomainException(HttpStatus.CONFLICT, CONTRACT_NOT_ACTIVE,
+                    "Chỉ làm được trên hợp đồng đang có hiệu lực hoặc đã báo trả phòng");
+        }
+    }
+
+    /**
+     * Đổi ngày kết thúc và dòng lịch cùng lúc. Khóa như kích hoạt: dòng hợp đồng (đã khóa ở {@link #lockForChange}) rồi
+     * dòng bản sao phòng, để chạy lần lượt với kích hoạt trên cùng phòng. Chồng ngày do ràng buộc
+     * {@code occupancy_no_overlap} quyết lúc flush, không đọc trước để kiểm; vi phạm: 409 {@code OCCUPANCY_OVERLAP},
+     * giao dịch hủy nên không còn gì được ghi.
+     */
+    private Contract moveEndDate(Contract contract, LocalDate newEndDate) {
+        units.findByIdForUpdate(contract.getUnitId());
+        Occupancy occupancy = occupancies.findBySourceId(contract.getId()).orElseThrow(() ->
+                new IllegalStateException("Hợp đồng đang chạy không có dòng lịch: " + contract.getId()));
+        contract.changeEndDate(newEndDate);
+        occupancy.cover(contract.getStartDate(), newEndDate);
+        try {
+            repository.flush();
+        } catch (DataIntegrityViolationException e) {
+            if (Constraints.is(e, "occupancy_no_overlap")) {
+                throw new DomainException(HttpStatus.CONFLICT, "OCCUPANCY_OVERLAP",
+                        "Phòng đã có hợp đồng khác trong khoảng ngày này");
+            }
+            throw e;
+        }
+        events.publish(contract);
+        return contract;
+    }
+
+    /** Ghi một thay đổi đã áp vào {@code contract} và phát đúng một {@code ContractUpserted} (phiên bản +1). */
+    private Contract commit(Contract contract, boolean ownChanged) {
+        bumpVersionIfRowClean(contract, ownChanged);
+        repository.flush();
+        events.publish(contract);
+        return contract;
+    }
+
+    /**
+     * Chỉ bảng con đổi (hay chỉ phát lại): dòng hợp đồng không bẩn nên phải ép tăng phiên bản (bẩn mà ép thì tăng 2).
+     * Khóa bi quan ghi phiên bản mới ngay (bản lạc quan chỉ tăng lúc xác nhận, sự kiện sẽ mang số cũ).
+     */
+    private void bumpVersionIfRowClean(Contract contract, boolean ownChanged) {
+        if (!ownChanged) {
+            entityManager.lock(contract, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         }
     }
 

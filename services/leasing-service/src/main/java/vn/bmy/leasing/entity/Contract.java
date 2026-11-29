@@ -3,6 +3,7 @@ package vn.bmy.leasing.entity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -194,6 +195,44 @@ public class Contract extends Auditable {
     public boolean setFeesCustomized(boolean customized) {
         boolean changed = feesCustomized != customized;
         this.feesCustomized = customized;
+        return changed;
+    }
+
+    /**
+     * Bỏ ghi đè của các khoản phí {@code feeItemIds}. Như {@link #clearFeeOverrides}: người gọi flush trước khi thêm lại
+     * ghi đè của cùng khoản.
+     */
+    public void removeFeeOverrides(Collection<UUID> feeItemIds) {
+        feeOverrides.removeIf(o -> feeItemIds.contains(o.getFeeItemId()));
+    }
+
+    /** Đổi ngày kết thúc ({@code null}: không thời hạn) của hợp đồng đang chạy; người gọi đã kiểm quy tắc. */
+    public void changeEndDate(LocalDate newEndDate) {
+        this.endDate = newEndDate;
+    }
+
+    /** {@code true} nếu đã có giai đoạn giá áp dụng từ đúng ngày {@code d}. */
+    public boolean hasRentPeriodFrom(LocalDate d) {
+        return rentPeriods.stream().anyMatch(p -> p.getEffectiveFrom().equals(d));
+    }
+
+    /** Thêm một giai đoạn giá (8.4, Q-20); người gọi đã kiểm ngày. */
+    public void addRentPeriod(LocalDate effectiveFrom, long rentVnd) {
+        rentPeriods.add(new RentPeriod(this, effectiveFrom, rentVnd));
+    }
+
+    /** Đổi lịch đóng tiền và cờ "lịch riêng". Trả {@code true} nếu có gì thay đổi. */
+    public boolean changeSchedule(PaymentSchedule newSchedule, boolean customized) {
+        boolean changed = schedule.set(newSchedule) | scheduleCustomized != customized;
+        this.scheduleCustomized = customized;
+        return changed;
+    }
+
+    /** Đặt tình trạng tạm trú (Q-50); người gọi đã kiểm ngày. Trả {@code true} nếu có gì thay đổi. */
+    public boolean changeResidence(ResidenceStatus status, LocalDate registeredOn) {
+        boolean changed = residenceStatus != status || !Objects.equals(residenceRegisteredOn, registeredOn);
+        this.residenceStatus = status;
+        this.residenceRegisteredOn = registeredOn;
         return changed;
     }
 

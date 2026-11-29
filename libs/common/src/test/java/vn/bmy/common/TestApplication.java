@@ -59,6 +59,12 @@ public class TestApplication {
             return "pong";
         }
 
+        /** Đường ngoài {@code /v1/**}: vẫn chịu chặn mặc định theo vai trò. */
+        @GetMapping("/v2/ping")
+        String pingV2() {
+            return "pong v2";
+        }
+
         /** Mở riêng cho {@code OWNER_VIEWER} bằng bean {@code ownerViewRules} (không cho ADMIN, STAFF). */
         @GetMapping("/v1/owner-view/ping")
         String ownerViewPing() {

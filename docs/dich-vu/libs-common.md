@@ -240,8 +240,7 @@ Tự cấu hình bởi `SecurityAutoConfiguration` (chỉ trong ứng dụng ser
 ### Dịch vụ được gì
 
 - `/actuator/health/**` và `/public/**` mở, không cần mã.
-- `/v1/**` chỉ cho mã có vai trò `ADMIN` hoặc `STAFF` (chặn mặc định, Q-40); vai trò khác (`OWNER_VIEWER`, `TENANT`) hay mã không có vai trò nhận 403 `FORBIDDEN`, trừ đường dịch vụ mở rõ (xem "Bảo vệ một đường dẫn").
-- Mọi đường dẫn khác (các đường actuator ngoài health...) cần mã đăng nhập (`Authorization: Bearer <JWT của Keycloak>`), vai trò nào cũng được.
+- Mọi đường dẫn khác (`/v1/**`, `/v2/**`, các đường actuator ngoài health, đường lạ...) cần mã đăng nhập (`Authorization: Bearer <JWT của Keycloak>`) có vai trò `ADMIN` hoặc `STAFF` (chặn mặc định, Q-40). Không mã: 401 `UNAUTHENTICATED`. Có mã nhưng chỉ có vai trò khác (`OWNER_VIEWER`, `TENANT`) hay không có vai trò: 403 `FORBIDDEN`, trừ đường dịch vụ mở rõ (xem "Bảo vệ một đường dẫn").
 - Kiểm chữ ký, hạn và issuer của mã do bộ giải mã của Spring Boot làm, không có mã tự viết. Chưa kiểm `aud`.
 - Không tải được khóa ký để kiểm mã (Keycloak chết, mạng đứt): 503 `AUTH_UNAVAILABLE`, không phải 500 hay 401 (xem dưới).
 - Không phiên (stateless), tắt CSRF (mã đi trong tiêu đề, không dùng cookie).
@@ -271,7 +270,7 @@ Thiếu một trong hai, ứng dụng không khởi động, báo lỗi `Thiếu
 
 ### Vai trò
 
-`KeycloakRoleConverter`: mỗi phần tử của `realm_access.roles` thành quyền `ROLE_<tên>` (`ADMIN` → `ROLE_ADMIN`). Chỉ vai trò realm được tính; vai trò của client (`resource_access`) và `scope` bị bỏ qua. Mã không có `realm_access` thì không có quyền nào (vẫn là người đã đăng nhập).
+`KeycloakRoleConverter`: mỗi phần tử của `realm_access.roles` thành quyền `ROLE_<tên>` (`ADMIN` → `ROLE_ADMIN`). Chỉ vai trò realm được tính; vai trò của client (`resource_access`) và `scope` bị bỏ qua. Mã không có `realm_access` thì không có quyền nào (vẫn là người đã đăng nhập, nhưng bị 403 ở mọi đường không mở rõ).
 
 ### Bảo vệ một đường dẫn
 
@@ -282,10 +281,17 @@ Thứ tự luật của chuỗi lọc `bmySecurityFilterChain` (luật khớp đ
 | 1 | lượt chuyển `DispatcherType.ERROR` (đường `/error`) | cho qua |
 | 2 | `/actuator/health/**`, `/public/**` | cho qua |
 | 3 | luật của mọi bean `BmyAuthorizationRules` của dịch vụ, theo `@Order` | như bean khai |
-| 4 | `/v1/**` | `hasAnyRole("ADMIN", "STAFF")` |
-| 5 | còn lại | đã đăng nhập |
+| 4 | còn lại (mọi đường: `/v1/**`, `/v2/**`, actuator ngoài health...) | `hasAnyRole("ADMIN", "STAFF")` |
 
-Mặc định: mọi API `/v1/**` chỉ `ADMIN` và `STAFF` vào được. Cần hẹp hơn (chỉ `ADMIN`) thì ghi trên phương thức; `@PreAuthorize` chạy sau lớp lọc, nên chỉ thu hẹp được, không nới được:
+Chỉ có ba chỗ mở không cần mã: `/public/**`, `/actuator/health/**` và lượt chuyển `ERROR`. Không có đường nào "đã đăng nhập là vào được": thêm một bộ điều khiển `/v2/**` hay mở thêm một đường actuator (như `prometheus`) thì đường đó cũng tự chịu chặn mặc định.
+
+| Đường | Không mã | `ADMIN`, `STAFF` | `OWNER_VIEWER`, `TENANT`, không vai trò |
+|---|---|---|---|
+| `/public/**`, `/actuator/health/**` | 200 | 200 | 200 |
+| mở bằng bean `BmyAuthorizationRules` | 401 | như bean khai | như bean khai |
+| mọi đường khác | 401 | qua lớp lọc (rồi tới `@PreAuthorize`) | 403 |
+
+Mặc định: mọi API chỉ `ADMIN` và `STAFF` vào được. Cần hẹp hơn (chỉ `ADMIN`) thì ghi trên phương thức; `@PreAuthorize` chạy sau lớp lọc, nên chỉ thu hẹp được, không nới được:
 
 ```java
 @PostMapping("/v1/owners")
@@ -299,7 +305,7 @@ List<OwnerResponse> list() { ... }
 
 Đường dẫn cho khách (không cần đăng nhập) đặt dưới `/public/...`.
 
-**Mở một đường `/v1/**` cho vai trò khác** (`OWNER_VIEWER`, `TENANT`): cách duy nhất là một bean `BmyAuthorizationRules` trong dịch vụ, để mọi đường được mở nằm ở một chỗ đọc được. `@PreAuthorize("hasRole('OWNER_VIEWER')")` một mình không đủ: luật 4 đã chặn trước.
+**Mở một đường cho vai trò khác** (`OWNER_VIEWER`, `TENANT`): cách duy nhất là một bean `BmyAuthorizationRules` trong dịch vụ, để mọi đường được mở nằm ở một chỗ đọc được. `@PreAuthorize("hasRole('OWNER_VIEWER')")` một mình không đủ: luật 4 đã chặn trước.
 
 ```java
 @Bean
@@ -374,7 +380,7 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 | `VALIDATION_FAILED` | 400 | `@Valid` trên thân yêu cầu, ràng buộc trên tham số (`@Min`...), `ConstraintViolationException`. Kèm `errors: [{field, message}]` |
 | `MALFORMED_REQUEST` | 400 | JSON sai cú pháp, giá trị sai kiểu (ví dụ `?size=abc`, mã UUID sai dạng trong đường dẫn), thiếu tham số hay phần bắt buộc |
 | `UNAUTHENTICATED` | 401 | thiếu mã đăng nhập; mã sai, hết hạn, sai issuer; hoặc khách chưa đăng nhập gọi phương thức có `@PreAuthorize` |
-| `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò (kể cả mã không có `ADMIN`/`STAFF` gọi `/v1/**`) |
+| `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò (kể cả mã không có `ADMIN`/`STAFF` gọi bất kỳ đường nào ngoài `/public/**`, health và đường được mở rõ) |
 | `NOT_FOUND` | 404 | không có đường dẫn |
 | `CONCURRENT_UPDATE` | 409 | hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan, `@Version`); người đến sau nhận mã này, `detail` "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại." |
 | `METHOD_NOT_ALLOWED` | 405 | đường dẫn không nhận phương thức HTTP này |
@@ -489,15 +495,15 @@ class OwnerApiTest extends IntegrationTestBase {
 - `DeadLetterMetricsIntegrationTest` (1 test): `bmy.consumer.dlq.depth{queue=test.copy.dlq}` là 0 khi hàng đợi rỗng và thành 1 sau khi tin "boom" rơi vào hàng đợi lỗi.
 - `ListenerContainerAutoConfigurationTest` (3 test, không container): `spring.rabbitmq.listener.type=direct` làm ứng dụng không khởi động với thông báo rõ; kiểu mặc định có `bmyListenerContainerFactory` và `IdempotentConsumer`; không có RabbitMQ thì vẫn có `IdempotentConsumer`, không có factory.
 - `InboxCleanupIntegrationTest` (1 test): chỉ xóa dấu quá 30 ngày.
-- `SecurityIntegrationTest` (20 test): 401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json, thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã; chặn mặc định: `OWNER_VIEWER`, `TENANT`, mã không vai trò bị 403 `FORBIDDEN` trên `/v1/ping`; `/v1/owner-view/ping` (mở bằng bean `BmyAuthorizationRules` của ứng dụng thử) cho `OWNER_VIEWER`, chặn `STAFF`; ngoài `/v1/**` chỉ cần đăng nhập.
+- `SecurityIntegrationTest` (21 test): 401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json, thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã; chặn mặc định: `OWNER_VIEWER`, `TENANT`, mã không vai trò bị 403 `FORBIDDEN` trên `/v1/ping`; `/v1/owner-view/ping` (mở bằng bean `BmyAuthorizationRules` của ứng dụng thử) cho `OWNER_VIEWER`, chặn `STAFF`; ngoài `/v1/**` cũng chặn mặc định (`/v2/ping`, `/actuator/info`: `TENANT` và mã không vai trò bị 403; `STAFF` 200 trên `/v2/ping`); biên của bộ khớp: `TENANT` gọi `/v1` và `/v1/ping/` bị 403.
 - `AuthUnavailableIntegrationTest` (3 test): `jwk-set-uri` trỏ tới một cổng vừa mở rồi đóng; mã `ADMIN` ký đúng nhận 503 `AUTH_UNAVAILABLE` problem+json có `instance`; không mã vẫn 401; mã sai dạng vẫn 401.
 - `ProblemHandlerIntegrationTest` (8 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết.
 - `ConcurrencyHandlerIntegrationTest` (2 test): `OptimisticLockingFailureException` và `jakarta.persistence.OptimisticLockException` đều thành 409 `CONCURRENT_UPDATE` có `detail` và `instance`.
 - `ErrorPathIntegrationTest` (2 test, máy chủ thật `RANDOM_PORT`, `HttpClient`): `response.sendError(418)` thành problem+json `HTTP_418` với `instance` là đường dẫn gốc; 503 thành `SERVICE_UNAVAILABLE` có `detail` tiếng Việt.
 - `SecurityAutoConfigurationTest` (4 test, không container): khởi động với hai địa chỉ mà không gọi chúng; thiếu `issuer-uri` hay `jwk-set-uri` thì không khởi động, lỗi nêu tên biến; không bật trong ứng dụng phản ứng.
 - `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test).
-- `RealTokenIntegrationTest` (11 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; khóa, hàm ký và máy chủ khóa (`HttpServer` của JDK trên cổng ngẫu nhiên, `jwk-set-uri`) nằm ở `SignedTestTokens` (test, không vào jar `tests`); `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử; mã `OWNER_VIEWER`, `TENANT`, không vai trò → 403 `FORBIDDEN` problem+json trên `/v1/ping`; mã `OWNER_VIEWER` vào được `/v1/owner-view/ping`, mã `STAFF` thì không. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
+- `RealTokenIntegrationTest` (12 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; khóa, hàm ký và máy chủ khóa (`HttpServer` của JDK trên cổng ngẫu nhiên, `jwk-set-uri`) nằm ở `SignedTestTokens` (test, không vào jar `tests`); `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử; mã `OWNER_VIEWER`, `TENANT`, không vai trò → 403 `FORBIDDEN` problem+json trên `/v1/ping`; mã `OWNER_VIEWER` vào được `/v1/owner-view/ping`, mã `STAFF` thì không; `/v2/ping`: mã `TENANT` và mã không vai trò bị 403, mã `STAFF` 200. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
 - `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
-- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/owner-view/ping`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`; bean `ownerViewRules` của `TestApplication` mở `/v1/owner-view/**` cho `OWNER_VIEWER`.
+- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/owner-view/ping`, `/v2/ping`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`; bean `ownerViewRules` của `TestApplication` mở `/v1/owner-view/**` cho `OWNER_VIEWER`.
 
 Cần Docker đang chạy.

@@ -37,8 +37,8 @@ import vn.bmy.common.error.Problems;
  *
  * <ul>
  *   <li>{@code /actuator/health/**} và {@code /public/**} mở, không cần mã.</li>
- *   <li>{@code /v1/**} chỉ cho vai trò {@code ADMIN} hoặc {@code STAFF} (chặn mặc định), trừ đường dịch vụ mở rõ
- *       bằng bean {@link BmyAuthorizationRules}. Mọi đường dẫn khác cần đăng nhập, vai trò nào cũng được.</li>
+ *   <li>Mọi đường dẫn khác ({@code /v1/**}, {@code /v2/**}, actuator ngoài health...) chỉ cho vai trò {@code ADMIN}
+ *       hoặc {@code STAFF} (chặn mặc định), trừ đường dịch vụ mở rõ bằng bean {@link BmyAuthorizationRules}.</li>
  *   <li>Vai trò lấy từ {@code realm_access.roles} ({@link KeycloakRoleConverter}), thành quyền {@code ROLE_<tên>}.</li>
  *   <li>Bật kiểm tra quyền ở mức phương thức ({@code @PreAuthorize}).</li>
  *   <li>Không phiên (stateless), không CSRF: mỗi yêu cầu mang mã trong tiêu đề {@code Authorization: Bearer}.</li>
@@ -89,9 +89,8 @@ public class SecurityAutoConfiguration {
                             .requestMatchers("/actuator/health/**", "/public/**").permitAll();
                     // Đường dịch vụ mở rõ cho vai trò khác, theo @Order của các bean.
                     serviceRules.orderedStream().forEach(rules -> rules.configure(requests));
-                    // Chặn mặc định (Q-40): API nghiệp vụ chỉ cho nhân sự vận hành.
-                    requests.requestMatchers("/v1/**").hasAnyRole("ADMIN", "STAFF")
-                            .anyRequest().authenticated();
+                    // Chặn mặc định (Q-40) cho mọi đường còn lại, không chỉ /v1/**: chỉ nhân sự vận hành.
+                    requests.anyRequest().hasAnyRole("ADMIN", "STAFF");
                 })
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

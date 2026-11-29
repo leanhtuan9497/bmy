@@ -115,10 +115,21 @@ class SecurityIntegrationTest extends IntegrationTestBase {
         mvc.perform(get("/public/hello")).andExpect(status().isOk());
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }
-    @Test void pathOutsideV1NeedsOnlyAuthentication() throws Exception {
-        // Ngoài /v1/**, /public/**, health: chỉ cần đăng nhập, vai trò nào cũng được. /actuator/info không được mở
-        // ra web nên 404 NOT_FOUND: yêu cầu đã qua lớp bảo mật (không 401, không 403).
-        mvc.perform(get("/actuator/info").with(TestJwt.withRoles("TENANT")))
-           .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    @Test void pathOutsideV1IsDeniedByDefaultToo() throws Exception {
+        // Chặn mặc định cho mọi đường, không chỉ /v1/**: /v2/ping và đường actuator ngoài health cũng chỉ cho ADMIN, STAFF.
+        for (String path : new String[] {"/v2/ping", "/actuator/info"}) {
+            mvc.perform(get(path).with(TestJwt.withRoles("TENANT")))
+               .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mvc.perform(get(path).with(TestJwt.withRoles()))
+               .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+        mvc.perform(get("/v2/ping").with(TestJwt.withRoles("STAFF"))).andExpect(status().isOk());
+    }
+    @Test void v1MatcherEdgesAreDeniedForTenant() throws Exception {
+        // Biên của bộ khớp đường dẫn: /v1 (không gạch chéo) và /v1/ping/ (gạch chéo cuối) không lọt qua.
+        mvc.perform(get("/v1").with(TestJwt.withRoles("TENANT")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        mvc.perform(get("/v1/ping/").with(TestJwt.withRoles("TENANT")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 }

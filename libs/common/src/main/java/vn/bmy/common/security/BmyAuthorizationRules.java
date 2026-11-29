@@ -5,9 +5,10 @@ import org.springframework.security.config.annotation.web.configurers.AuthorizeH
 
 /**
  * Luật phân quyền theo đường dẫn do dịch vụ thêm vào chuỗi lọc chung, trước luật mặc định
- * "{@code /v1/**} chỉ cho {@code ADMIN}, {@code STAFF}".
+ * "mọi đường còn lại chỉ cho {@code ADMIN}, {@code STAFF}".
  *
- * <p>Đây là cách duy nhất để mở một đường {@code /v1/**} cho vai trò khác ({@code OWNER_VIEWER}, {@code TENANT}).
+ * <p>Đây là cách duy nhất để mở một đường (ngoài {@code /public/**} và health) cho vai trò khác
+ * ({@code OWNER_VIEWER}, {@code TENANT}).
  * Mỗi dịch vụ khai một bean, để mọi đường được mở nằm ở một chỗ đọc được:
  *
  * <pre>{@code

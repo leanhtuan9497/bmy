@@ -128,6 +128,18 @@ class RealTokenIntegrationTest extends IntegrationTestBase {
            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
+    @Test
+    void pathOutsideV1IsDeniedByDefaultToo() throws Exception {
+        for (List<String> roles : List.of(List.of("TENANT"), List.<String>of())) {
+            mvc.perform(get("/v2/ping").header("Authorization", bearer(token(roles))))
+               .andExpect(status().isForbidden())
+               .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+               .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+        mvc.perform(get("/v2/ping").header("Authorization", bearer(token(List.of("STAFF")))))
+           .andExpect(status().isOk());
+    }
+
     private void assertForbiddenOnPing(List<String> roles) throws Exception {
         mvc.perform(get("/v1/ping").header("Authorization", bearer(token(roles))))
            .andExpect(status().isForbidden())

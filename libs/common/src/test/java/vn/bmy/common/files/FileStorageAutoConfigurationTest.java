@@ -49,6 +49,37 @@ class FileStorageAutoConfigurationTest {
                         .rootCause().hasMessageContaining("bmy.files.access-key"));
     }
 
+    private ApplicationContextRunner base() {
+        return runner.withPropertyValues(
+                "bmy.files.endpoint=http://files.invalid:9000",
+                "bmy.files.access-key=bmy-test",
+                "bmy.files.secret-key=" + SECRET,
+                "bmy.files.prefix=leasing");
+    }
+
+    @Test
+    void kindWithoutMaxSizeFailsFast() {
+        base().withPropertyValues("bmy.files.kinds.id-photo.content-types=image/jpeg")
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause().hasMessageContaining("bmy.files.kinds.id-photo.max-size"));
+    }
+
+    @Test
+    void kindWithoutContentTypesFailsFast() {
+        base().withPropertyValues("bmy.files.kinds.id-photo.max-size=10MB")
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause().hasMessageContaining("bmy.files.kinds.id-photo.content-types"));
+    }
+
+    @Test
+    void unsafePrefixFailsFast() {
+        for (String prefix : new String[] {"leasing/x", "..", "Leasing", "a b"}) {
+            base().withPropertyValues("bmy.files.prefix=" + prefix)
+                    .run(context -> assertThat(context).getFailure()
+                            .rootCause().hasMessageContaining("bmy.files.prefix"));
+        }
+    }
+
     /** Thêm ngoài brief: cấu hình có thể bị in ra log (ví dụ khi gỡ lỗi); khóa bí mật không được lộ theo. */
     @Test
     void secretKeyIsNotInToString() {

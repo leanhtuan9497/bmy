@@ -29,6 +29,7 @@ public class FileStorageAutoConfiguration {
         return new S3FileStorage(properties);
     }
 
+    /** Cùng giới hạn mà {@link S3FileStorage} tự áp khi ký; dịch vụ dùng nó để trả 400 sớm. */
     @Bean
     @ConditionalOnMissingBean
     UploadPolicy bmyUploadPolicy(FilesProperties properties) {

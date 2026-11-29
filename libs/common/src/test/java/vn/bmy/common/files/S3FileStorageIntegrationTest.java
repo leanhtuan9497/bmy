@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.util.unit.DataSize;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
@@ -77,7 +79,8 @@ class S3FileStorageIntegrationTest {
 
     private static FilesProperties props(String endpoint, String publicEndpoint, Duration uploadTtl, Duration downloadTtl) {
         return new FilesProperties(endpoint, publicEndpoint, "us-east-1", BUCKET, ACCESS_KEY, SECRET_KEY, "test",
-                uploadTtl, downloadTtl, Map.of());
+                uploadTtl, downloadTtl, Map.of("id-photo", new FilesProperties.KindLimit(
+                        List.of("image/jpeg", "image/png", "image/heic"), DataSize.ofMegabytes(10))));
     }
 
     private static byte[] randomBytes(int size) {
@@ -113,8 +116,9 @@ class S3FileStorageIntegrationTest {
         assertThat(key).matches("test/id-photo/[0-9a-f-]{36}");
         byte[] data = randomBytes(1024);
         PresignedUpload up = storage.presignUpload(key, "image/jpeg", data.length);
-        // Hợp đồng với giao diện: đúng hai tiêu đề đã ký phải gửi kèm.
-        assertThat(up.headers()).containsOnly(Map.entry("content-type", "image/jpeg"), Map.entry("content-length", "1024"));
+        // Hợp đồng với giao diện: đúng ba tiêu đề đã ký phải gửi kèm.
+        assertThat(up.headers()).containsOnly(Map.entry("content-type", "image/jpeg"),
+                Map.entry("content-length", "1024"), Map.entry("if-none-match", "*"));
         assertThat(put(up, "image/jpeg", data).statusCode()).isEqualTo(200);
         assertThat(storage.stat(key)).contains(new StoredFile(key, 1024, "image/jpeg"));
         URI download = storage.presignDownload(key);
@@ -201,19 +205,45 @@ class S3FileStorageIntegrationTest {
     }
 
     /**
-     * Thêm ngoài brief, ghi lại một giới hạn của S3: đường đã ký dùng lại được nhiều lần cho tới khi hết hạn, mỗi
-     * lần ghi đè đúng khóa đó, với đúng kích thước và kiểu đã ký.
+     * Đường tải lên ghi một lần ({@code If-None-Match: *} nằm trong chữ ký): lần {@code PUT} thứ hai trong hạn bị kho
+     * từ chối (412), tệp giữ nguyên bản đầu.
      */
     @Test
-    void uploadUrlCanBeReusedUntilExpiryForSameKeySizeAndType() throws Exception {
+    void uploadUrlIsWriteOnce() throws Exception {
         String key = storage.newKey("id-photo");
         PresignedUpload up = storage.presignUpload(key, "image/jpeg", 64);
         byte[] first = randomBytes(64);
         byte[] second = randomBytes(64);
         assertThat(put(up, "image/jpeg", first).statusCode()).isEqualTo(200);
-        assertThat(put(up, "image/jpeg", second).statusCode()).isEqualTo(200);
-        assertThat(get(storage.presignDownload(key)).body()).isEqualTo(second);
-        assertThat(storage.stat(key)).contains(new StoredFile(key, 64, "image/jpeg"));
+        assertThat(put(up, "image/jpeg", second).statusCode()).isEqualTo(412);
+        assertThat(get(storage.presignDownload(key)).body()).isEqualTo(first);
+    }
+
+    /** Ký mới cho một khóa đã có tệp cũng không ghi đè được tệp đó. */
+    @Test
+    void existingFileCannotBeOverwrittenByNewSignature() throws Exception {
+        String key = storage.newKey("id-photo");
+        byte[] first = randomBytes(64);
+        assertThat(put(storage.presignUpload(key, "image/jpeg", 64), "image/jpeg", first).statusCode()).isEqualTo(200);
+        PresignedUpload again = storage.presignUpload(key, "image/jpeg", 64);
+        assertThat(put(again, "image/jpeg", randomBytes(64)).statusCode()).isEqualTo(412);
+        assertThat(get(storage.presignDownload(key)).body()).isEqualTo(first);
+    }
+
+    /** Bỏ tiêu đề {@code If-None-Match} đã ký thì kho từ chối: người tải lên không gỡ được điều kiện ghi một lần. */
+    @Test
+    void droppingIfNoneMatchHeaderIsRejected() throws Exception {
+        String key = storage.newKey("id-photo");
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", 64);
+        Map<String, String> withoutCondition = new java.util.HashMap<>(up.headers());
+        withoutCondition.remove("if-none-match");
+        PresignedUpload stripped = new PresignedUpload(up.key(), up.url(), withoutCondition, up.expiresAt());
+        // pgsty/minio trả 400 (không phải 403) với mã AccessDenied: "There were headers present in the request which
+        // were not signed".
+        HttpResponse<String> response = put(stripped, "image/jpeg", randomBytes(64));
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("<Code>AccessDenied</Code>");
+        assertThat(storage.stat(key)).isEmpty();
     }
 
     /** Thêm ngoài brief: đường tải xuống sống đúng {@code download-ttl} rồi bị kho từ chối. */

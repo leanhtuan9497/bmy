@@ -425,7 +425,10 @@ Kho tệp chung qua giao thức S3 (Q-42, Q-43). Mã nghiệp vụ chỉ thấy 
 </dependency>
 ```
 
-Dịch vụ không khai (property-service, gateway) không có SDK, không có bean, không bị ảnh hưởng. Bean: `FileStorage` (kiểu `S3FileStorage`, tên `bmyFileStorage`), `UploadPolicy` (`bmyUploadPolicy`); dịch vụ khai bean cùng kiểu thì thư viện lùi lại. Lúc khởi động không gọi tới kho. Thiếu `bmy.files.access-key`, `secret-key` hay `prefix` thì không khởi động, lỗi `Thiếu cấu hình kho tệp bmy.files.access-key (đặt qua biến môi trường của dịch vụ)`.
+Dịch vụ không khai (property-service, gateway) không có SDK, không có bean, không bị ảnh hưởng. Bean: `FileStorage` (kiểu `S3FileStorage`, tên `bmyFileStorage`), `UploadPolicy` (`bmyUploadPolicy`); dịch vụ khai bean cùng kiểu thì thư viện lùi lại. Lúc khởi động không gọi tới kho. Cấu hình sai thì không khởi động, lỗi nêu tên thuộc tính:
+- thiếu `bmy.files.access-key`, `secret-key` hay `prefix`: `Thiếu cấu hình kho tệp bmy.files.access-key (đặt qua biến môi trường của dịch vụ)`;
+- `prefix` không khớp `[a-z0-9-]+` (có `/`, `..`, chữ hoa, khoảng trắng): `Cấu hình bmy.files.prefix chỉ gồm chữ thường, số và dấu gạch ngang: …`;
+- một loại trong `kinds` thiếu `max-size` (hay không dương) hoặc `content-types` rỗng: `Thiếu cấu hình bmy.files.kinds.<loại>.max-size (lớn hơn 0)` / `….content-types`; tên loại không khớp `[a-z0-9][a-z0-9-]*` cũng lỗi.
 
 ### Cấu hình
 
@@ -469,16 +472,36 @@ bmy:
 | Phương thức | Việc |
 |---|---|
 | `String newKey(String kind)` | khóa mới `<prefix>/<kind>/<uuid>`; `kind` chỉ gồm chữ thường, số, gạch ngang. Không chứa tên người hay số giấy tờ |
-| `PresignedUpload presignUpload(String key, String contentType, long sizeBytes)` | ký đường `PUT` kèm `Content-Type` và `Content-Length`, hạn `upload-ttl` |
+| `PresignedUpload presignUpload(String key, String contentType, long sizeBytes)` | áp `UploadPolicy` cho loại đọc từ khóa, rồi ký đường `PUT` ghi một lần, kèm `Content-Type` (đã chuẩn hóa), `Content-Length`, `If-None-Match: *`, hạn `upload-ttl` |
 | `URI presignDownload(String key)` | ký đường `GET`, hạn `download-ttl` |
 | `Optional<StoredFile> stat(String key)` | kích thước và kiểu của tệp trên kho (`HEAD`); rỗng khi không có |
 | `void delete(String key)` | xóa; không có tệp cũng không lỗi |
 
-- Mọi phương thức nhận khóa từ chối (`IllegalArgumentException`) khóa không bắt đầu bằng `<prefix>/` hoặc chứa `..`: dịch vụ không đụng tệp của dịch vụ khác qua thư viện này.
-- `PresignedUpload(key, url, headers, expiresAt)`: `headers` là các tiêu đề đã ký trừ `host`, tên viết thường; hiện đúng hai: `content-type` và `content-length`. Giao diện gửi `PUT` tới `url` với `Content-Type` đúng giá trị đã ký; `Content-Length` trình duyệt tự đặt theo thân (không đặt tay được), nên thân phải đúng số byte đã khai. `expiresAt` lấy từ SDK (lúc ký + `upload-ttl`).
-- Nếu một bản SDK sau này không ký `content-type` hay `content-length` nữa, `presignUpload` ném `IllegalStateException` thay vì trả đường không chặn được tệp sai.
+**Thư viện tự áp (bên gọi không quên được):**
+- **Dạng khóa.** Mọi phương thức nhận khóa chỉ nhận đúng `<prefix>/<loại>/<uuid>` của dịch vụ (`<loại>` khớp `[a-z0-9][a-z0-9-]*`, `<uuid>` chữ thường đủ 36 ký tự); khác thì `IllegalArgumentException` (lỗi lập trình, không phải lỗi của người dùng). Bị chặn: tiền tố khác (`finance/…`), tiền tố dài hơn cùng đầu (`leasing-x/…` khi tiền tố là `leasing`), `..`, thiếu hay thừa đoạn, không phải UUID, `/` ở đầu. `newKey` từ chối loại như `../x`, `A`, `a/b`, rỗng.
+- **Giới hạn tệp.** `presignUpload` gọi chính `UploadPolicy.check` cho loại đọc từ khóa trước khi ký: loại lạ, kiểu ngoài danh sách (ví dụ `text/html`), kích thước 0, âm hay vượt `max-size` bị từ chối với `DomainException` 400 (mã như bảng ở `UploadPolicy`), không có đường nào được ký. Không thể ký vượt giới hạn dù dịch vụ quên gọi `check`.
+- **Kiểu được ký là kiểu đã chuẩn hóa** (bỏ khoảng trắng hai đầu, chữ thường): `" IMAGE/JPEG "` được ký thành `image/jpeg`. Kiểu đã kiểm và kiểu đã ký không thể khác nhau, nên `StoredFile.contentType` luôn là một giá trị trong danh sách cho phép.
+- **Ghi một lần.** Chữ ký gồm `If-None-Match: *`: kho chỉ ghi khi khóa chưa có tệp. Lần `PUT` thứ hai qua cùng đường, hay một đường ký mới cho khóa đã có tệp, nhận 412 và tệp giữ nguyên. Bỏ tiêu đề này khỏi yêu cầu thì kho từ chối (400 `AccessDenied`).
+- Nếu một bản SDK sau này không ký `content-type`, `content-length` hay `if-none-match` nữa, `presignUpload` ném `IllegalStateException` thay vì trả đường không chặn được.
+
+**Tiêu đề người tải lên phải gửi.** `PresignedUpload(key, url, headers, expiresAt)`: `headers` là các tiêu đề đã ký trừ `host`, tên viết thường; hiện đúng ba:
+
+| Tiêu đề | Giá trị | Ai đặt |
+|---|---|---|
+| `content-type` | kiểu đã chuẩn hóa, ví dụ `image/jpeg` | giao diện đặt đúng giá trị này |
+| `if-none-match` | `*` | giao diện đặt đúng giá trị này |
+| `content-length` | số byte đã khai | trình duyệt tự đặt theo thân (không đặt tay được); thân phải đúng số byte đã khai |
+
+Giao diện gửi `PUT` tới `url` với mọi mục của `headers` trừ `content-length`. `expiresAt` lấy từ SDK (lúc ký + `upload-ttl`). (Lưu ý CORS khi cấu hình kho cho trình duyệt: cho phép tiêu đề `Content-Type` và `If-None-Match` trên `PUT`.)
+
 - `StoredFile(key, sizeBytes, contentType)`: `contentType` là giá trị kho lưu, đúng giá trị đã ký.
 - Ký không gọi mạng; `stat` và `delete` gọi kho qua `endpoint`.
+
+**Bên dùng vẫn phải làm:**
+- Sinh khóa ở dịch vụ bằng `newKey`, lưu trong bản ghi "chờ"; không ký cho khóa do giao diện gửi lên (thư viện chỉ chặn khóa ngoài tiền tố và tệp đã có, không biết khóa nào thuộc đối tượng nào).
+- Khi giao diện báo xong: `stat`, khớp kích thước và kiểu với bản ghi "chờ" rồi mới gắn (Q-43).
+- Xóa bản ghi "chờ" quá 24 giờ cùng tệp (Q-43).
+- Chỉ cấp đường tải xuống qua API có đăng nhập và kiểm vai trò.
 
 ### Người cầm đường tải lên làm được gì
 
@@ -491,9 +514,11 @@ Kiểm bằng `S3FileStorageIntegrationTest` trên `pgsty/minio` thật:
 | khác kiểu đã ký (ký `image/jpeg`, gửi `image/png`) | 403, không có tệp | `uploadWithOtherContentTypeIsRejectedByStore` |
 | sửa đường để ghi khóa khác | 403, không có tệp ở cả hai khóa | `uploadUrlCannotWriteOtherKey` |
 | sau khi hết hạn | 403, không có tệp | `expiredUploadUrlIsRejected` |
-| dùng lại đường trong hạn | **được**: ghi đè đúng khóa đó, chỉ với đúng kích thước và kiểu đã ký | `uploadUrlCanBeReusedUntilExpiryForSameKeySizeAndType` |
+| dùng lại đường trong hạn | 412, tệp giữ nguyên bản đầu | `uploadUrlIsWriteOnce` |
+| đường ký mới cho khóa đã có tệp | 412, tệp giữ nguyên | `existingFileCannotBeOverwrittenByNewSignature` |
+| bỏ tiêu đề `If-None-Match` đã ký | 400 `AccessDenied` ("There were headers present in the request which were not signed"), không có tệp | `droppingIfNoneMatchHeaderIsRejected` |
 
-S3 không có đường dùng một lần. Vì vậy bên dùng (Q-43) đọc `stat` khi giao diện báo xong rồi mới gắn tệp, và không coi tệp là bất biến trong `upload-ttl` đầu tiên. Đã kiểm thêm bằng cách bỏ ký `Content-Type`/`Content-Length`: kho nhận cả tệp sai kích thước lẫn sai kiểu (200), nên chính chữ ký là thứ chặn.
+Đã kiểm thêm bằng cách bỏ ký `Content-Type`/`Content-Length`: kho nhận cả tệp sai kích thước lẫn sai kiểu (200), nên chính chữ ký là thứ chặn. Các trường hợp bị từ chối trước khi ký (khóa sai dạng, loại lạ, kiểu ngoài danh sách, quá lớn) kiểm ở `S3FileStorageTest`, không cần kho.
 
 ### Đường tải xuống
 
@@ -516,7 +541,7 @@ S3 không có đường dùng một lần. Vì vậy bên dùng (Q-43) đọc `s
 | `FILE_SIZE_INVALID` | kích thước 0 hoặc âm | `Kích thước tệp không hợp lệ: phải lớn hơn 0` |
 | `FILE_TOO_LARGE` | lớn hơn `max-size` (bằng thì được) | `Tệp quá lớn: tối đa 10 MB` |
 
-Hằng số ở `Problems`. Gọi `check` trước `presignUpload`; kho tự chặn tệp khác điều đã ký, nhưng chỉ dịch vụ biết giới hạn của từng loại.
+Hằng số ở `Problems`. `presignUpload` tự gọi `check`; dịch vụ gọi `check` sớm hơn (ví dụ trước khi tạo bản ghi "chờ") nếu muốn trả 400 trước khi làm việc khác. Bean `UploadPolicy` dựng từ cùng `bmy.files.kinds` nên cho cùng kết quả.
 
 ## Hỗ trợ kiểm thử (jar phân loại `tests`)
 
@@ -617,8 +642,9 @@ class OwnerApiTest extends IntegrationTestBase {
 - `RealTokenIntegrationTest` (12 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; khóa, hàm ký và máy chủ khóa (`HttpServer` của JDK trên cổng ngẫu nhiên, `jwk-set-uri`) nằm ở `SignedTestTokens` (test, không vào jar `tests`); `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử; mã `OWNER_VIEWER`, `TENANT`, không vai trò → 403 `FORBIDDEN` problem+json trên `/v1/ping`; mã `OWNER_VIEWER` vào được `/v1/owner-view/ping`, mã `STAFF` thì không; `/v2/ping`: mã `TENANT` và mã không vai trò bị 403, mã `STAFF` 200. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
 - `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
 - `UploadPolicyTest` (7 test, không container): đúng giới hạn 10 MiB được nhận, thêm 1 byte là `FILE_TOO_LARGE` với "10 MB"; `image/gif` bị từ chối; `IMAGE/JPEG` được nhận; loại lạ; kích thước 0 và -1; PDF 20 MiB cho `contract-file`.
-- `S3FileStorageIntegrationTest` (10 test): `pgsty/minio` thật (cùng digest với Compose) trong container tĩnh, tải lên và tải xuống bằng `HttpClient` của JDK như trình duyệt. Tải lên rồi `stat` và tải xuống (kèm: đúng hai tiêu đề đã ký, khóa bí mật không có trong đường, tiêu đề hay log); khác kích thước, khác kiểu, khác khóa, hết hạn: 403 và không có tệp; dùng lại đường trong hạn được; `expiresAt` = lúc ký + 15 phút; xóa và xóa lần hai; ký theo `public-endpoint`; đường tải xuống hết hạn sau `download-ttl`.
-- `FileStorageAutoConfigurationTest` (4 test, không container): không có `endpoint` thì không có bean; đủ cấu hình thì có `FileStorage` và `UploadPolicy`; thiếu `access-key` thì không khởi động, lỗi nêu tên thuộc tính; `toString` không lộ khóa bí mật.
+- `S3FileStorageIntegrationTest` (12 test): `pgsty/minio` thật (cùng digest với Compose) trong container tĩnh, tải lên và tải xuống bằng `HttpClient` của JDK như trình duyệt. Tải lên rồi `stat` và tải xuống (kèm: đúng ba tiêu đề đã ký, khóa bí mật không có trong đường, tiêu đề hay log); khác kích thước, khác kiểu, khác khóa, hết hạn: 403 và không có tệp; ghi một lần (lần hai 412), đường mới cho khóa đã có tệp 412, bỏ `If-None-Match` bị từ chối; `expiresAt` = lúc ký + 15 phút; xóa và xóa lần hai; ký theo `public-endpoint`; đường tải xuống hết hạn sau `download-ttl`.
+- `S3FileStorageTest` (11 test, không container): dạng khóa của `newKey`; `newKey` từ chối loại không an toàn; khóa tiền tố khác, tiền tố dài hơn cùng đầu, có `..`, sai dạng bị cả bốn phương thức từ chối; `presignUpload` tự từ chối loại lạ, kiểu ngoài danh sách, quá lớn, kích thước 0 với đúng mã, không cần gọi `check`; kiểu được ký là kiểu đã chuẩn hóa.
+- `FileStorageAutoConfigurationTest` (7 test, không container): không có `endpoint` thì không có bean; đủ cấu hình thì có `FileStorage` và `UploadPolicy`; thiếu `access-key` thì không khởi động, lỗi nêu tên thuộc tính; loại thiếu `max-size` hay `content-types`, tiền tố không an toàn: không khởi động, lỗi nêu tên thuộc tính; `toString` không lộ khóa bí mật.
 - Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/owner-view/ping`, `/v2/ping`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`; bean `ownerViewRules` của `TestApplication` mở `/v1/owner-view/**` cho `OWNER_VIEWER`.
 
 Cần Docker đang chạy.

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -26,19 +27,44 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
  * ký theo {@code publicEndpoint} (đường cho trình duyệt). Ký không gọi mạng. Thông tin đăng nhập kho chỉ nằm trong
  * hai máy khách này: đường đã ký mang mã tài khoản ({@code X-Amz-Credential}) và chữ ký, không mang khóa bí mật.
  *
- * <p>Đường tải lên ký kèm {@code Content-Type} và {@code Content-Length}: kho từ chối (403) yêu cầu {@code PUT} có
- * kiểu hay kích thước khác đã ký, và không để lại tệp nào.
+ * <p>Thư viện tự áp, không phụ thuộc bên gọi:
+ * <ul>
+ *   <li>Khóa phải đúng dạng {@code <prefix>/<loại>/<uuid>} của chính dịch vụ, ở mọi phương thức.</li>
+ *   <li>{@code presignUpload} áp {@link UploadPolicy} cho loại đọc từ khóa trước khi ký, và ký kiểu nội dung đã chuẩn
+ *       hóa (giá trị chính sách đã nhận).</li>
+ *   <li>Đường tải lên ký kèm {@code Content-Type}, {@code Content-Length} và {@code If-None-Match: *}: kho từ chối
+ *       yêu cầu {@code PUT} khác kiểu hay kích thước (403, không để lại tệp), và không cho ghi đè tệp đã có (412),
+ *       nên mỗi đường chỉ ghi được một lần.</li>
+ * </ul>
  */
 public class S3FileStorage implements FileStorage, AutoCloseable {
 
-    private static final Pattern KIND = Pattern.compile("[a-z0-9][a-z0-9-]*");
+    /** Tiền tố hợp lệ: một đoạn đường dẫn, không có {@code /} hay {@code ..}. */
+    private static final Pattern PREFIX = Pattern.compile("[a-z0-9-]+");
+
+    private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+    /** Các tiêu đề phải nằm trong chữ ký của đường tải lên; thiếu cái nào thì kho không chặn được điều tương ứng. */
+    private static final String[] REQUIRED_SIGNED_HEADERS = {"content-type", "content-length", "if-none-match"};
 
     private final FilesProperties properties;
+    private final UploadPolicy policy;
+    private final Pattern keyShape;
     private final S3Client client;
     private final S3Presigner presigner;
 
+    /**
+     * @throws IllegalStateException khi {@code prefix} không hợp lệ hay {@code kinds} cấu hình sai
+     */
     public S3FileStorage(FilesProperties properties) {
+        if (properties.prefix() == null || !PREFIX.matcher(properties.prefix()).matches()) {
+            throw new IllegalStateException(
+                    "Cấu hình bmy.files.prefix chỉ gồm chữ thường, số và dấu gạch ngang: " + properties.prefix());
+        }
         this.properties = properties;
+        this.policy = new UploadPolicy(properties.kinds());
+        this.keyShape = Pattern.compile(
+                Pattern.quote(properties.prefix()) + "/(" + UploadPolicy.KIND.pattern() + ")/" + UUID_PATTERN);
         StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(properties.accessKey(), properties.secretKey()));
         Region region = Region.of(properties.region());
@@ -58,40 +84,44 @@ public class S3FileStorage implements FileStorage, AutoCloseable {
 
     @Override
     public String newKey(String kind) {
-        if (kind == null || !KIND.matcher(kind).matches()) {
+        if (kind == null || !UploadPolicy.KIND.matcher(kind).matches()) {
             throw new IllegalArgumentException("Tên loại tệp chỉ gồm chữ thường, số và dấu gạch ngang: " + kind);
         }
         return properties.prefix() + "/" + kind + "/" + UUID.randomUUID();
     }
 
+    /**
+     * Áp {@link UploadPolicy} cho loại tệp đọc từ khóa (ném {@code DomainException} 400 như {@link UploadPolicy#check}),
+     * rồi ký. Kiểu nội dung được ký ở dạng chuẩn (bỏ khoảng trắng, chữ thường).
+     */
     @Override
     public PresignedUpload presignUpload(String key, String contentType, long sizeBytes) {
-        requireOwnKey(key);
-        if (contentType == null || contentType.isBlank()) {
-            throw new IllegalArgumentException("Thiếu kiểu nội dung của tệp");
-        }
-        if (sizeBytes <= 0) {
-            throw new IllegalArgumentException("Kích thước tệp phải lớn hơn 0");
-        }
+        String kind = kindOf(key);
+        policy.check(kind, contentType, sizeBytes);
+        String signedType = UploadPolicy.normalize(contentType);
         PresignedPutObjectRequest signed = presigner.presignPutObject(p -> p
                 .signatureDuration(properties.uploadTtl())
                 .putObjectRequest(r -> r.bucket(properties.bucket()).key(key)
-                        .contentType(contentType)
-                        .contentLength(sizeBytes)));
+                        .contentType(signedType)
+                        .contentLength(sizeBytes)
+                        .ifNoneMatch("*")));
         Map<String, String> headers = new LinkedHashMap<>();
         signed.signedHeaders().forEach((name, values) -> {
             if (!name.equalsIgnoreCase("host")) {
                 headers.put(name.toLowerCase(Locale.ROOT), String.join(",", values));
             }
         });
-        requireSigned(headers, "content-type");
-        requireSigned(headers, "content-length");
+        for (String name : REQUIRED_SIGNED_HEADERS) {
+            if (!headers.containsKey(name)) {
+                throw new IllegalStateException("Đường tải lên không ký tiêu đề " + name + "; kho sẽ không chặn được tệp sai");
+            }
+        }
         return new PresignedUpload(key, toUri(signed.url()), headers, signed.expiration());
     }
 
     @Override
     public URI presignDownload(String key) {
-        requireOwnKey(key);
+        kindOf(key);
         return toUri(presigner.presignGetObject(p -> p
                 .signatureDuration(properties.downloadTtl())
                 .getObjectRequest(r -> r.bucket(properties.bucket()).key(key))).url());
@@ -99,7 +129,7 @@ public class S3FileStorage implements FileStorage, AutoCloseable {
 
     @Override
     public Optional<StoredFile> stat(String key) {
-        requireOwnKey(key);
+        kindOf(key);
         try {
             HeadObjectResponse head = client.headObject(r -> r.bucket(properties.bucket()).key(key));
             return Optional.of(new StoredFile(key, head.contentLength(), head.contentType()));
@@ -115,7 +145,7 @@ public class S3FileStorage implements FileStorage, AutoCloseable {
 
     @Override
     public void delete(String key) {
-        requireOwnKey(key);
+        kindOf(key);
         // S3 trả thành công cả khi không có tệp.
         client.deleteObject(r -> r.bucket(properties.bucket()).key(key));
     }
@@ -126,21 +156,17 @@ public class S3FileStorage implements FileStorage, AutoCloseable {
         client.close();
     }
 
-    /** Dịch vụ chỉ đụng tới tệp trong tiền tố của nó (6.8). */
-    private void requireOwnKey(String key) {
-        if (key == null || !key.startsWith(properties.prefix() + "/") || key.contains("..")) {
-            throw new IllegalArgumentException("Khóa tệp không thuộc tiền tố của dịch vụ: " + key);
-        }
-    }
-
     /**
-     * Bảo đảm tiêu đề đã nằm trong chữ ký: nếu bản SDK đổi cách ký mà bỏ nó đi, kho sẽ không còn chặn tệp sai kiểu
-     * hay sai kích thước, nên thà lỗi ngay ở đây.
+     * Loại tệp của một khóa đúng dạng {@code <prefix>/<loại>/<uuid>} của dịch vụ này (6.8: dịch vụ không đụng tệp của
+     * dịch vụ khác). Khóa khác dạng (tiền tố khác, {@code ..}, thiếu đoạn, không phải UUID) là lỗi lập trình:
+     * {@link IllegalArgumentException}.
      */
-    private static void requireSigned(Map<String, String> headers, String name) {
-        if (!headers.containsKey(name)) {
-            throw new IllegalStateException("Đường tải lên không ký tiêu đề " + name + "; kho sẽ không chặn được tệp sai");
+    private String kindOf(String key) {
+        Matcher matcher = key == null ? null : keyShape.matcher(key);
+        if (matcher == null || !matcher.matches()) {
+            throw new IllegalArgumentException("Khóa tệp không đúng dạng " + properties.prefix() + "/<loại>/<uuid>: " + key);
         }
+        return matcher.group(1);
     }
 
     private static URI toUri(java.net.URL url) {

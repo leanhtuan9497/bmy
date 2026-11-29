@@ -68,7 +68,7 @@ Cần Docker đang chạy (PostgreSQL và RabbitMQ thật qua Testcontainers).
 - `UnitReactivateRaceTest` (3 test): 8 luồng dùng lại 8 đơn vị của một villa chỉ để lại một; dùng lại phòng song song với ngừng dùng cơ sở không để phòng đang dùng dưới cơ sở đã ngừng; hai lần dùng lại cùng một phòng (lần đầu dừng sau khóa cơ sở, lần sau chạy hết) đều 200, đúng một `UnitUpserted`, phiên bản 2.
 - `ContextLoadsTest` (1 test).
 
-Hai test 8 luồng cố ý vi phạm chỉ mục duy nhất: log có dòng `WARN ... SQLState: 23505 ... duplicate key value violates unique constraint` của Hibernate, là bình thường.
+Hai test 8 luồng cố ý vi phạm chỉ mục duy nhất. Log của Hibernate về vi phạm ràng buộc đã tắt mặc định (xem `libs-common.md`, mục "Log không chứa dữ liệu dòng"), nên không còn dòng `WARN ... SQLState: 23505`.
 
 ## Bảng `owner` (`V1__owner.sql`)
 

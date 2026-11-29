@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.SQLException;
 
 import org.junit.jupiter.api.Test;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 
 class SafeExceptionsTest {
 
@@ -27,6 +29,17 @@ class SafeExceptionsTest {
         assertThat(copy.getStackTrace()).isEqualTo(error.getStackTrace());
         assertThat(copy.getCause().getMessage()).isEqualTo("java.lang.IllegalArgumentException");
         assertThat(copy.getCause().getCause()).isNull();
+    }
+
+    @Test
+    void describeIncludesConstraintNameButNotMessage() {
+        var server = new ServerErrorMessage(
+                "SERROR\0C23505\0Mduplicate key value violates unique constraint \"unit_code_uq\"\0"
+                        + "DKey (code)=(SECRET) already exists.\0nunit_code_uq\0");
+        var error = new PSQLException(server);
+        assertThat(SafeExceptions.describe(error))
+                .contains("unit_code_uq")
+                .doesNotContain("SECRET");
     }
 
     @Test

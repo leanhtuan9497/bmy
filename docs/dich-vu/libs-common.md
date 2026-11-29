@@ -650,3 +650,12 @@ class OwnerApiTest extends IntegrationTestBase {
 - Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/owner-view/ping`, `/v2/ping`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`; bean `ownerViewRules` của `TestApplication` mở `/v1/owner-view/**` cho `OWNER_VIEWER`.
 
 Cần Docker đang chạy.
+
+## Log không chứa dữ liệu dòng (`vn.bmy.common.logging`)
+
+Khi PostgreSQL từ chối một câu lệnh vì vi phạm ràng buộc, thông báo của nó chép cả dữ liệu của dòng (`Failing row contains (...)`, `Key (...)=(...)`): tên, liên hệ, tài khoản ngân hàng. Hibernate 7 ghi thông báo đó ở `WARN`/`ERROR` qua logger **`org.hibernate.orm.jdbc.error`** (lớp `SqlExceptionHelper` ghi qua logger này; đặt mức theo tên lớp `org.hibernate.engine.jdbc.spi.SqlExceptionHelper` không có tác dụng).
+
+- `QuietSqlLoggingPostProcessor` (`EnvironmentPostProcessor`, đăng ký trong `META-INF/spring.factories` của `bmy-common`, giao diện `org.springframework.boot.EnvironmentPostProcessor` của Spring Boot 4) thêm nguồn thuộc tính `bmyLoggingDefaults` ở **cuối** danh sách (ưu tiên thấp nhất) với `logging.level.org.hibernate.orm.jdbc.error=OFF`. Mọi dịch vụ có `bmy-common` nhận mặc định này, không phải sửa `application.yml`.
+- Dịch vụ muốn bật lại (ví dụ khi gỡ lỗi) đặt `logging.level.org.hibernate.orm.jdbc.error: WARN` trong `application.yml` của mình; giá trị của dịch vụ thắng. Không bật lại trên môi trường có dữ liệu thật.
+- Ngoại lệ vẫn tới người gọi: trên đường HTTP, `ProblemHandler` trả 409/500 đã che; `SafeExceptions.describe` ghi tên lớp, `SQLState` và tên ràng buộc (không ghi thông báo).
+- Test: `QuietSqlLoggingPostProcessorTest` (mặc định `OFF`, giá trị của dịch vụ thắng), `SafeExceptionsTest.describeIncludesConstraintNameButNotMessage`, và ở property-service `ConstraintLogRedactionTest` (trùng mã phòng qua API; not-null qua phiên Hibernate).

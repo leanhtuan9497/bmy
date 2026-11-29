@@ -221,7 +221,7 @@ Lấy mã đăng nhập: xem `docs/dich-vu/ha-tang.md`.
 **Còn treo:**
 - Ngừng dùng phòng chưa kiểm hợp đồng đang chạy (cần bản sao hợp đồng từ leasing-service, kế hoạch 2).
 - Phát lại đọc toàn bộ vào bộ nhớ trong một giao dịch và nạp đồ đạc từng phòng một; đủ cho vài trăm phòng, cần chia lô nếu lớn hơn nhiều.
-- Hibernate ghi log `WARN ... SQLState: 23505` mỗi lần trùng mã hay villa đã có đơn vị (lỗi người dùng bình thường). Có thể hạ mức log `org.hibernate.orm.jdbc.error` nếu thấy ồn.
+- Hibernate ghi log `WARN ... SQLState: 23505` mỗi lần trùng mã hay villa đã có đơn vị (lỗi người dùng bình thường). Có thể hạ mức log `org.hibernate.orm.jdbc.error` nếu thấy ồn.  (Đã tắt ở kế hoạch 2b, việc 1.)
 **Sửa sau review:** `UnitUpserted` và `UnitItemsReplaced` dùng chung dãy số của phòng, mỗi loại mang một phần trạng thái. Bổ sung quy tắc cho bên nhận: lưu số đã áp dụng riêng cho từng cặp (`aggregateId`, loại sự kiện) rồi so với đúng số đó. Nếu chỉ giữ một số cho mỗi phòng, `UnitUpserted` v2 đến trước sẽ làm `UnitItemsReplaced` v1 bị bỏ. Ghi trong `property-service.md`, `libs-events.md`, `libs-common.md` và Javadoc của `EventEnvelope`, `VersionGuard`. Không đổi hành vi.
 
 ## Task 9: Gateway (2026-11-28)
@@ -521,3 +521,10 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 **Còn treo:** Hibernate (`SqlExceptionHelper`) của property-service vẫn ghi thông báo PostgreSQL (kể cả `Detail: Key (...)=(...)`) ở mức `WARN`/`ERROR` khi vi phạm ràng buộc trên đường HTTP; cần quyết định tắt logger đó hay để nguyên trước khi có dữ liệu thật.
 
 **Ghi chú của người điều phối (2026-11-29), sau vòng rà lại đợt sửa:** mọi mục của đợt sửa đã được xác nhận. Còn một chỗ cùng loại chưa sửa, phải làm ở việc đầu tiên của kế hoạch 2b: Hibernate (`SqlExceptionHelper`) ở property-service ghi thông báo vi phạm ràng buộc của PostgreSQL kèm dữ liệu của dòng vào log. Hai điểm nhỏ để lại: test hai luồng của "dùng lại phòng" chưa chứng minh được chính khóa dòng (chỉ chứng minh việc đọc lại sau khóa cơ sở); nhánh lấy tên ràng buộc trong `SafeExceptions` chưa có test.
+
+## Kế hoạch 2b, việc 1: tắt log dữ liệu dòng của Hibernate (2026-11-29)
+**Đã làm:** `libs/common` thêm `vn.bmy.common.logging.QuietSqlLoggingPostProcessor` (`EnvironmentPostProcessor`, đăng ký trong `META-INF/spring.factories`): nguồn thuộc tính `bmyLoggingDefaults`, thêm cuối (ưu tiên thấp nhất), đặt `logging.level.org.hibernate.orm.jdbc.error=OFF`. Gỡ điểm mở "Dữ liệu trong log" khỏi `CLAUDE.md`. Tài liệu: `libs-common.md` (mục "Log không chứa dữ liệu dòng"), `property-service.md`.
+**Cách chạy và kiểm:** test viết trước. Đỏ trên mã cũ: `ConstraintLogRedactionTest` 2/2 đỏ (log có `duplicate key ... "unit_property_code_uq"`, `null value in column "name"`... qua `org.hibernate.orm.jdbc.error`). Sau khi làm: `QuietSqlLoggingPostProcessorTest` 2, `SafeExceptionsTest` thêm 1, `ConstraintLogRedactionTest` 2 xanh; `./mvnw -B clean verify -pl libs/common,services/property-service -am`: property-service 75 test xanh.
+**Quyết định:** đặt mức cho logger `org.hibernate.orm.jdbc.error`, không phải tên lớp `SqlExceptionHelper` như kế hoạch viết: ở Hibernate 7 lớp đó ghi qua logger `org.hibernate.orm.jdbc.error` nên đặt theo tên lớp không có tác dụng (xác nhận qua log thật). Giao diện `EnvironmentPostProcessor` của Spring Boot 4.2.0 nằm ở `org.springframework.boot` (bản cũ `org.springframework.boot.env` đã bỏ).
+**Khác với kế hoạch:** tên logger như trên. Test not-null chèn bằng SQL gốc qua `EntityManager` (không qua `Owner`, vì `Owner` nhận `name` từ yêu cầu đã kiểm), phiên Hibernate vẫn là đường ghi log.
+**Còn treo:** không.

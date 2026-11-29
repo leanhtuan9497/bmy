@@ -22,6 +22,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.inbox.ConsumerQueues;
+import vn.bmy.common.security.BmyAuthorizationRules;
 import vn.bmy.common.security.CurrentUser;
 
 /**
@@ -40,6 +41,12 @@ public class TestApplication {
         return ConsumerQueues.declare("test.copy", "test.#");
     }
 
+    /** Mở rõ một đường {@code /v1/**} cho {@code OWNER_VIEWER}, như một dịch vụ thật sẽ làm (và chỉ cho vai trò đó). */
+    @Bean
+    BmyAuthorizationRules ownerViewRules() {
+        return requests -> requests.requestMatchers("/v1/owner-view/**").hasRole("OWNER_VIEWER");
+    }
+
     /** Đường dẫn thử cho {@code SecurityIntegrationTest} và {@code ProblemHandlerIntegrationTest}. */
     @RestController
     static class TestEndpoints {
@@ -49,6 +56,12 @@ public class TestApplication {
 
         @GetMapping("/v1/ping")
         String ping() {
+            return "pong";
+        }
+
+        /** Mở riêng cho {@code OWNER_VIEWER} bằng bean {@code ownerViewRules} (không cho ADMIN, STAFF). */
+        @GetMapping("/v1/owner-view/ping")
+        String ownerViewPing() {
             return "pong";
         }
 

@@ -17,8 +17,9 @@ import vn.bmy.common.test.TestJwt;
 
 @AutoConfigureMockMvc
 class SecurityIntegrationTest extends IntegrationTestBase {
-    @Autowired MockMvc mvc;   // ứng dụng thử có GET /v1/ping (mọi người đã đăng nhập),
-                              // POST /v1/config (@PreAuthorize hasRole ADMIN), GET /public/hello
+    @Autowired MockMvc mvc;   // ứng dụng thử có GET /v1/ping (ADMIN, STAFF theo luật mặc định),
+                              // POST /v1/config (@PreAuthorize hasRole ADMIN), GET /public/hello,
+                              // GET /v1/owner-view/ping (mở riêng cho OWNER_VIEWER)
 
     @Test void noTokenIs401() throws Exception {
         mvc.perform(get("/v1/ping")).andExpect(status().isUnauthorized());
@@ -88,5 +89,36 @@ class SecurityIntegrationTest extends IntegrationTestBase {
     }
     @Test void otherActuatorEndpointsNeedToken() throws Exception {
         mvc.perform(get("/actuator/info")).andExpect(status().isUnauthorized());
+    }
+
+    // Chặn mặc định theo vai trò (Q-40): /v1/** chỉ cho ADMIN, STAFF, trừ đường được mở rõ bằng BmyAuthorizationRules.
+
+    @Test void ownerViewerIs403OnV1() throws Exception {
+        mvc.perform(get("/v1/ping").with(TestJwt.withRoles("OWNER_VIEWER")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+    @Test void tenantIs403OnV1() throws Exception {
+        mvc.perform(get("/v1/ping").with(TestJwt.withRoles("TENANT")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+    @Test void tokenWithoutRolesIs403OnV1() throws Exception {
+        mvc.perform(get("/v1/ping").with(TestJwt.withRoles()))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+    @Test void explicitlyOpenedPathAllowsOwnerViewer() throws Exception {
+        // TestApplication mở /v1/owner-view/** chỉ cho OWNER_VIEWER: luật mở thay luật mặc định, STAFF không vào được.
+        mvc.perform(get("/v1/owner-view/ping").with(TestJwt.withRoles("OWNER_VIEWER"))).andExpect(status().isOk());
+        mvc.perform(get("/v1/owner-view/ping").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+    @Test void publicAndHealthStayOpen() throws Exception {
+        mvc.perform(get("/public/hello")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
+    @Test void pathOutsideV1NeedsOnlyAuthentication() throws Exception {
+        // Ngoài /v1/**, /public/**, health: chỉ cần đăng nhập, vai trò nào cũng được. /actuator/info không được mở
+        // ra web nên 404 NOT_FOUND: yêu cầu đã qua lớp bảo mật (không 401, không 403).
+        mvc.perform(get("/actuator/info").with(TestJwt.withRoles("TENANT")))
+           .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 }

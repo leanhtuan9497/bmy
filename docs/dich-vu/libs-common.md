@@ -239,8 +239,11 @@ Tự cấu hình bởi `SecurityAutoConfiguration` (chỉ trong ứng dụng ser
 
 ### Dịch vụ được gì
 
-- Mọi đường dẫn cần mã đăng nhập (`Authorization: Bearer <JWT của Keycloak>`), trừ `/actuator/health/**` và `/public/**`. Các đường dẫn actuator khác cũng cần đăng nhập.
-- Kiểm chữ ký, hạn và issuer của mã do bộ giải mã của Spring Boot làm, không có mã tự viết.
+- `/actuator/health/**` và `/public/**` mở, không cần mã.
+- `/v1/**` chỉ cho mã có vai trò `ADMIN` hoặc `STAFF` (chặn mặc định, Q-40); vai trò khác (`OWNER_VIEWER`, `TENANT`) hay mã không có vai trò nhận 403 `FORBIDDEN`, trừ đường dịch vụ mở rõ (xem "Bảo vệ một đường dẫn").
+- Mọi đường dẫn khác (các đường actuator ngoài health...) cần mã đăng nhập (`Authorization: Bearer <JWT của Keycloak>`), vai trò nào cũng được.
+- Kiểm chữ ký, hạn và issuer của mã do bộ giải mã của Spring Boot làm, không có mã tự viết. Chưa kiểm `aud`.
+- Không tải được khóa ký để kiểm mã (Keycloak chết, mạng đứt): 503 `AUTH_UNAVAILABLE`, không phải 500 hay 401 (xem dưới).
 - Không phiên (stateless), tắt CSRF (mã đi trong tiêu đề, không dùng cookie).
 - Bật `@PreAuthorize` (kiểm quyền ở mức phương thức).
 - 401 và 403 trả `application/problem+json` (xem "Định dạng lỗi"); vẫn giữ tiêu đề `WWW-Authenticate: Bearer ...`.
@@ -272,7 +275,17 @@ Thiếu một trong hai, ứng dụng không khởi động, báo lỗi `Thiếu
 
 ### Bảo vệ một đường dẫn
 
-Mặc định: đã đăng nhập là vào được. Cần vai trò thì ghi trên phương thức:
+Thứ tự luật của chuỗi lọc `bmySecurityFilterChain` (luật khớp đầu tiên thắng):
+
+| # | Khớp | Luật |
+|---|---|---|
+| 1 | lượt chuyển `DispatcherType.ERROR` (đường `/error`) | cho qua |
+| 2 | `/actuator/health/**`, `/public/**` | cho qua |
+| 3 | luật của mọi bean `BmyAuthorizationRules` của dịch vụ, theo `@Order` | như bean khai |
+| 4 | `/v1/**` | `hasAnyRole("ADMIN", "STAFF")` |
+| 5 | còn lại | đã đăng nhập |
+
+Mặc định: mọi API `/v1/**` chỉ `ADMIN` và `STAFF` vào được. Cần hẹp hơn (chỉ `ADMIN`) thì ghi trên phương thức; `@PreAuthorize` chạy sau lớp lọc, nên chỉ thu hẹp được, không nới được:
 
 ```java
 @PostMapping("/v1/owners")
@@ -285,6 +298,28 @@ List<OwnerResponse> list() { ... }
 ```
 
 Đường dẫn cho khách (không cần đăng nhập) đặt dưới `/public/...`.
+
+**Mở một đường `/v1/**` cho vai trò khác** (`OWNER_VIEWER`, `TENANT`): cách duy nhất là một bean `BmyAuthorizationRules` trong dịch vụ, để mọi đường được mở nằm ở một chỗ đọc được. `@PreAuthorize("hasRole('OWNER_VIEWER')")` một mình không đủ: luật 4 đã chặn trước.
+
+```java
+@Bean
+BmyAuthorizationRules ownerViewRules() {
+    return requests -> requests
+            .requestMatchers(HttpMethod.GET, "/v1/owner-reports/**").hasAnyRole("ADMIN", "STAFF", "OWNER_VIEWER");
+}
+```
+
+- Đường đã khai trong bean không còn chịu luật 4: muốn giữ `ADMIN`, `STAFF` thì ghi rõ như trên.
+- Không gọi `anyRequest()` trong bean (Spring Security từ chối luật đứng sau `anyRequest`, ứng dụng không khởi động).
+- Interface: `@FunctionalInterface public interface BmyAuthorizationRules { void configure(AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests); }`.
+
+### Không tới được Keycloak (503 `AUTH_UNAVAILABLE`)
+
+Bộ lọc mã Bearer (`BearerTokenAuthenticationFilter`) được gắn một `AuthenticationFailureHandler` riêng (qua `withObjectPostProcessor`):
+
+- `AuthenticationServiceException`: bộ giải mã không tải được khóa ký (kết nối bị từ chối, hết giờ, tên máy không phân giải, bộ khóa hỏng). Trả 503 `AUTH_UNAVAILABLE`, problem+json, `detail` "Không kiểm tra được đăng nhập lúc này. Vui lòng thử lại sau.", `instance` là đường dẫn; log `WARN` kèm nguyên nhân (phương thức, đường dẫn, ngoại lệ). Mặc định của Spring là ném lại ngoại lệ (thành 500).
+- Mọi lỗi xác thực khác (mã sai dạng, sai chữ ký, hết hạn, sai issuer): 401 `UNAUTHENTICATED` như cũ.
+- Không gửi mã thì không cần khóa ký: vẫn 401. Đường `/public/**` gửi kèm mã lúc Keycloak chết cũng nhận 503 (bộ lọc kiểm mã trước luật đường dẫn).
 
 ### `CurrentUser`
 
@@ -339,13 +374,14 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 | `VALIDATION_FAILED` | 400 | `@Valid` trên thân yêu cầu, ràng buộc trên tham số (`@Min`...), `ConstraintViolationException`. Kèm `errors: [{field, message}]` |
 | `MALFORMED_REQUEST` | 400 | JSON sai cú pháp, giá trị sai kiểu (ví dụ `?size=abc`, mã UUID sai dạng trong đường dẫn), thiếu tham số hay phần bắt buộc |
 | `UNAUTHENTICATED` | 401 | thiếu mã đăng nhập; mã sai, hết hạn, sai issuer; hoặc khách chưa đăng nhập gọi phương thức có `@PreAuthorize` |
-| `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò |
+| `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò (kể cả mã không có `ADMIN`/`STAFF` gọi `/v1/**`) |
 | `NOT_FOUND` | 404 | không có đường dẫn |
 | `CONCURRENT_UPDATE` | 409 | hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan, `@Version`); người đến sau nhận mã này, `detail` "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại." |
 | `METHOD_NOT_ALLOWED` | 405 | đường dẫn không nhận phương thức HTTP này |
 | `NOT_ACCEPTABLE` | 406 | không trả được kiểu nội dung trong `Accept` |
 | `PAYLOAD_TOO_LARGE` | 413 | thân yêu cầu quá lớn |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` của thân không được nhận |
+| `AUTH_UNAVAILABLE` | 503 | không kiểm tra được mã đăng nhập vì không tải được khóa ký của Keycloak; `detail` "Không kiểm tra được đăng nhập lúc này. Vui lòng thử lại sau." |
 | `SERVICE_UNAVAILABLE` | 503 | tạm thời không phục vụ được |
 | `INTERNAL_ERROR` | 500 | mọi lỗi không lường trước. `detail` chung chung, không có tên lớp, thông điệp hay stack trace; nguyên nhân ghi log mức `ERROR` kèm phương thức và đường dẫn |
 | `HTTP_<số>` | khác | lỗi chuẩn khác của Spring MVC chưa có mã riêng |
@@ -387,7 +423,7 @@ Lớp test tích hợp kế thừa nó:
 - `@SpringBootTest` tự tìm lớp ứng dụng theo gói của lớp test.
 - `bmy.outbox.relay-enabled=false`: test tự gọi `relay.relayOnce()` khi cần. Đặt bằng `@SpringBootTest(properties = ...)`, không bằng `@DynamicPropertySource`: giá trị `@DynamicPropertySource` của lớp cha thắng giá trị cùng tên của lớp con, nên lớp con muốn bật lịch đẩy (như `OutboxRelayScheduleIntegrationTest`) đặt `true` bằng `@DynamicPropertySource` của nó.
 - Nạp `TestQueue` (`@Import(TestQueue.Config.class)`).
-- Đặt sẵn hai thuộc tính bảo mật bắt buộc với địa chỉ giả `http://keycloak.invalid/...`, qua `@SpringBootTest(properties = ...)`. Không có Keycloak trong test và không gọi mạng: `TestJwt` đưa sẵn người dùng, bỏ qua bước giải mã. Một test gửi tiêu đề `Authorization` có mã JWT thật sẽ làm bộ giải mã đi tìm khóa ở địa chỉ giả và thất bại; muốn kiểm mã thật thì lớp test con trỏ `jwk-set-uri` tới máy chủ khóa thử của nó bằng `@DynamicPropertySource` (ưu tiên cao hơn), như `RealTokenIntegrationTest`.
+- Đặt sẵn hai thuộc tính bảo mật bắt buộc với địa chỉ giả `http://keycloak.invalid/...`, qua `@SpringBootTest(properties = ...)`. Không có Keycloak trong test và không gọi mạng: `TestJwt` đưa sẵn người dùng, bỏ qua bước giải mã. Một test gửi tiêu đề `Authorization` có mã JWT thật sẽ làm bộ giải mã đi tìm khóa ở địa chỉ giả và thất bại (503 `AUTH_UNAVAILABLE`); muốn kiểm mã thật thì lớp test con trỏ `jwk-set-uri` tới máy chủ khóa thử của nó bằng `@DynamicPropertySource` (ưu tiên cao hơn), như `RealTokenIntegrationTest`.
 - Trước mỗi test: xóa mọi dòng của `outbox_event` và `processed_event` (nếu bảng có) và làm rỗng `TestQueue`. Không test nào phụ thuộc dữ liệu hay tin còn sót của test khác.
 
 ### `TestQueue`
@@ -453,14 +489,15 @@ class OwnerApiTest extends IntegrationTestBase {
 - `DeadLetterMetricsIntegrationTest` (1 test): `bmy.consumer.dlq.depth{queue=test.copy.dlq}` là 0 khi hàng đợi rỗng và thành 1 sau khi tin "boom" rơi vào hàng đợi lỗi.
 - `ListenerContainerAutoConfigurationTest` (3 test, không container): `spring.rabbitmq.listener.type=direct` làm ứng dụng không khởi động với thông báo rõ; kiểu mặc định có `bmyListenerContainerFactory` và `IdempotentConsumer`; không có RabbitMQ thì vẫn có `IdempotentConsumer`, không có factory.
 - `InboxCleanupIntegrationTest` (1 test): chỉ xóa dấu quá 30 ngày.
-- `SecurityIntegrationTest` (14 test): 7 test của brief (401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json) và thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã.
+- `SecurityIntegrationTest` (20 test): 401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json, thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã; chặn mặc định: `OWNER_VIEWER`, `TENANT`, mã không vai trò bị 403 `FORBIDDEN` trên `/v1/ping`; `/v1/owner-view/ping` (mở bằng bean `BmyAuthorizationRules` của ứng dụng thử) cho `OWNER_VIEWER`, chặn `STAFF`; ngoài `/v1/**` chỉ cần đăng nhập.
+- `AuthUnavailableIntegrationTest` (3 test): `jwk-set-uri` trỏ tới một cổng vừa mở rồi đóng; mã `ADMIN` ký đúng nhận 503 `AUTH_UNAVAILABLE` problem+json có `instance`; không mã vẫn 401; mã sai dạng vẫn 401.
 - `ProblemHandlerIntegrationTest` (8 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết.
 - `ConcurrencyHandlerIntegrationTest` (2 test): `OptimisticLockingFailureException` và `jakarta.persistence.OptimisticLockException` đều thành 409 `CONCURRENT_UPDATE` có `detail` và `instance`.
 - `ErrorPathIntegrationTest` (2 test, máy chủ thật `RANDOM_PORT`, `HttpClient`): `response.sendError(418)` thành problem+json `HTTP_418` với `instance` là đường dẫn gốc; 503 thành `SERVICE_UNAVAILABLE` có `detail` tiếng Việt.
 - `SecurityAutoConfigurationTest` (4 test, không container): khởi động với hai địa chỉ mà không gọi chúng; thiếu `issuer-uri` hay `jwk-set-uri` thì không khởi động, lỗi nêu tên biến; không bật trong ứng dụng phản ứng.
 - `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test).
-- `RealTokenIntegrationTest` (7 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; bộ khóa công khai phục vụ từ một `HttpServer` của JDK trên cổng ngẫu nhiên (`jwk-set-uri`), `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
+- `RealTokenIntegrationTest` (11 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; khóa, hàm ký và máy chủ khóa (`HttpServer` của JDK trên cổng ngẫu nhiên, `jwk-set-uri`) nằm ở `SignedTestTokens` (test, không vào jar `tests`); `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử; mã `OWNER_VIEWER`, `TENANT`, không vai trò → 403 `FORBIDDEN` problem+json trên `/v1/ping`; mã `OWNER_VIEWER` vào được `/v1/owner-view/ping`, mã `STAFF` thì không. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
 - `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
-- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`.
+- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/owner-view/ping`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`; bean `ownerViewRules` của `TestApplication` mở `/v1/owner-view/**` cho `OWNER_VIEWER`.
 
 Cần Docker đang chạy.

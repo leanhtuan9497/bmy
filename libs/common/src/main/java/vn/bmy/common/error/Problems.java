@@ -39,6 +39,8 @@ public final class Problems {
     public static final String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
     /** 409: hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan); người đến sau nhận mã này. */
     public static final String CONCURRENT_UPDATE = "CONCURRENT_UPDATE";
+    /** 503: không kiểm tra được mã đăng nhập vì không tới được nơi cấp khóa ký (Keycloak). */
+    public static final String AUTH_UNAVAILABLE = "AUTH_UNAVAILABLE";
     /** 503: tạm thời không phục vụ được. */
     public static final String SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
     /** 500: lỗi không lường trước ở máy chủ; nguyên nhân chỉ ghi log. */
@@ -60,6 +62,12 @@ public final class Problems {
     public static ProblemDetail unauthenticated() {
         return of(HttpStatus.UNAUTHORIZED, UNAUTHENTICATED,
                 "Cần đăng nhập: thiếu mã đăng nhập, hoặc mã không hợp lệ hay đã hết hạn.");
+    }
+
+    /** 503 {@code AUTH_UNAVAILABLE}. */
+    public static ProblemDetail authUnavailable() {
+        return of(HttpStatus.SERVICE_UNAVAILABLE, AUTH_UNAVAILABLE,
+                "Không kiểm tra được đăng nhập lúc này. Vui lòng thử lại sau.");
     }
 
     /** 409 {@code CONCURRENT_UPDATE}. */

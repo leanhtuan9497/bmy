@@ -1,6 +1,6 @@
 # leasing-service
 
-Dịch vụ Cho thuê: sẽ giữ hợp đồng, kỳ tính phí và các khoản khách nợ (xem bản thiết kế, phần Cho thuê). **Hiện có khung** (Kế hoạch 2a, Task 8) **và bản sao chủ nhà, cơ sở** (Task 9): chạy được, đóng ảnh, nằm trong Compose, có route ở gateway, một hàng đợi, hai bản sao cha và hai API đọc. Chưa có bảng nghiệp vụ của Cho thuê.
+Dịch vụ Cho thuê: sẽ giữ hợp đồng, kỳ tính phí và các khoản khách nợ (xem bản thiết kế, phần Cho thuê). **Hiện có khung** (Kế hoạch 2a, Task 8) **và bản sao chủ nhà, cơ sở** (Task 9), **phòng và đồ đạc** (Task 10): chạy được, đóng ảnh, nằm trong Compose, có route ở gateway, một hàng đợi, bốn bản sao và ba API đọc. Chưa có bảng nghiệp vụ của Cho thuê.
 
 Gói gốc `vn.bmy.leasing`, cổng **8102**, database `leasing_db` (tài khoản `leasing_db`, mật khẩu `LEASING_DB_PASSWORD`). Đường dẫn dịch vụ phục vụ là `/v1/...`; qua gateway là `/api/leasing/v1/...`. Trong Docker không mở cổng ra máy.
 
@@ -40,7 +40,7 @@ Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 5
 ./mvnw -q -pl services/leasing-service -am verify
 ```
 
-Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1) và `OwnerPropertyCopyTest` (12, xem "Bản sao"), cùng chạy trên `IntegrationTestBase`. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
+Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (12), `UnitCopyTest` (9) và `PropertyCopyListenerBindingsTest` (1) (xem "Bản sao"), cùng chạy trên `IntegrationTestBase`. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
 
 ## Cấu trúc mã
 
@@ -49,20 +49,22 @@ Chia gói theo tầng, như `property-service`. Chỉ tạo gói khi có lớp.
 | Gói | Hiện có | Các kế hoạch sau thêm |
 |---|---|---|
 | `vn.bmy.leasing` | `LeasingServiceApplication` | |
-| `listener` | `PropertyCopyListener` | bên nhận sự kiện còn lại của property-service (Task 10), của Tài chính... |
+| `listener` | `PropertyCopyListener` | bên nhận sự kiện của Tài chính... |
 | `config` | `MessagingConfig` | |
-| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `OwnerCopyRepository`, `PropertyCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
+| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
 | `entity`, `exception` | | thực thể, lỗi riêng (2b trở đi) |
 
 Chưa có `spring-boot-starter-data-jpa`; trình điều khiển PostgreSQL ở phạm vi `runtime`. Bản sao dữ liệu dùng `JdbcTemplate`; kế hoạch 2b thêm JPA khi có thực thể.
 
-## Bản sao chủ nhà và cơ sở (Task 9)
+## Bản sao chủ nhà, cơ sở, phòng và đồ đạc (Task 9, Task 10)
 
 Leasing không gọi property-service; nó giữ bản sao dữ liệu cha, cập nhật từ sự kiện (Q-37, Q-45 mục 9).
 
 ### Bảng (`V1__property_copies.sql`)
 
-Bốn bảng, mỗi bảng có bốn cột kiểm toán (người ghi luôn là `system`) và một cột `version` cho đúng một loại sự kiện. **Không có khóa ngoại** giữa chúng: tin của con có thể đến trước tin của cha. Task 9 chỉ ghi `owner_copy` và `property_copy`; `unit_copy` và `unit_items_copy` tạo sẵn cho Task 10 để khỏi cần migration thứ hai.
+Bốn bảng, mỗi bảng có bốn cột kiểm toán (người ghi luôn là `system`) và một cột `version` cho đúng một loại sự kiện. **Không có khóa ngoại** giữa chúng: tin của con có thể đến trước tin của cha. Task 9 tạo cả bốn; Task 10 bắt đầu ghi `unit_copy` và `unit_items_copy` mà không cần migration mới (hình bảng đã khớp).
+
+`unit_items_copy.items` là mảng JSON `[{"name", "quantity", "condition"}]` (đúng thứ tự trong sự kiện), ghi bằng `EventJson.mapper()`. Danh sách rỗng ghi thành `[]` (không bỏ qua): nghĩa là phòng không còn đồ nào.
 
 | Bảng | Cột chính | Chỉ mục |
 |---|---|---|
@@ -73,23 +75,30 @@ Bốn bảng, mỗi bảng có bốn cột kiểm toán (người ghi luôn là 
 
 ### Hàng đợi và sự kiện nghe
 
-`MessagingConfig.PROPERTY_COPY_QUEUE = "leasing.property-copy"`, khai bằng `ConsumerQueues.declare`, kèm `leasing.property-copy.dlq`. Một hàng đợi cho cả bốn loại (một luồng nhận, ít hàng đợi phải theo dõi); Task 10 thêm hai routing key. Hiện gắn với:
+`MessagingConfig.PROPERTY_COPY_QUEUE = "leasing.property-copy"`, khai bằng `ConsumerQueues.declare`, kèm `leasing.property-copy.dlq`. Một hàng đợi cho cả bốn loại (một luồng nhận, ít hàng đợi phải theo dõi). Hàng đợi đã có trên broker được thêm liên kết mới khi dịch vụ khởi động, không cần xóa. Gắn với:
 
-| Routing key | Việc |
-|---|---|
-| `property.owner.upserted.v1` | ghi `owner_copy` |
-| `property.property.upserted.v1` | ghi `property_copy` |
+| Routing key | Việc | Phương thức |
+|---|---|---|
+| `property.owner.upserted.v1` | ghi `owner_copy` | `PropertyCopyService.applyOwner` |
+| `property.property.upserted.v1` | ghi `property_copy` | `applyProperty` |
+| `property.unit.upserted.v1` | ghi `unit_copy` | `applyUnit` |
+| `property.unit-items.replaced.v1` | thay `unit_items_copy` của phòng | `applyUnitItems` |
 
-`PropertyCopyListener.onMessage` đọc phong bì bằng `EventJson.mapper()` và rẽ theo `type` của phong bì (không theo routing key của tin, vì tin phát lại từ hàng đợi lỗi mang routing key khác), rồi gọi trong `IdempotentConsumer.runOnce(eventId, "leasing.property-copy", ...)`.
+`PropertyCopyListener.onMessage` đọc phong bì bằng `EventJson.mapper()` và rẽ theo `type` của phong bì (không theo routing key của tin, vì tin phát lại từ hàng đợi lỗi mang routing key khác) qua một bảng `type` → nhánh xử lý, rồi gọi trong `IdempotentConsumer.runOnce(eventId, "leasing.property-copy", ...)` (dấu đã xử lý và lệnh ghi chung một giao dịch). **Thêm routing key vào `MessagingConfig` thì phải thêm nhánh vào bảng đó:** `PropertyCopyListenerBindingsTest` đọc mọi liên kết tới `leasing.property-copy` trong ngữ cảnh và thất bại nếu khóa nào không có nhánh (hoặc nhánh nào không có khóa); không có test này, tin của khóa thiếu nhánh rơi vào "loại lạ", được xác nhận và mất.
+
+**Phiên bản theo từng cặp (đối tượng, loại sự kiện).** `UnitUpserted` và `UnitItemsReplaced` dùng chung dãy `unit.version` của property-service nhưng mỗi loại so với cột `version` của bảng mình ghi: `unit_copy.version` cho phòng, `unit_items_copy.version` cho đồ đạc. Ví dụ: `UnitUpserted` v2 tới trước `UnitItemsReplaced` v1 thì giữ cả hai; `UnitItemsReplaced` v0 sau v1 bị bỏ dù phòng đang ở v4, `UnitUpserted` v3 sau v4 bị bỏ dù đồ đạc chỉ ở v1.
 
 | Tình huống | Xử lý |
 |---|---|
 | Sự kiện trùng (cùng `eventId`) | `runOnce` thấy dấu trong `processed_event`, không làm gì |
 | Tin cũ hơn bản đang giữ (`aggregateVersion` nhỏ hơn) | không ghi (số dòng của câu upsert là 0) |
 | Cùng số phiên bản (phát lại, hay sự kiện khác cùng số) | ghi đè |
-| Tin của con đến trước tin của cha | ghi bình thường; `ownerName` của cơ sở là `null` tới khi chủ nhà về |
+| Tin của con đến trước tin của cha | ghi bình thường; `ownerName` của cơ sở, `propertyName`/`ownerName` của phòng là `null` tới khi cha về (nối trái lúc đọc, không cần phát lại tin của con) |
+| Đồ đạc đến trước phòng | ghi `unit_items_copy`; `GET /v1/units/{id}` vẫn 404 tới khi `UnitUpserted` về, rồi trả kèm đồ đạc |
+| `UnitItemsReplaced` có `items` rỗng | ghi `[]` (xóa hết đồ) |
+| `UnitItemsReplaced` thiếu `items` (`null`) | tin sai dạng: ném lỗi, thử 3 lần rồi sang hàng đợi lỗi; không ghi |
 | `type` lạ trên hàng đợi này | log `WARN` "Bỏ qua tin loại lạ ...", bỏ qua, không lỗi, không vào hàng đợi lỗi |
-| Tin hỏng (không phải JSON, không có `type`, thân sai dạng) | log `WARN` "Không đọc được tin ..." mỗi lần, ném lỗi; thử 3 lần rồi sang `leasing.property-copy.dlq`; tin sau vẫn được xử lý |
+| Tin hỏng (không phải JSON, không có `type`, thân sai dạng) | log `WARN` "Không đọc được tin trên leasing.property-copy (messageId=..., routingKey=...): <tên lớp ngoại lệ>" mỗi lần, ném lỗi; thử 3 lần rồi sang `leasing.property-copy.dlq`; tin sau vẫn được xử lý. Dòng này chỉ có tên lớp ngoại lệ, không có thông điệp: lỗi phân tích JSON chép một mẩu thân tin vào thông điệp |
 
 So phiên bản nằm trong một câu lệnh, không đọc rồi ghi: `insert ... on conflict (id) do update set ... where <bảng>.version <= excluded.version`. Hai tin song song của cùng đối tượng không vượt nhau; nghĩa giống `VersionGuard.isStale`.
 
@@ -101,6 +110,7 @@ Chỉ `ADMIN`, `STAFF` (chặn mặc định của thư viện); vai trò khác 
 |---|---|
 | `GET /v1/owners/{id}` | `{id, name, kind, active}` |
 | `GET /v1/properties/{id}` | `{id, ownerId, ownerName, name, kind, address, active}`; `ownerName` là `null` khi chưa có bản sao chủ nhà |
+| `GET /v1/units/{id}` | `{id, propertyId, propertyName, ownerId, ownerName, code, name, kind, listedRentVnd, active, items: [{name, quantity, condition}]}`; tên cha `null` khi chưa có bản sao cha; `items` rỗng khi chưa có đồ đạc; phòng ngừng dùng vẫn đọc được (`active: false`) |
 
 ### Mã lỗi
 
@@ -108,5 +118,6 @@ Chỉ `ADMIN`, `STAFF` (chặn mặc định của thư viện); vai trò khác 
 |---|---|---|
 | `OWNER_NOT_FOUND` | 404 | "Chưa có chủ nhà này trong dữ liệu Cho thuê" |
 | `PROPERTY_NOT_FOUND` | 404 | "Chưa có cơ sở này trong dữ liệu Cho thuê" |
+| `UNIT_NOT_FOUND` | 404 | "Chưa có phòng này trong dữ liệu Cho thuê" (cả khi đồ đạc đã về mà phòng chưa) |
 
 Thiếu bản sao có thể do sự kiện chưa tới hoặc property-service chưa có đối tượng đó; dịch vụ ra đời sau nạp dữ liệu bằng "phát lại toàn bộ" của property-service.

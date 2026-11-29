@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -152,13 +153,21 @@ class OwnerPropertyCopyTest extends IntegrationTestBase {
 
     @Test
     void malformedMessageGoesToDlqAfterThreeAttemptsAndDoesNotBlockNext(CapturedOutput output) {
-        sender.sendRaw(RoutingKeys.OWNER_UPSERTED, "đây không phải JSON {");
+        String messageId = sender.sendRaw(RoutingKeys.OWNER_UPSERTED, "đây không phải JSON {");
         UUID id = UUID.randomUUID();
         sender.send(owner(id, 0, "Đến sau tin hỏng"));
         await().atMost(Duration.ofSeconds(15)).until(() -> exists("owner_copy", id));
         await().atMost(Duration.ofSeconds(15)).until(() -> messageCount(DLQ) == 1);
         assertThat(messageCount(QUEUE)).isZero();
-        assertThat(countOccurrences(output.getAll(), "Không đọc được tin trên leasing.property-copy")).isEqualTo(3);
+        // Mỗi lần thử một dòng của listener, gắn với đúng tin này.
+        List<String> lines = output.getAll().lines()
+                .filter(line -> line.contains("Không đọc được tin trên leasing.property-copy (messageId=" + messageId
+                        + ", routingKey=" + RoutingKeys.OWNER_UPSERTED + ")"))
+                .toList();
+        assertThat(lines).hasSize(3);
+        // Dòng log chỉ có tên lớp ngoại lệ, không có mẩu nào của thân tin (thân có thể chứa dữ liệu khách thuê).
+        assertThat(lines).allSatisfy(line -> assertThat(line).doesNotContain("đây").doesNotContain("JSON {")
+                .matches(".*\\): [\\w.$]+Exception"));
     }
 
     @Test
@@ -220,9 +229,5 @@ class OwnerPropertyCopyTest extends IntegrationTestBase {
     private long messageCount(String queueName) {
         QueueInformation info = amqpAdmin.getQueueInfo(queueName);
         return info == null ? -1 : info.getMessageCount();
-    }
-
-    private static int countOccurrences(String text, String part) {
-        return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
     }
 }

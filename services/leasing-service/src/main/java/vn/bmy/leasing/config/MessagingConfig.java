@@ -11,11 +11,15 @@ import vn.bmy.events.RoutingKeys;
 @Configuration(proxyBeanMethods = false)
 public class MessagingConfig {
 
-    /** Hàng đợi chung cho bản sao chủ nhà, cơ sở (và phòng, đồ đạc ở Task 10): một luồng nhận, ít hàng đợi phải theo dõi. */
+    /**
+     * Hàng đợi chung cho bản sao chủ nhà, cơ sở, phòng và đồ đạc: một luồng nhận, ít hàng đợi phải theo dõi. Mỗi khóa
+     * gắn ở đây phải có nhánh trong {@code PropertyCopyListener} (test {@code PropertyCopyListenerBindingsTest}).
+     */
     public static final String PROPERTY_COPY_QUEUE = "leasing.property-copy";
 
     @Bean
     Declarables propertyCopyQueues() {
-        return ConsumerQueues.declare(PROPERTY_COPY_QUEUE, RoutingKeys.OWNER_UPSERTED, RoutingKeys.PROPERTY_UPSERTED);
+        return ConsumerQueues.declare(PROPERTY_COPY_QUEUE, RoutingKeys.OWNER_UPSERTED, RoutingKeys.PROPERTY_UPSERTED,
+                RoutingKeys.UNIT_UPSERTED, RoutingKeys.UNIT_ITEMS_REPLACED);
     }
 }

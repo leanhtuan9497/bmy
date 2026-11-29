@@ -33,9 +33,11 @@ public class EventSender {
         sendMessage(envelope.type(), envelope.eventId().toString(), EventJson.mapper().writeValueAsString(envelope));
     }
 
-    /** Gửi thân tùy ý (tin hỏng, loại lạ). */
-    public void sendRaw(String routingKey, String body) {
-        sendMessage(routingKey, UUID.randomUUID().toString(), body);
+    /** Gửi thân tùy ý (tin hỏng, loại lạ). @return {@code messageId} đã đặt cho tin */
+    public String sendRaw(String routingKey, String body) {
+        String messageId = UUID.randomUUID().toString();
+        sendMessage(routingKey, messageId, body);
+        return messageId;
     }
 
     private void sendMessage(String routingKey, String messageId, String body) {

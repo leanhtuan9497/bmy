@@ -15,6 +15,7 @@ Chạy trên máy: cần JDK 25 và Docker; dùng `./mvnw` (không cần cài Ma
 | Tài liệu | Nội dung |
 |---|---|
 | `docs/superpowers/specs/2026-11-25-nen-va-cho-thue-dai-han-design.md` | Bản thiết kế: mục tiêu, kiến trúc, mô hình dữ liệu, luồng nghiệp vụ. Nguồn sự thật khi có mâu thuẫn. |
+| `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` | 50 quyết định cho dịch vụ Cho thuê (Q-01…Q-50), do nhóm xây chọn mặc định; chủ dự án chưa duyệt từng mục. Thắng bản thiết kế ở chỗ hai bên khác nhau. Cuối tệp có cách chia kế hoạch 2 thành 2a…2e. |
 | `docs/superpowers/plans/2026-11-25-ke-hoach-1-nen-va-property-service.md` | Kế hoạch 1 (11 việc): nền, thư viện chung, property-service, gateway, CI. |
 | `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md` | Nghiên cứu vận hành và phần mềm cùng loại; lý do đằng sau nhiều quyết định. |
 | `docs/architecture/kien-truc-he-thong.html` | Sơ đồ kiến trúc và các luồng chính. Mở bằng trình duyệt. |

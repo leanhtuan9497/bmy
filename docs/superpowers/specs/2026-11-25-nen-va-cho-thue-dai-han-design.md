@@ -2,7 +2,9 @@
 
 Ngày: 2026-11-25
 Trạng thái: chủ dự án đã duyệt ngày 2026-11-25 ("cũng tương đối rồi"). Còn hai điểm mở: tiền thuê đóng trước hay đóng sau (đang để đóng trước; cần chốt trước kế hoạch 2), và tên ngân hàng nhận tiền (cần trước kế hoạch 3).
-Sửa ngày 2026-11-28 sau một vòng rà soát: thêm mục 6.8 và 7.2b, sửa 6.3, 6.5, 6.6, 7.2, 7.4, 8.1, 8.2, 8.5, 10, 11c và 12. Riêng việc "lịch đóng tiền là một cài đặt" (7.2b) chủ dự án đã chốt. Các chỗ sửa đều là đề xuất của người viết, chủ dự án chưa duyệt riêng.
+Sửa ngày 2026-11-28 sau một vòng rà soát: thêm mục 6.8 và 7.2b, sửa 6.3, 6.5, 6.6, 7.2, 7.4, 8.1, 8.2, 8.5, 10, 11c và 12. Riêng việc "lịch đóng tiền là một cài đặt" (7.2b) chủ dự án đã chốt.
+
+**Bổ sung ngày 2026-11-29:** tài liệu `2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` (cùng thư mục) chốt 50 điểm còn mở của dịch vụ Cho thuê và sửa một số câu ở các mục 6.5, 6.8, 7.2b, 7.3, 7.4, 8.1, 8.2, 8.5. Chỗ nào hai tài liệu khác nhau thì tài liệu quyết định thắng, cho đến khi chủ dự án duyệt và các câu đó được chép vào đây. Các chỗ sửa đều là đề xuất của người viết, chủ dự án chưa duyệt riêng.
 Tài liệu nghiên cứu đi kèm: `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md`
 
 Quy ước trong tài liệu: mục nào ghi **(đã chốt)** là do chủ dự án quyết định trong buổi trao đổi. Mục nào ghi **(đề xuất)** là lựa chọn của người viết, chủ dự án chưa xác nhận riêng từng mục và có thể sửa.

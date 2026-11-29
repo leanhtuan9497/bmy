@@ -153,6 +153,8 @@ Khoản 4.500.000 ₫ có thể gán cho: `HD2610P305` (còn nợ 6.565.000, sau
 
 ## 7. Trả phòng P.201
 
+> **Sẽ đổi nếu quyết định Q-16 được duyệt** (`docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`): điện bậc thang tính riêng từng kỳ khi dồn nhiều kỳ vào quyết toán. Khi đó cần thêm số đọc ngày 25/11 của P.201 và các số 645.000, 1.533.000, 4.467.000, 109.067.000 ở mục này, mục 6, 11, 12 và trên các màn phác phải tính lại. Hiện các số dưới đây vẫn theo cách cũ (tính một lần cho cả khoảng 26/10 – 30/11).
+
 - 31/10/2026: Bùi Gia Huy báo trả phòng, ngày ra 30/11/2026.
 - 30/11 09:40: chụp ảnh đồng hồ, lập biên bản trả phòng; khách ký; chốt quyết toán cùng ngày. Hợp đồng sang "chờ xử lý cọc", phòng trống từ 01/12.
 - 04/12: chưa hoàn cọc. Việc "cọc chờ hoàn" đang nằm trong danh sách cần chú ý.

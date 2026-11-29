@@ -1,6 +1,6 @@
 # BMY: hệ thống quản lý cho thuê lưu trú
 
-Hệ thống tự xây để vận hành nhà cho thuê (apartment cho thuê dài hạn, villa cho thuê nguyên căn). Backend Java, các dịch vụ trao đổi sự kiện qua RabbitMQ; đi vào qua một gateway. Hiện có: thư viện chung, `property-service` (chủ nhà, cơ sở, phòng, đồ đạc), khung `leasing-service` (chưa có nghiệp vụ) và `gateway`.
+Hệ thống tự xây để vận hành nhà cho thuê (apartment cho thuê dài hạn, villa cho thuê nguyên căn). Backend Java, các dịch vụ trao đổi sự kiện qua RabbitMQ; đi vào qua một gateway. Hiện có: thư viện chung, `property-service` (chủ nhà, cơ sở, phòng, đồ đạc), `leasing-service` (bản sao dữ liệu Tài sản, khách thuê và ảnh giấy tờ, cài đặt cơ sở và phí, hợp đồng nháp, hóa đơn đầu, kích hoạt chống chồng lịch, sửa hợp đồng đang chạy, tệp đính kèm, lịch phòng, phát lại; chưa có đồng hồ, kỳ tính phí và tính tiền hằng tháng) và `gateway`.
 
 ## Phiên bản
 
@@ -39,7 +39,7 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 ```bash
 cp infra/.env.example infra/.env        # rồi thay mọi CHANGE_ME
 docker compose -f infra/docker-compose.yml up -d --build --wait
-bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng (dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE)
+bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng, đến kích hoạt hợp đồng (dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE; cần cổng MinIO 9000 trên máy)
 docker compose -f infra/docker-compose.yml down       # dừng, giữ dữ liệu
 docker compose -f infra/docker-compose.yml down -v    # dừng và xóa dữ liệu
 ```

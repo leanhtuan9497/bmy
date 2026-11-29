@@ -40,7 +40,7 @@ Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 5
 ./mvnw -q -pl services/leasing-service -am verify
 ```
 
-Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (12), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), cùng chạy trên `IntegrationTestBase`.
+Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (13), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), cùng chạy trên `IntegrationTestBase`.
 
 `CopyEndToEndTest` kiểm đầu cuối các bảo đảm của bên nhận: sự kiện gửi lại (cùng `eventId`) sau khi dịch vụ khởi động lại chỉ xử lý một lần; sai thứ tự giữ bản mới; phát lại cũ hơn bản sao giữ bản sao; phát lại bằng bản sao vô hại; hàng đợi bị xóa lúc dịch vụ dừng (tin lúc đó mất) được khai lại khi khởi động và dữ liệu về lại nhờ phát lại; tin hỏng sang hàng đợi lỗi, tin sau vẫn được ghi, gauge `bmy.consumer.dlq.depth` = 1. "Khởi động lại" mô hình bằng `RabbitListenerEndpointRegistry.stop()`/`start()` và `RabbitAdmin.initialize()` (việc RabbitAdmin làm khi mở kết nối), không dừng container dùng chung; `@AfterEach` luôn khai lại hàng đợi và chạy lại listener. Viết test mới cần dừng listener hay xóa hàng đợi thì giữ cách dọn đó: ngữ cảnh dùng chung với các lớp test khác. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
 
@@ -88,6 +88,8 @@ Bốn bảng, mỗi bảng có bốn cột kiểm toán (người ghi luôn là 
 
 `PropertyCopyListener.onMessage` đọc phong bì bằng `EventJson.mapper()` và rẽ theo `type` của phong bì (không theo routing key của tin, vì tin phát lại từ hàng đợi lỗi mang routing key khác) qua một bảng `type` → nhánh xử lý, rồi gọi trong `IdempotentConsumer.runOnce(eventId, "leasing.property-copy", ...)` (dấu đã xử lý và lệnh ghi chung một giao dịch). **Thêm routing key vào `MessagingConfig` thì phải thêm nhánh vào bảng đó:** `PropertyCopyListenerBindingsTest` đọc mọi liên kết tới `leasing.property-copy` trong ngữ cảnh và thất bại nếu khóa nào không có nhánh (hoặc nhánh nào không có khóa); không có test này, tin của khóa thiếu nhánh rơi vào "loại lạ", được xác nhận và mất.
 
+**Gỡ một routing key khỏi `MessagingConfig` không gỡ liên kết trên broker.** `RabbitAdmin` chỉ khai thêm, không xóa liên kết đã có: hàng đợi bền `leasing.property-copy` vẫn nhận tin của khóa cũ. Nếu nhánh của khóa đó cũng bị bỏ, tin của nó thành "loại lạ": ghi log `WARN`, được xác nhận và mất. Khi gỡ một khóa, gỡ tay liên kết trên broker (trang quản trị RabbitMQ → Exchanges → `bmy.events` → Bindings → "Unbind" dòng tới `leasing.property-copy`, hoặc `rabbitmqadmin delete binding source=bmy.events destination=leasing.property-copy destination_type=queue properties_key=<khóa>`) cùng lúc triển khai bản mới.
+
 **Phiên bản theo từng cặp (đối tượng, loại sự kiện).** `UnitUpserted` và `UnitItemsReplaced` dùng chung dãy `unit.version` của property-service nhưng mỗi loại so với cột `version` của bảng mình ghi: `unit_copy.version` cho phòng, `unit_items_copy.version` cho đồ đạc. Ví dụ: `UnitUpserted` v2 tới trước `UnitItemsReplaced` v1 thì giữ cả hai; `UnitItemsReplaced` v0 sau v1 bị bỏ dù phòng đang ở v4, `UnitUpserted` v3 sau v4 bị bỏ dù đồ đạc chỉ ở v1.
 
 | Tình huống | Xử lý |
@@ -102,6 +104,7 @@ Bốn bảng, mỗi bảng có bốn cột kiểm toán (người ghi luôn là 
 | `UnitItemsReplaced` thiếu `items` (`null`) | tin sai dạng: ném lỗi, thử 3 lần rồi sang hàng đợi lỗi; không ghi |
 | `type` lạ trên hàng đợi này | log `WARN` "Bỏ qua tin loại lạ ...", bỏ qua, không lỗi, không vào hàng đợi lỗi |
 | Tin hỏng (không phải JSON, không có `type`, thân sai dạng) | log `WARN` "Không đọc được tin trên leasing.property-copy (messageId=..., routingKey=...): <tên lớp ngoại lệ>" mỗi lần, ném lỗi; thử 3 lần rồi sang `leasing.property-copy.dlq`; tin sau vẫn được xử lý. Dòng này chỉ có tên lớp ngoại lệ, không có thông điệp: lỗi phân tích JSON chép một mẩu thân tin vào thông điệp |
+| Lỗi khi ghi (database chết, vi phạm ràng buộc) | thử 3 lần rồi sang hàng đợi lỗi. Dòng `ERROR` của thư viện ("Bỏ tin sang hàng đợi lỗi ...") chỉ có hàng đợi, `messageId`, routing key và chuỗi tên lớp ngoại lệ kèm `SQLState`, tên ràng buộc; không có "Failing row contains (...)" của PostgreSQL (`OwnerPropertyCopyTest.databaseFailureGoesToDlqWithoutRowDataInLog`) |
 
 So phiên bản nằm trong một câu lệnh, không đọc rồi ghi: `insert ... on conflict (id) do update set ... where <bảng>.version <= excluded.version`. Hai tin song song của cùng đối tượng không vượt nhau; nghĩa giống `VersionGuard.isStale`.
 

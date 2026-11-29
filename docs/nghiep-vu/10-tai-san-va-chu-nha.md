@@ -31,15 +31,17 @@ Giữ danh mục gốc mà mọi dịch vụ khác dựa vào: ai là chủ, có
 | 5 | Các dịch vụ nghe | Cập nhật bản sao nếu số phiên bản mới hơn bản đang giữ | Bản sao ở Cho thuê, Tài chính, Thông báo, Bảo trì | Không |
 | 6 | Quản trị | Sửa thông tin (tên, địa chỉ, giá niêm yết...): số phiên bản tăng một | Tài sản | Sự kiện "được tạo, sửa" mang **toàn bộ** trạng thái hiện tại |
 | 7 | Quản trị | Ngừng dùng một phòng hoặc cơ sở. Tài sản từ chối nếu bản sao hợp đồng cho thấy đang có hợp đồng | Tài sản: phòng "ngừng" | "Phòng được tạo, sửa" |
-| 8 | Quản trị | "Phát lại toàn bộ" khi đưa một dịch vụ mới vào chạy | Không | Phát lại trạng thái hiện tại của mọi chủ nhà, cơ sở, phòng, đồ đạc |
+| 8 | Quản trị | Dùng lại một chủ nhà, cơ sở hoặc phòng đã ngừng (Q-46), theo điều kiện ở "Sơ đồ trạng thái" | Tài sản: đối tượng "đang dùng", phiên bản tăng một | Sự kiện "được tạo, sửa" của đối tượng đó, `active` là đúng |
+| 9 | Quản trị | "Phát lại toàn bộ" khi đưa một dịch vụ mới vào chạy | Không | Phát lại trạng thái hiện tại của mọi chủ nhà, cơ sở, phòng, đồ đạc |
 
 Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng một giao dịch, qua bảng chờ gửi (6.5).
 
 ## Sơ đồ trạng thái
 
-- Phòng (7.1): `đang dùng ⇄ ngừng`. Chuyển sang "ngừng" bị chặn khi đang có hợp đồng. Dùng lại (Q-46) đòi cơ sở đang dùng, và với villa đòi chưa có đơn vị khác đang dùng. Không có xóa.
-- Cơ sở: bản thiết kế không nêu trường trạng thái ở 7.1, nhưng 6.8 nói "không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng". Xem điểm còn mở 3.
-- Chủ nhà: `đang dùng ⇄ ngừng`; ngừng bị chặn khi còn cơ sở đang dùng. Cơ sở: như phòng; dùng lại cơ sở đòi chủ nhà đang dùng và không bật lại phòng của nó (Q-46).
+- Phòng (7.1): `đang dùng ⇄ ngừng`. Chuyển sang "ngừng" bị chặn khi đang có hợp đồng. Dùng lại (Q-46) đòi cơ sở đang dùng (409 `PARENT_INACTIVE`), và với villa đòi chưa có đơn vị khác đang dùng (409 `VILLA_ALREADY_HAS_UNIT`). Không có xóa.
+- Cơ sở: `đang dùng ⇄ ngừng`. Mục 7.1 chỉ nêu trạng thái cho phòng, 6.8 nhắc cả cơ sở; mã làm theo đề xuất ở điểm còn mở 3. Ngừng bị chặn khi còn phòng đang dùng (409 `HAS_ACTIVE_CHILDREN`). Dùng lại (Q-46) đòi chủ nhà đang dùng (409 `PARENT_INACTIVE`) và không bật lại phòng của nó.
+- Chủ nhà: `đang dùng ⇄ ngừng`; ngừng bị chặn khi còn cơ sở đang dùng (409 `HAS_ACTIVE_CHILDREN`); dùng lại không có điều kiện.
+- Ở cả ba: ngừng hay dùng lại một đối tượng đã ở trạng thái đó thì 200, không ghi, không sự kiện, phiên bản giữ nguyên.
 - "Đang thuê" hay "trống" **không** phải trạng thái của phòng ở Tài sản; đó là kết quả của lịch chiếm chỗ ở Cho thuê. Giao diện ghép hai nguồn.
 
 ## Quy tắc phải giữ
@@ -97,7 +99,7 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 - Mã phòng trùng trong một cơ sở: từ chối với `code` ổn định; cùng mã ở hai cơ sở: được.
 - Phòng không thể tạo dưới cơ sở không tồn tại; cơ sở không thể tạo dưới chủ nhà không tồn tại.
 - Ngừng dùng phòng đang có hợp đồng (theo bản sao): từ chối. Sau khi hợp đồng kết thúc: được.
-- Dùng lại (chỉ quản trị): đã đang dùng thì 200, không sự kiện, phiên bản giữ nguyên; cơ sở dưới chủ nhà đã ngừng, phòng dưới cơ sở đã ngừng: 409 `PARENT_INACTIVE`; dùng lại cơ sở không bật lại phòng; villa đã có đơn vị khác đang dùng: 409 `VILLA_ALREADY_HAS_UNIT`; dùng lại phòng song song với ngừng dùng cơ sở của nó không để lại phòng đang dùng dưới cơ sở đã ngừng.
+- Dùng lại (chỉ quản trị): đã đang dùng thì 200, không sự kiện, phiên bản giữ nguyên; cơ sở dưới chủ nhà đã ngừng, phòng dưới cơ sở đã ngừng: 409 `PARENT_INACTIVE`; dùng lại cơ sở không bật lại phòng; villa đã có đơn vị khác đang dùng: 409 `VILLA_ALREADY_HAS_UNIT`; dùng lại phòng song song với ngừng dùng cơ sở của nó không để lại phòng đang dùng dưới cơ sở đã ngừng; hai lần dùng lại cùng một phòng song song đều 200, đúng một sự kiện.
 - Phát lại toàn bộ: số sự kiện bằng số đối tượng; gọi hai lần không làm bản sao sai; nhân viên gọi bị từ chối.
 - Bên nghe (viết ở kế hoạch 2): sự kiện phiên bản cũ đến sau bị bỏ qua; sự kiện trùng bị bỏ qua.
 - Tên có dấu ("Tầng 3", địa chỉ tiếng Việt) nguyên vẹn qua API, database, sự kiện.

@@ -338,3 +338,5 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 - Giới hạn 512 MB với `MaxRAMPercentage=75` để lại khoảng 128 MB ngoài heap; theo dõi khi chạy thật.
 
 **Nhỏ, sửa khi tiện:** thông báo kiểm tra đầu vào của `libs/common` còn tiếng Anh; danh sách cắt ở 200 dòng không báo; một số test chưa có (hai luồng cùng ngừng dùng, PUT phòng không đổi gì, thay đồ đạc đồng thời); log test còn cảnh báo của Hibernate (23505) và chữ tiếng Việt vỡ dấu trên console Windows; `argLine` của surefire không có ngoặc kép quanh đường dẫn.
+
+**Cập nhật 2026-11-29:** nhánh đã gộp vào `main` (commit `9f35d81`) và đẩy lên GitHub. Lượt CI đầu tiên trên `main` xanh cả ba việc `test`, `smoke`, `images`. Chưa làm: chứng minh CI đỏ khi test hỏng, bật bảo vệ nhánh `main`.

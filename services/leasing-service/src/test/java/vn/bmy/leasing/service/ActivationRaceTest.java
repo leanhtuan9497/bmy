@@ -5,6 +5,9 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -15,7 +18,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,7 +37,19 @@ import vn.bmy.common.test.TestJwt;
  * nhận 409 {@code OCCUPANCY_OVERLAP} sạch, không để lại dòng lịch, bản tính hay sự kiện.
  */
 @AutoConfigureMockMvc
+@Import(ActivationRaceTest.FixedClock.class)
 class ActivationRaceTest extends IntegrationTestBase {
+
+    /**
+     * Hôm nay cố định là 04/12/2026: các ngày của hợp đồng trong test là hằng số, nên với đồng hồ thật, từ lúc hợp
+     * đồng thắng đã qua ngày kết thúc, bên thua sẽ nhận {@code UNIT_HAS_EXPIRED_CONTRACT} thay vì chồng lịch.
+     */
+    @TestConfiguration
+    static class FixedClock {
+        @Bean @Primary Clock testClock() {
+            return Clock.fixed(Instant.parse("2026-12-04T03:30:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
+        }
+    }
 
     static final int ROUNDS = 20;
 

@@ -44,7 +44,7 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 | Sửa cho riêng hợp đồng này (lịch đóng tiền) | Khi còn nháp | Mở biểu mẫu lịch đóng tiền (chưa vẽ): **kiểu lịch** (ngày cố định, hoặc theo ngày bắt đầu hợp đồng), **ngày đóng** (1–28 hoặc cuối tháng, chỉ với ngày cố định), **trả trước hoặc trả sau**, **ngày phát hành** trong tháng (1–28). Chỉ có bốn tổ hợp: hai kiểu lịch nhân với trả trước hoặc trả sau (Q-01); lịch lưu ngày phát hành, không lưu "số ngày trước hạn" (Q-02). Chọn "theo ngày bắt đầu" thì đề xuất sẵn ngày phát hành = ngày bắt đầu − 9 (nhỏ hơn 1 thì cộng 28; bắt đầu 16 → ngày 7). Lưu xong thì dòng tóm tắt bỏ chữ "Theo mặc định của cơ sở" và khối "Hóa đơn đầu sẽ tạo" tính lại (mục 7.2b, 8.1) | ADMIN, STAFF trên nháp; hợp đồng đang chạy chỉ ADMIN (Q-39) |
 | Tạo tệp hợp đồng từ mẫu | Đã điền đủ khách, phòng, tiền | Tạo tệp từ mẫu, điền sẵn thông tin (mục 11b, mục 7) | ADMIN, STAFF |
 | Tải lên tệp hợp đồng đã ký | Luôn được | Gắn tệp vào hợp đồng | ADMIN, STAFF |
-| Kích hoạt hợp đồng | Còn nháp; khách có điện thoại hoặc email; phòng đang dùng; phòng không còn hợp đồng đã hết hạn chưa xử lý (Q-25); lịch không chồng | Ghi hợp đồng, dòng lịch và bản tính hóa đơn đầu trong cùng giao dịch; phát sự kiện hợp đồng (trạng thái "có hiệu lực") và sự kiện "khoản phải thu đã tính" loại hóa đơn đầu; Tài chính tạo hóa đơn đầu | ADMIN, STAFF |
+| Kích hoạt hợp đồng | Còn nháp; ngày kết thúc (nếu có) không trước hôm nay; khách có điện thoại hoặc email; phòng đang dùng; phòng không còn hợp đồng đã hết hạn chưa xử lý (Q-25); lịch không chồng | Ghi hợp đồng, dòng lịch và bản tính hóa đơn đầu trong cùng giao dịch; phát sự kiện hợp đồng (trạng thái "có hiệu lực") và sự kiện "khoản phải thu đã tính" loại hóa đơn đầu; Tài chính tạo hóa đơn đầu | ADMIN, STAFF |
 
 ## Quy tắc và kiểm tra
 
@@ -69,6 +69,7 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 - Khoảng ngày chồng: dòng kiểm tra lịch chuyển màu lỗi, nêu hợp đồng bị chồng. Nếu chỉ bị chặn lúc kích hoạt (hai người cùng kích hoạt), báo lỗi rõ ràng và giữ nguyên dữ liệu đã nhập (mục 8.1). Lỗi 409 `OCCUPANCY_OVERLAP` của API chỉ nói "Phòng đã có hợp đồng khác trong khoảng ngày này", không nêu hợp đồng hay khách kia; dòng kiểm tra lịch (chưa có API) mới nêu.
 - Phòng còn hợp đồng "có hiệu lực" đã qua ngày kết thúc mà chưa gia hạn, chưa báo trả: 409 `UNIT_HAS_EXPIRED_CONTRACT`, "Phòng còn hợp đồng đã hết hạn chưa xử lý. Gia hạn hoặc báo trả hợp đồng đó trước." (Q-25).
 - Khách đứng tên chưa có điện thoại lẫn email: 409 `CONTRACT_INCOMPLETE`, nút kích hoạt báo thiếu gì.
+- Ngày kết thúc của nháp đã qua (trước hôm nay): 409 `CONTRACT_ALREADY_EXPIRED`, "Hợp đồng đã qua ngày kết thúc. Sửa ngày kết thúc trước khi kích hoạt." Hợp đồng đã xong đi đường Nhập hợp đồng đang chạy (kế hoạch sau).
 - Không còn phòng trống: danh sách phòng vẫn hiện, kèm ngày trống sớm nhất của từng phòng (đề xuất).
 - Dịch vụ không trả lời: giữ dữ liệu đã nhập, báo lỗi và cho thử lại.
 - Không đủ quyền: không áp dụng ở phần 1.

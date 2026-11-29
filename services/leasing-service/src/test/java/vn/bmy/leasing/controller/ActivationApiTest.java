@@ -357,10 +357,42 @@ class ActivationApiTest extends IntegrationTestBase {
         activate(other).andExpect(status().isOk());
     }
 
+    @Test void activatingDraftThatAlreadyEndedIs409() throws Exception {
+        insertClosedPeriod("2026-11", "2026-11-25");
+        UUID ended = createDraft("2026-11-01", "2026-12-03", 7_000_000);
+        drain();
+        activate(ended)
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("CONTRACT_ALREADY_EXPIRED"))
+           .andExpect(jsonPath("$.detail").value(
+                   "Hợp đồng đã qua ngày kết thúc. Sửa ngày kết thúc trước khi kích hoạt."));
+        assertThat(contractStatus(ended)).isEqualTo("DRAFT");
+        assertThat(contractVersion(ended)).isZero();
+        assertThat(count("select count(*) from occupancy")).isZero();
+        assertThat(count("select count(*) from receivable")).isZero();
+        assertThat(drain()).isEmpty();
+
+        // Kết thúc đúng hôm nay (04/12) thì vẫn kích hoạt được.
+        UUID endsToday = createDraft(insertUnit("P.402", "Phòng 402"), tenantId, "2026-11-01", "2026-12-04",
+                7_000_000);
+        activate(endsToday).andExpect(status().isOk());
+    }
+
+    /**
+     * Hợp đồng 1 đã ACTIVE rồi qua ngày kết thúc (03/12, hôm qua) mà chưa xử lý (Q-25). Kích hoạt không nhận nháp đã
+     * qua ngày kết thúc, nên "thời gian trôi" được mô phỏng bằng cách ghi thẳng ngày kết thúc và dòng lịch.
+     */
+    private UUID activeContractThatEndedYesterday(UUID unit) throws Exception {
+        UUID id = createDraft(unit, tenantId, "2026-11-01", "2026-12-31", 7_000_000);
+        activate(id).andExpect(status().isOk());
+        jdbc.update("update contract set end_date = '2026-12-03' where id = ?", id);
+        jdbc.update("update occupancy set during = daterange('2026-11-01', '2026-12-04') where source_id = ?", id);
+        return id;
+    }
+
     @Test void activationOnUnitWithExpiredUnhandledContractIs409() throws Exception {
         // Hợp đồng 1 kết thúc hôm qua (03/12) mà vẫn ACTIVE: "đã hết hạn, chưa xử lý" (Q-25).
-        UUID first = createDraft("2026-11-01", "2026-12-03", 7_000_000);
-        activate(first).andExpect(status().isOk());
+        UUID first = activeContractThatEndedYesterday(unitId);
         UUID second = createDraft("2026-12-04", null, 7_000_000);
         activate(second)
            .andExpect(status().isConflict())
@@ -382,8 +414,7 @@ class ActivationApiTest extends IntegrationTestBase {
     }
 
     @Test void expiredContractOnAnotherUnitDoesNotBlock() throws Exception {
-        UUID first = createDraft("2026-11-01", "2026-12-03", 7_000_000);
-        activate(first).andExpect(status().isOk());
+        activeContractThatEndedYesterday(unitId);
         UUID other = createDraft(insertUnit("P.402", "Phòng 402"), tenantId, "2026-12-04", null, 7_000_000);
         activate(other).andExpect(status().isOk());
     }

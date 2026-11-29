@@ -69,7 +69,8 @@ public class ActivationService {
      * Một giao dịch: khóa hợp đồng (for update), kiểm, chèn dòng lịch, tính và lưu bản tính {@code FIRST}
      * ({@code calcNo} 1), đổi trạng thái, phát {@code ContractUpserted} rồi {@code ReceivableCalculated}.
      *
-     * <p>Thứ tự kiểm: phiên bản (409 {@code CONCURRENT_UPDATE}); nháp (409 {@code CONTRACT_NOT_DRAFT}); bản sao phòng
+     * <p>Thứ tự kiểm: phiên bản (409 {@code CONCURRENT_UPDATE}); nháp (409 {@code CONTRACT_NOT_DRAFT}); ngày kết thúc
+     * không trước hôm nay (409 {@code CONTRACT_ALREADY_EXPIRED}; kết thúc đúng hôm nay vẫn được); bản sao phòng
      * có và đang dùng (409 {@code UNIT_INACTIVE}; khóa dòng bản sao); khách có điện thoại hoặc email, có giai đoạn giá
      * (409 {@code CONTRACT_INCOMPLETE}); phòng không còn hợp đồng khác {@code ACTIVE} đã qua ngày kết thúc (409
      * {@code UNIT_HAS_EXPIRED_CONTRACT}); dòng lịch không chồng (409 {@code OCCUPANCY_OVERLAP}).
@@ -85,6 +86,12 @@ public class ActivationService {
         if (contract.getStatus() != ContractStatus.DRAFT) {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_DRAFT", "Chỉ kích hoạt được hợp đồng nháp");
         }
+        LocalDate today = LocalDate.now(clock);
+        if (contract.getEndDate() != null && contract.getEndDate().isBefore(today)) {
+            // Kích hoạt nó sẽ tạo đúng tình trạng "đã hết hạn, chưa xử lý" mà Q-25 chặn; hợp đồng đã xong đi đường nhập.
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_ALREADY_EXPIRED",
+                    "Hợp đồng đã qua ngày kết thúc. Sửa ngày kết thúc trước khi kích hoạt.");
+        }
         UnitCopyResponse unit = units.findByIdForUpdate(contract.getUnitId()).filter(UnitCopyResponse::active)
                 .orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "UNIT_INACTIVE",
                         "Phòng đã ngừng dùng, không kích hoạt hợp đồng được"));
@@ -97,7 +104,6 @@ public class ActivationService {
         if (contract.getRentPeriods().isEmpty()) {
             throw new DomainException(HttpStatus.CONFLICT, CONTRACT_INCOMPLETE, "Hợp đồng chưa có giá thuê");
         }
-        LocalDate today = LocalDate.now(clock);
         if (contracts.existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(contract.getUnitId(), ContractStatus.ACTIVE,
                 today, contract.getId())) {
             throw new DomainException(HttpStatus.CONFLICT, "UNIT_HAS_EXPIRED_CONTRACT",

@@ -672,3 +672,13 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 - Nhãn sai là 400 `VALIDATION_FAILED` (`@Pattern` trên chuỗi, không dùng enum để không phụ thuộc cách Jackson báo lỗi).
 **Khác với kế hoạch:** thêm `OccupancyQueryRepository` (kho đọc JDBC, theo quy ước chia tầng) thay vì để `JdbcTemplate` trong dịch vụ. Hai lớp test mới làm thêm Spring context và gây `FATAL: sorry, too many clients already` ở `ActivationRaceTest` (mỗi context giữ nhóm kết nối 10 trên PostgreSQL 100 kết nối chung). Cách xử lý: `OccupancyApiTest` dùng chung `ActivationApiTest.FixedClock` (cùng context, nên hợp đồng của test bắt đầu từ 05/12/2026), và `src/test/resources/application.properties` đặt `spring.datasource.hikari.maximum-pool-size=5` cho test.
 **Còn treo:** lịch phòng chưa nêu "nhân viên đang giữ phòng" ngoài hợp đồng (chưa có nguồn khác ngoài `CONTRACT`); `conflicts` của `availability` chưa kèm hợp đồng hay khách (giao diện gọi `occupancy` nếu cần). Hợp đồng `NOTICE_GIVEN` sẽ hiện trong lịch khi 2d thêm trạng thái.
+
+## Kế hoạch 2b, việc 12: phát lại toàn bộ của Cho thuê (2026-11-29)
+**Đã làm:** `POST /v1/admin/republish` (ADMIN, 202 `{contracts, receivables}`) qua `controller/RepublishController` và `service/RepublishService`, theo mẫu của property-service. Một giao dịch `REPEATABLE READ`: mọi hợp đồng (mọi trạng thái, theo mã) một `ContractUpserted` với `version` đang lưu, rồi mọi bản tính (theo mã) một `ReceivableCalculated` với `calcNo` đang lưu. Dựng sự kiện qua `ContractEvents.publish` và `ReceivableEvents.publish`, không dựng lần hai. Không migration mới. Tài liệu: `dich-vu/leasing-service.md` (mục mới "Phát lại toàn bộ", danh sách lớp và test).
+**Cách chạy và kiểm:** test viết trước. Đỏ: lượt đầu không biên dịch (`cannot find symbol: class RepublishService` ở `RepublishConsistencyTest`). Xanh: `RepublishApiTest` 3, `RepublishConsistencyTest` 1. `./mvnw -pl services/leasing-service -am clean verify`: leasing-service 201 test xanh (197 cũ + 4).
+**Quyết định:**
+- "Bản tính hiện hành" là chính dòng `receivable` (mỗi bộ hợp đồng, loại, kỳ chỉ một dòng, `calcNo` là lần tính hiện hành), nên không cần truy vấn "lớn nhất".
+- Kỳ và số dư mở đầu chưa có sự kiện; thêm vào đây ở 2c, 2e.
+- `RepublishApiTest` dùng chung `ActivationApiTest.FixedClock` để không thêm Spring context (bài học việc 11).
+- Không xử lý N+1 ngoài mức rẻ; ghi trong tài liệu cách thêm `default_batch_fetch_size` khi cần.
+**Khác với kế hoạch:** không. `republishEmitsEveryContractAndCurrentReceivable` kiểm thêm `version`, `calc_no`, `updated_at` không đổi.

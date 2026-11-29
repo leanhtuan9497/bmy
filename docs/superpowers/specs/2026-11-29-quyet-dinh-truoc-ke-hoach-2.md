@@ -339,6 +339,7 @@ Chủ dự án đã duyệt cả mười dòng của bảng này ngày 2026-11-2
   - **Không tính tiền thuê sau ngày kết thúc.** Từ ngày sau ngày kết thúc, hợp đồng bị kỳ bỏ qua (không có hóa đơn kỳ); điện nước và phí tích lại theo con trỏ.
   - Người vận hành phải gia hạn ([Q-26](#q-26)) hoặc báo trả với ngày ra thật; khi đó các khoản tích lại được thu ở hóa đơn kế tiếp hoặc ở quyết toán.
   - Việc cần chú ý chuyển từ "sắp hết hạn" sang "đã hết hạn, chưa xử lý" và ở lại cho đến khi xử lý.
+  - **Bổ sung (chủ dự án duyệt 29/11):** vì dòng lịch đã hết, ràng buộc chống chồng không còn giữ phòng. Hệ thống từ chối kích hoạt hợp đồng khác trên phòng còn hợp đồng "có hiệu lực" đã qua ngày kết thúc (409 `UNIT_HAS_EXPIRED_CONTRACT`), cho đến khi hợp đồng đó được gia hạn hoặc báo trả.
 - **Ví dụ:** P.102 kết thúc 31/12/2026. Nếu đến lúc chốt kỳ 12 (25/12) chưa gia hạn: hóa đơn kỳ 12 không có tiền thuê tháng 1, chỉ có điện nước kỳ 12 và phí tháng 12. Gia hạn trước khi phát hành thì nháp tự tính lại có tháng 1 ([Q-30](#q-30)).
 - **Lý do:** không có hợp đồng thì không có căn cứ thu; không tự gia hạn để tránh giữ chỗ sai.
 - **Cài đặt hay mã:** mã.

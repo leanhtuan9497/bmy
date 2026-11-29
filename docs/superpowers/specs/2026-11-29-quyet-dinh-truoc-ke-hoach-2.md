@@ -526,6 +526,7 @@ Từ dùng trong tài liệu:
 
 - **Nguồn:** `CLAUDE.md` điểm còn mở; nhật ký "Cần chủ dự án quyết".
 - **Quyết định (quyết định 29/11):** ở kế hoạch 2a, chuỗi bảo mật chung đổi mặc định: mọi đường `/v1/**` đòi `ADMIN` hoặc `STAFF`; đường cho vai trò khác phải mở rõ từng cái. `/public/**` và health giữ nguyên. Chưa kiểm `aud`.
+- **Sửa khi xây (2026-11-29, việc 4 của kế hoạch 2a):** chặn mặc định áp dụng cho **mọi** đường dẫn, không riêng `/v1/**`. Người rà soát chỉ ra rằng nếu chỉ chặn `/v1/**` thì một đường `/v2/**` hay một trang actuator mở thêm sau này sẽ lọt cho mọi tài khoản đã đăng nhập. Đường mở không cần đăng nhập vẫn chỉ gồm `/public/**`, `/actuator/health/**`.
 - **Lý do:** rẻ, chặn được lỗi quên kiểm vai trò trước khi `OWNER_VIEWER`, `TENANT` dùng thật.
 - **Đổi sau:** thấp.
 

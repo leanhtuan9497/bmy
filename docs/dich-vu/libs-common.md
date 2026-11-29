@@ -37,7 +37,7 @@ Không bảo đảm:
 - Thứ tự theo từng đối tượng chỉ giữ được nếu bên ghi khóa đối tượng đó (ví dụ khóa lạc quan theo cột `version`, hoặc `select ... for update`) để hai giao dịch sửa cùng đối tượng không chạy song song.
 - Khi nhiều bản chạy song song, mỗi bản lấy các dòng khác nhau (`FOR UPDATE SKIP LOCKED`), nên thứ tự giữa các bản càng không được giữ.
 - Vì vậy bên nhận luôn dựa vào `aggregateVersion` để bỏ bản cũ, không dựa vào thứ tự đến.
-- Không bảo đảm có hàng đợi nhận: tin gửi tới exchange khi chưa có hàng đợi nào gắn khóa đó thì RabbitMQ bỏ (không bật `mandatory`).
+- Không bảo đảm có hàng đợi nhận: tin gửi tới exchange khi chưa có hàng đợi nào gắn khóa đó thì RabbitMQ trả về (cờ `mandatory`). Tiến trình đẩy ghi log `WARN`, tăng `bmy.outbox.returned` và vẫn đánh dấu đã gửi: không có ai nghe là trạng thái hợp lệ, dịch vụ ra đời sau nạp dữ liệu bằng "phát lại toàn bộ". Nếu giữ dòng lại thì nó chặn mọi dòng sau mãi mãi.
 
 ### Bảng `outbox_event`
 
@@ -49,6 +49,8 @@ Không bảo đảm:
 | `payload` | `jsonb` | JSON của toàn bộ `EventEnvelope` |
 | `occurred_at` | `timestamptz` | thời điểm xảy ra |
 | `sent_at` | `timestamptz null` | lúc RabbitMQ xác nhận; `null` là chưa gửi |
+| `attempts` | `int not null default 0` | số lần gửi thất bại (lỗi gửi, bị từ chối, hết giờ xác nhận); migration `V0_3` |
+| `last_error` | `text null` | lý do của lần thất bại gần nhất, tối đa 1000 ký tự; migration `V0_3` |
 
 Chỉ mục: `seq` của dòng chưa gửi; `sent_at` của dòng đã gửi. Truy cập bằng `JdbcTemplate`, không có thực thể JPA (dịch vụ không phải quét thực thể ngoài gói của nó).
 
@@ -75,11 +77,13 @@ public Owner create(OwnerRequest request) {
 
 - `relayOnce(): int` mở một giao dịch, lấy tối đa 100 dòng chưa gửi theo `seq` bằng `FOR UPDATE SKIP LOCKED`, gửi từng tin rồi ghi `sent_at`. Trả số tin đã gửi.
 - Tin: exchange `bmy.events`, routing key của sự kiện, thân là JSON phong bì (UTF-8, `application/json`), `messageId` = `eventId`, chế độ bền (persistent).
-- Mỗi tin chờ RabbitMQ xác nhận (publisher confirm, tối đa 10 giây) rồi mới ghi `sent_at`. Gửi lỗi, bị từ chối hoặc hết giờ: ghi log mức cảnh báo, dừng lượt đó (các dòng sau trong lô không vượt lên trước), trả số đã gửi được, không ném lỗi. Lượt sau thử lại từ dòng đó.
-- Publisher confirm kiểu `CORRELATED` bắt buộc. Nếu dịch vụ chưa bật, thư viện tự bật trên `CachingConnectionFactory` của Spring Boot. Nếu dịch vụ đặt `spring.rabbitmq.publisher-confirm-type=simple`, ứng dụng không khởi động (báo lỗi rõ).
-- Chạy theo lịch: một lượt sau mỗi `bmy.outbox.relay-interval` (nghỉ giữa hai lượt, không chồng lượt). Lỗi bất ngờ trong một lượt (ví dụ mất database) chỉ ghi log.
+- Mỗi tin chờ RabbitMQ xác nhận (publisher confirm, tối đa 10 giây) rồi mới ghi `sent_at`. Gửi lỗi, bị từ chối hoặc hết giờ: trong cùng giao dịch của lượt, tăng `attempts` của dòng đó và ghi `last_error`; ghi log mức `ERROR` có `eventId`, routing key và số lần thử mới; dừng lượt đó (các dòng sau trong lô không vượt lên trước), trả số đã gửi được, không ném lỗi. Lượt sau thử lại từ dòng đó; không có giới hạn số lần thử, dòng không bao giờ bị bỏ qua. Một dòng luôn lỗi lộ ra qua `bmy.outbox.max.attempts` và log `ERROR` lặp lại.
+- Tin gửi với cờ `mandatory`. Tin không có hàng đợi nào nhận bị RabbitMQ trả về (sau đó vẫn xác nhận): đọc ở `CorrelationData.getReturned()` sau khi có xác nhận; ghi log `WARN` "không có hàng đợi nào nhận sự kiện {eventId} ({routingKey})", tăng `bmy.outbox.returned{routing_key}`, **vẫn ghi `sent_at`** (xem "Không bảo đảm").
+- Hàm dựng `OutboxRelay(JdbcTemplate, RabbitTemplate, TransactionTemplate, MeterRegistry)` đòi `ConnectionFactory` của template có publisher confirm kiểu `CORRELATED` **và** publisher returns, nếu thiếu thì ném `IllegalStateException` nêu thuộc tính cần đặt (`spring.rabbitmq.publisher-confirm-type=correlated`, `spring.rabbitmq.publisher-returns=true`). Nó bật `mandatory` trên template được truyền vào, nên template đó phải dành riêng cho tiến trình đẩy.
+- Tự cấu hình: nếu dịch vụ chưa bật, thư viện tự bật publisher confirm `CORRELATED` và publisher returns trên `CachingConnectionFactory` của Spring Boot (bean `bmyOutboxPublisherConfirmsAndReturns`). Nếu dịch vụ đặt `spring.rabbitmq.publisher-confirm-type=simple`, ứng dụng không khởi động (báo lỗi rõ). Bean `OutboxRelay` dùng một `RabbitTemplate` riêng dựng từ `ConnectionFactory`; `RabbitTemplate` dùng chung của Boot không đổi (không `mandatory`).
+- Chạy theo lịch: một lượt sau mỗi `bmy.outbox.relay-interval` (nghỉ giữa hai lượt, không chồng lượt), trên một `ThreadPoolTaskScheduler` riêng một luồng, tên luồng `bmy-outbox-relay-1`. Bộ lập lịch này không phải bean `TaskScheduler`, nên không thay bộ lập lịch mặc định của Spring Boot, và việc định kỳ khác (lịch dọn, `@Scheduled` của dịch vụ) chạy lâu không chặn việc đẩy. Bắt đầu khi ngữ cảnh dựng xong, dừng khi ngữ cảnh đóng (`SmartLifecycle`, pha cuối: dừng trước kết nối RabbitMQ và database), chờ lượt đang chạy xong tối đa 15 giây. Lỗi bất ngờ trong một lượt (ví dụ mất database) chỉ ghi log.
 - Tự cấu hình khai báo exchange `bmy.events` (topic, bền).
-- Tự cấu hình bật `@EnableScheduling` cho ứng dụng (lịch đẩy và lịch dọn chạy trên bộ lập lịch mặc định của Spring Boot, một luồng).
+- Tự cấu hình bật `@EnableScheduling` cho ứng dụng (lịch dọn chạy trên bộ lập lịch mặc định của Spring Boot, một luồng).
 
 ### Số đo
 
@@ -87,8 +91,10 @@ public Owner create(OwnerRequest request) {
 |---|---|
 | `bmy.outbox.pending` | số dòng chưa gửi |
 | `bmy.outbox.oldest.pending.seconds` | tuổi (giây) của dòng chưa gửi lâu nhất; 0 khi không có |
+| `bmy.outbox.max.attempts` | `max(attempts)` của các dòng chưa gửi; 0 khi không có |
+| `bmy.outbox.returned` (counter, thẻ `routing_key`) | số tin bị RabbitMQ trả về vì không có hàng đợi nào nhận |
 
-Đọc từ database mỗi lần lấy số đo. Không đọc được thì là `NaN`. Dùng để đặt cảnh báo khi triển khai (ví dụ: tuổi lớn hơn vài phút nghĩa là RabbitMQ hoặc tiến trình đẩy có vấn đề).
+Ba gauge đầu đọc từ database mỗi lần lấy số đo. Không đọc được thì là `NaN`. Dùng để đặt cảnh báo khi triển khai (ví dụ: tuổi lớn hơn vài phút nghĩa là RabbitMQ hoặc tiến trình đẩy có vấn đề; `max.attempts` tăng đều nghĩa là một dòng đang chặn hàng). `bmy.outbox.returned` tăng với một routing key mà lẽ ra đã có bên nhận nghĩa là hàng đợi chưa được khai hoặc gắn sai khóa.
 
 ### Dọn dẹp `OutboxCleanup`
 
@@ -367,7 +373,7 @@ Spring Boot 4.2: `@AutoConfigureMockMvc` ở gói `org.springframework.boot.webm
 Lớp test tích hợp kế thừa nó:
 - PostgreSQL 18 và RabbitMQ 4.4 thật trong container, khởi động một lần cho cả JVM.
 - `@SpringBootTest` tự tìm lớp ứng dụng theo gói của lớp test.
-- `bmy.outbox.relay-enabled=false`: test tự gọi `relay.relayOnce()` khi cần.
+- `bmy.outbox.relay-enabled=false`: test tự gọi `relay.relayOnce()` khi cần. Đặt bằng `@SpringBootTest(properties = ...)`, không bằng `@DynamicPropertySource`: giá trị `@DynamicPropertySource` của lớp cha thắng giá trị cùng tên của lớp con, nên lớp con muốn bật lịch đẩy (như `OutboxRelayScheduleIntegrationTest`) đặt `true` bằng `@DynamicPropertySource` của nó.
 - Nạp `TestQueue` (`@Import(TestQueue.Config.class)`).
 - Đặt sẵn hai thuộc tính bảo mật bắt buộc với địa chỉ giả `http://keycloak.invalid/...`, qua `@SpringBootTest(properties = ...)`. Không có Keycloak trong test và không gọi mạng: `TestJwt` đưa sẵn người dùng, bỏ qua bước giải mã. Một test gửi tiêu đề `Authorization` có mã JWT thật sẽ làm bộ giải mã đi tìm khóa ở địa chỉ giả và thất bại; muốn kiểm mã thật thì lớp test con trỏ `jwk-set-uri` tới máy chủ khóa thử của nó bằng `@DynamicPropertySource` (ưu tiên cao hơn), như `RealTokenIntegrationTest`.
 - Trước mỗi test: xóa mọi dòng của `outbox_event` và `processed_event` (nếu bảng có) và làm rỗng `TestQueue`. Không test nào phụ thuộc dữ liệu hay tin còn sót của test khác.
@@ -425,6 +431,8 @@ class OwnerApiTest extends IntegrationTestBase {
 ```
 
 - `OutboxIntegrationTest` (5 test): gửi sau khi xác nhận; giao dịch hủy thì không gửi; gọi ngoài giao dịch bị từ chối; RabbitMQ chết (một `OutboxRelay` thứ hai trỏ tới cổng không ai nghe) thì sự kiện còn lại và được gửi khi có RabbitMQ; năm giao dịch nối tiếp được gửi đúng thứ tự (chỉ kiểm giao dịch nối tiếp, không phải giao dịch song song).
+- `OutboxRelayFailureIntegrationTest` (2 test): hai lượt gửi tới RabbitMQ chết làm dòng đầu có `attempts` = 2 và `last_error`, dòng sau giữ 0, `bmy.outbox.max.attempts` = 2; RabbitMQ thật đẩy cả hai đúng thứ tự và số đo về 0. Tin có routing key không hàng đợi nào nhận (gỡ tạm liên kết `#` của `TestQueue`) được ghi `sent_at` và tăng `bmy.outbox.returned`.
+- `OutboxRelayScheduleIntegrationTest` (1 test): bật lịch đẩy; một `@Scheduled` thử ngủ 30 giây chiếm luồng duy nhất của bộ lập lịch mặc định, sự kiện vẫn tới `TestQueue` trong 5 giây. Ngữ cảnh của lớp đóng sau lớp (`@DirtiesContext`), để lịch đẩy của nó không đẩy dòng của test khác.
 - `CommonMigrationIntegrationTest` (2 test): bảng chung có lịch sử riêng; migration `V1` của ứng dụng thử vẫn chạy sau lượt chung.
 - `OutboxCleanupIntegrationTest` (1 test): chỉ xóa dòng đã gửi quá 7 ngày, giữ dòng chưa gửi.
 - `IdempotentConsumerTest` (3 test): một sự kiện chạy một lần cho mỗi bên nhận; `action` lỗi không để lại dấu; 8 luồng giao cùng sự kiện chỉ chạy một lần.

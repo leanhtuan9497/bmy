@@ -47,7 +47,8 @@ class OutboxIntegrationTest extends IntegrationTestBase {
         }
         deadConnectionFactory = new CachingConnectionFactory("localhost", deadPort);
         deadConnectionFactory.setPublisherConfirmType(ConfirmType.CORRELATED);
-        relayToDeadBroker = new OutboxRelay(jdbc, new RabbitTemplate(deadConnectionFactory), tx);
+        deadConnectionFactory.setPublisherReturns(true);
+        relayToDeadBroker = new OutboxRelay(jdbc, new RabbitTemplate(deadConnectionFactory), tx, meterRegistry);
     }
 
     @AfterEach

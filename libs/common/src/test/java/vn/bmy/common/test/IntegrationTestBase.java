@@ -21,7 +21,10 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * gần nhất theo gói của lớp test con.
  *
  * <p>Tiến trình đẩy sự kiện theo lịch bị tắt ({@code bmy.outbox.relay-enabled=false}); test tự gọi
- * {@code relayOnce()}. Trước mỗi test, xóa dòng trong các bảng outbox/inbox nếu bảng đã có và làm rỗng
+ * {@code relayOnce()}. Thuộc tính này đặt bằng {@code @SpringBootTest(properties)}, không bằng
+ * {@code @DynamicPropertySource}: giá trị của {@code @DynamicPropertySource} ở lớp cha thắng giá trị cùng tên ở lớp
+ * con, nên một lớp test con muốn bật lịch đẩy (như {@code OutboxRelayScheduleIntegrationTest}) phải đè được nó.
+ * Trước mỗi test, xóa dòng trong các bảng outbox/inbox nếu bảng đã có và làm rỗng
  * {@link TestQueue}, để không test nào thấy dữ liệu hay tin còn sót của test khác.
  *
  * <p>Hai địa chỉ bắt buộc của bảo mật được đặt sẵn bằng địa chỉ giả {@code http://keycloak.invalid/...}. Không có
@@ -31,6 +34,7 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * {@code jwk-set-uri} tới máy chủ khóa thử của nó được.
  */
 @SpringBootTest(properties = {
+        "bmy.outbox.relay-enabled=false",
         "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://keycloak.invalid/realms/bmy",
         "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://keycloak.invalid/realms/bmy/protocol/openid-connect/certs"})
 @Import(TestQueue.Config.class)
@@ -55,7 +59,6 @@ public abstract class IntegrationTestBase {
         registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
         registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
         registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
-        registry.add("bmy.outbox.relay-enabled", () -> "false");
     }
 
     @Autowired

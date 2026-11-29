@@ -147,4 +147,4 @@ Trả JSON có `access_token`; thân mã có `realm_access.roles` chứa `ADMIN`
 
 ## MinIO
 
-S3 tại http://localhost:9000, giao diện http://localhost:9001, tài khoản `MINIO_ROOT_USER`. Bucket `bmy-files` được tạo trong entrypoint (thư mục cấp một của `/data` là bucket).
+S3 tại http://localhost:9000, giao diện http://localhost:9001, tài khoản `MINIO_ROOT_USER`. Bucket `bmy-files` được tạo trong entrypoint (thư mục cấp một của `/data` là bucket). Dịch vụ dùng kho qua `FileStorage` của `libs/common` (mục "Lưu tệp" trong `libs-common.md`); kiểm thử tích hợp dùng cùng ảnh, cùng digest qua Testcontainers.

@@ -90,7 +90,7 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 ## Điểm còn mở
 
 - CI (`.github/workflows/ci.yml`) đã chạy xanh cả ba việc `test`, `smoke`, `images` trên `main` ngày 2026-11-29 (commit `9f35d81`). Còn lại, theo `docs/dich-vu/ci.md`: chứng minh CI đỏ khi test hỏng, và bật bảo vệ nhánh `main` (chủ dự án làm trong cài đặt kho mã).
-- Kho lưu tệp: ảnh MinIO chính thức không còn kéo được; máy phát triển đang dùng bản cộng đồng `pgsty/minio`. Phải chốt kho tệp (cho cả máy chủ thật) trước kế hoạch 2, nơi đầu tiên có mã tải tệp.
+- Kho lưu tệp: theo Q-42, máy phát triển và CI dùng bản cộng đồng `pgsty/minio` (ảnh MinIO chính thức không còn kéo được), mã đi qua `FileStorage` của `libs/common` (giao thức S3, xem `docs/dich-vu/libs-common.md`, mục "Lưu tệp"). Kho cho máy chủ thật chọn ở kế hoạch triển khai (nói S3, ký được đường dẫn, sao lưu hằng đêm được; mỗi dịch vụ một tài khoản chỉ đụng tiền tố của mình).
 - Mục 6.5 của bản thiết kế có thêm một quy tắc ngày 2026-11-28, phát hiện khi xây: bên nhận so số phiên bản theo từng cặp (đối tượng, loại sự kiện). Chủ dự án chưa duyệt riêng.
 - Chưa có thao tác "dùng lại" cho chủ nhà, cơ sở, phòng đã ngừng dùng; chủ dự án cần nói có cần không trước khi nhập dữ liệu thật.
 - Lớp bảo mật chung chưa kiểm `aud` của mã (chặn mặc định theo vai trò đã có: `/v1/**` chỉ `ADMIN`, `STAFF`, xem `docs/dich-vu/libs-common.md`). Cân nhắc kiểm `aud` trước khi dùng thật vai trò `OWNER_VIEWER` và `TENANT` (phần 3, ứng dụng khách thuê).

@@ -1,6 +1,6 @@
 # libs/common: thư viện chung của các dịch vụ
 
-Artifact `vn.bmy:bmy-common`. Dịch vụ chỉ cần thêm phụ thuộc; các phần dưới đây tự cấu hình (Spring Boot auto-configuration), không phải khai báo gì thêm. Kéo theo: `bmy-events`, `spring-boot-starter-jdbc`, `spring-boot-starter-rabbitmq`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-micrometer-metrics`, `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`, `spring-boot-starter-validation`. Driver PostgreSQL do dịch vụ tự khai (thư viện này chỉ dùng nó ở phạm vi `test`). Dịch vụ thường để phạm vi `runtime`; `property-service` để `compile` vì mã của nó đọc `PSQLException` (xem `property-service.md`). JPA không kéo theo: dịch vụ có thực thể tự khai `spring-boot-starter-data-jpa` (xem "Kiểm toán").
+Artifact `vn.bmy:bmy-common`. Dịch vụ chỉ cần thêm phụ thuộc; các phần dưới đây tự cấu hình (Spring Boot auto-configuration), không phải khai báo gì thêm. Kéo theo: `bmy-events`, `spring-boot-starter-jdbc`, `spring-boot-starter-rabbitmq`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `spring-boot-starter-micrometer-metrics`, `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`, `spring-boot-starter-validation`. Driver PostgreSQL do dịch vụ tự khai (thư viện này chỉ dùng nó ở phạm vi `test`). Dịch vụ thường để phạm vi `runtime`; `property-service` để `compile` vì mã của nó đọc `PSQLException` (xem `property-service.md`). JPA không kéo theo: dịch vụ có thực thể tự khai `spring-boot-starter-data-jpa` (xem "Kiểm toán"). AWS SDK S3 cũng không kéo theo: dịch vụ lưu tệp tự khai `software.amazon.awssdk:s3` (xem "Lưu tệp").
 
 Thư viện dành cho dịch vụ web servlet. Gateway (nền phản ứng) không dùng nó; phần bảo mật và định dạng lỗi chỉ bật trong ứng dụng servlet.
 
@@ -383,6 +383,7 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 | `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò (kể cả mã không có `ADMIN`/`STAFF` gọi bất kỳ đường nào ngoài `/public/**`, health và đường được mở rõ) |
 | `NOT_FOUND` | 404 | không có đường dẫn |
 | `CONCURRENT_UPDATE` | 409 | hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan, `@Version`); người đến sau nhận mã này, `detail` "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại." |
+| `FILE_KIND_UNKNOWN`, `FILE_TYPE_NOT_ALLOWED`, `FILE_SIZE_INVALID`, `FILE_TOO_LARGE` | 400 | `UploadPolicy.check` từ chối tệp xin tải lên (xem "Lưu tệp") |
 | `METHOD_NOT_ALLOWED` | 405 | đường dẫn không nhận phương thức HTTP này |
 | `NOT_ACCEPTABLE` | 406 | không trả được kiểu nội dung trong `Accept` |
 | `PAYLOAD_TOO_LARGE` | 413 | thân yêu cầu quá lớn |
@@ -405,6 +406,117 @@ Lỗi không đi qua bộ xử lý ngoại lệ của Spring MVC mà do bộ ch�
 
 - Bean tên `problemErrorController`, đúng tên mặc định của `@Controller` được quét: ứng dụng có quét gói `vn.bmy.common` (như ứng dụng thử) vẫn chỉ có một bean. Dùng `@RequestMapping` thay `@Controller` thì Spring MVC không nhận lớp là bộ điều khiển (Spring Framework 7), nên phải là `@Controller`.
 - Chuỗi lọc bảo mật cho phép lượt chuyển `DispatcherType.ERROR` (`permitAll`, đứng đầu): không thì lượt `/error` bị đòi đăng nhập lần nữa và mọi lỗi của đường `/public/**` thành 401.
+
+## Lưu tệp (`vn.bmy.common.files`)
+
+Kho tệp chung qua giao thức S3 (Q-42, Q-43). Mã nghiệp vụ chỉ thấy interface `FileStorage`; cài đặt duy nhất `S3FileStorage` dùng AWS SDK cho Java v2, đường dẫn kiểu path-style. Máy phát triển và CI dùng `pgsty/minio` (xem `ha-tang.md`); kho của máy chủ thật chọn ở kế hoạch triển khai (điều kiện: nói S3, ký được đường dẫn, sao lưu hằng đêm được).
+
+### Bật thế nào
+
+`FileStorageAutoConfiguration` bật khi **cả hai**: có lớp `S3Client` trên classpath, và có thuộc tính `bmy.files.endpoint`. AWS SDK là phụ thuộc `optional` của thư viện, nên dịch vụ dùng tệp tự khai (phiên bản do BOM ở POM cha quản lý):
+
+```xml
+<dependency>
+    <groupId>software.amazon.awssdk</groupId>
+    <artifactId>s3</artifactId>
+    <exclusions>
+        <exclusion><groupId>software.amazon.awssdk</groupId><artifactId>netty-nio-client</artifactId></exclusion>
+    </exclusions>
+</dependency>
+```
+
+Dịch vụ không khai (property-service, gateway) không có SDK, không có bean, không bị ảnh hưởng. Bean: `FileStorage` (kiểu `S3FileStorage`, tên `bmyFileStorage`), `UploadPolicy` (`bmyUploadPolicy`); dịch vụ khai bean cùng kiểu thì thư viện lùi lại. Lúc khởi động không gọi tới kho. Thiếu `bmy.files.access-key`, `secret-key` hay `prefix` thì không khởi động, lỗi `Thiếu cấu hình kho tệp bmy.files.access-key (đặt qua biến môi trường của dịch vụ)`.
+
+### Cấu hình
+
+| Thuộc tính | Mặc định | Ý nghĩa |
+|---|---|---|
+| `bmy.files.endpoint` | (không) | địa chỉ kho dịch vụ gọi tới, ví dụ `http://minio:9000`; có thì bật |
+| `bmy.files.public-endpoint` | = `endpoint` | địa chỉ kho trình duyệt thấy, ví dụ `http://localhost:9000`; đường đã ký theo địa chỉ này |
+| `bmy.files.region` | `us-east-1` | vùng dùng để ký; MinIO nhận mọi giá trị |
+| `bmy.files.bucket` | `bmy-files` | bucket chung |
+| `bmy.files.access-key` | (bắt buộc) | mã tài khoản kho của dịch vụ |
+| `bmy.files.secret-key` | (bắt buộc) | khóa bí mật; chỉ nằm trong dịch vụ |
+| `bmy.files.prefix` | (bắt buộc) | tiền tố khóa của dịch vụ, ví dụ `leasing` |
+| `bmy.files.upload-ttl` | `15m` | hạn đường tải lên |
+| `bmy.files.download-ttl` | `10m` | hạn đường tải xuống |
+| `bmy.files.kinds.<loại>.content-types` | (rỗng) | kiểu nội dung được nhận, so không phân biệt hoa thường |
+| `bmy.files.kinds.<loại>.max-size` | (không) | kích thước tối đa, dạng `DataSize` (`10MB` = 10 MiB) |
+
+Tách `endpoint` và `public-endpoint` vì chữ ký S3 gồm tên máy: trong Docker dịch vụ nói với `minio:9000`, còn trình duyệt tải lên `localhost:9000`. Thông tin đăng nhập đọc từ biến môi trường của từng dịch vụ; máy phát triển dùng chung tài khoản `MINIO_ROOT_USER`, máy chủ thật mỗi dịch vụ một tài khoản chỉ được đụng tiền tố của mình (6.8).
+
+Giới hạn theo Q-43 (leasing khai ở kế hoạch 2b):
+
+```yaml
+bmy:
+  files:
+    endpoint: ${BMY_FILES_ENDPOINT}
+    public-endpoint: ${BMY_FILES_PUBLIC_ENDPOINT}
+    access-key: ${BMY_FILES_ACCESS_KEY}
+    secret-key: ${BMY_FILES_SECRET_KEY}
+    prefix: leasing
+    kinds:
+      id-photo:
+        content-types: image/jpeg, image/png, image/heic
+        max-size: 10MB
+      contract-file:
+        content-types: application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        max-size: 20MB
+```
+
+### `FileStorage`
+
+| Phương thức | Việc |
+|---|---|
+| `String newKey(String kind)` | khóa mới `<prefix>/<kind>/<uuid>`; `kind` chỉ gồm chữ thường, số, gạch ngang. Không chứa tên người hay số giấy tờ |
+| `PresignedUpload presignUpload(String key, String contentType, long sizeBytes)` | ký đường `PUT` kèm `Content-Type` và `Content-Length`, hạn `upload-ttl` |
+| `URI presignDownload(String key)` | ký đường `GET`, hạn `download-ttl` |
+| `Optional<StoredFile> stat(String key)` | kích thước và kiểu của tệp trên kho (`HEAD`); rỗng khi không có |
+| `void delete(String key)` | xóa; không có tệp cũng không lỗi |
+
+- Mọi phương thức nhận khóa từ chối (`IllegalArgumentException`) khóa không bắt đầu bằng `<prefix>/` hoặc chứa `..`: dịch vụ không đụng tệp của dịch vụ khác qua thư viện này.
+- `PresignedUpload(key, url, headers, expiresAt)`: `headers` là các tiêu đề đã ký trừ `host`, tên viết thường; hiện đúng hai: `content-type` và `content-length`. Giao diện gửi `PUT` tới `url` với `Content-Type` đúng giá trị đã ký; `Content-Length` trình duyệt tự đặt theo thân (không đặt tay được), nên thân phải đúng số byte đã khai. `expiresAt` lấy từ SDK (lúc ký + `upload-ttl`).
+- Nếu một bản SDK sau này không ký `content-type` hay `content-length` nữa, `presignUpload` ném `IllegalStateException` thay vì trả đường không chặn được tệp sai.
+- `StoredFile(key, sizeBytes, contentType)`: `contentType` là giá trị kho lưu, đúng giá trị đã ký.
+- Ký không gọi mạng; `stat` và `delete` gọi kho qua `endpoint`.
+
+### Người cầm đường tải lên làm được gì
+
+Kiểm bằng `S3FileStorageIntegrationTest` trên `pgsty/minio` thật:
+
+| Thử | Kết quả | Test |
+|---|---|---|
+| `PUT` đúng khóa, đúng kiểu, đúng kích thước, trong hạn | 200, tệp có trên kho | `uploadThroughPresignedUrlThenStatAndDownload` |
+| khác kích thước đã ký (ký 1024, gửi 1000 byte) | 403, không có tệp | `uploadWithOtherSizeIsRejectedByStore` |
+| khác kiểu đã ký (ký `image/jpeg`, gửi `image/png`) | 403, không có tệp | `uploadWithOtherContentTypeIsRejectedByStore` |
+| sửa đường để ghi khóa khác | 403, không có tệp ở cả hai khóa | `uploadUrlCannotWriteOtherKey` |
+| sau khi hết hạn | 403, không có tệp | `expiredUploadUrlIsRejected` |
+| dùng lại đường trong hạn | **được**: ghi đè đúng khóa đó, chỉ với đúng kích thước và kiểu đã ký | `uploadUrlCanBeReusedUntilExpiryForSameKeySizeAndType` |
+
+S3 không có đường dùng một lần. Vì vậy bên dùng (Q-43) đọc `stat` khi giao diện báo xong rồi mới gắn tệp, và không coi tệp là bất biến trong `upload-ttl` đầu tiên. Đã kiểm thêm bằng cách bỏ ký `Content-Type`/`Content-Length`: kho nhận cả tệp sai kích thước lẫn sai kiểu (200), nên chính chữ ký là thứ chặn.
+
+### Đường tải xuống
+
+- Sống đúng `download-ttl` (mặc định 10 phút, `X-Amz-Expires=600`), sau đó kho trả 403 (`downloadUrlLivesForDownloadTtl`). Trong hạn, ai cầm đường cũng tải được: chỉ cấp qua API có đăng nhập và kiểm vai trò (Q-43), không ghi vào log.
+- Đường lộ ra: địa chỉ `public-endpoint`, bucket, khóa tệp (`<prefix>/<loại>/<uuid>`, không có dữ liệu cá nhân), lúc ký, hạn, mã tài khoản kho (`X-Amz-Credential`) và chữ ký.
+
+### Thông tin đăng nhập kho
+
+- Khóa bí mật không rời dịch vụ: không nằm trong đường đã ký, trong `headers`, hay trong log (khẳng định trong `uploadThroughPresignedUrlThenStatAndDownload`, kể cả đầu ra log của cả lượt). `FilesProperties.toString()` và `S3FileStorage.toString()` che nó bằng `******` (`secretKeyIsNotInToString`). Thư viện không ghi log nào về tệp.
+- **Mã tài khoản** (`access-key`) có trong mọi đường đã ký (`X-Amz-Credential=<access-key>/<ngày>/<vùng>/s3/aws4_request`). Đây là cách ký SigV4 của S3, không tránh được; mã này một mình không ký được gì. Hệ quả: máy chủ thật nên cấp mỗi dịch vụ một tài khoản riêng, quyền hẹp trong tiền tố của nó.
+
+### `UploadPolicy`
+
+`check(kind, contentType, sizeBytes)` kiểm theo thứ tự: loại có trong cấu hình, kiểu được nhận, kích thước lớn hơn 0, không quá giới hạn. Sai thì ném `DomainException` 400:
+
+| `code` | Khi nào | `detail` (ví dụ) |
+|---|---|---|
+| `FILE_KIND_UNKNOWN` | loại không có trong `bmy.files.kinds` | `Loại tệp không được hỗ trợ: selfie` |
+| `FILE_TYPE_NOT_ALLOWED` | kiểu không nằm trong danh sách (so không phân biệt hoa thường) | `Kiểu tệp không được nhận. Chỉ nhận: image/heic, image/jpeg, image/png` |
+| `FILE_SIZE_INVALID` | kích thước 0 hoặc âm | `Kích thước tệp không hợp lệ: phải lớn hơn 0` |
+| `FILE_TOO_LARGE` | lớn hơn `max-size` (bằng thì được) | `Tệp quá lớn: tối đa 10 MB` |
+
+Hằng số ở `Problems`. Gọi `check` trước `presignUpload`; kho tự chặn tệp khác điều đã ký, nhưng chỉ dịch vụ biết giới hạn của từng loại.
 
 ## Hỗ trợ kiểm thử (jar phân loại `tests`)
 
@@ -504,6 +616,9 @@ class OwnerApiTest extends IntegrationTestBase {
 - `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test).
 - `RealTokenIntegrationTest` (12 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; khóa, hàm ký và máy chủ khóa (`HttpServer` của JDK trên cổng ngẫu nhiên, `jwk-set-uri`) nằm ở `SignedTestTokens` (test, không vào jar `tests`); `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử; mã `OWNER_VIEWER`, `TENANT`, không vai trò → 403 `FORBIDDEN` problem+json trên `/v1/ping`; mã `OWNER_VIEWER` vào được `/v1/owner-view/ping`, mã `STAFF` thì không; `/v2/ping`: mã `TENANT` và mã không vai trò bị 403, mã `STAFF` 200. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
 - `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
+- `UploadPolicyTest` (7 test, không container): đúng giới hạn 10 MiB được nhận, thêm 1 byte là `FILE_TOO_LARGE` với "10 MB"; `image/gif` bị từ chối; `IMAGE/JPEG` được nhận; loại lạ; kích thước 0 và -1; PDF 20 MiB cho `contract-file`.
+- `S3FileStorageIntegrationTest` (10 test): `pgsty/minio` thật (cùng digest với Compose) trong container tĩnh, tải lên và tải xuống bằng `HttpClient` của JDK như trình duyệt. Tải lên rồi `stat` và tải xuống (kèm: đúng hai tiêu đề đã ký, khóa bí mật không có trong đường, tiêu đề hay log); khác kích thước, khác kiểu, khác khóa, hết hạn: 403 và không có tệp; dùng lại đường trong hạn được; `expiresAt` = lúc ký + 15 phút; xóa và xóa lần hai; ký theo `public-endpoint`; đường tải xuống hết hạn sau `download-ttl`.
+- `FileStorageAutoConfigurationTest` (4 test, không container): không có `endpoint` thì không có bean; đủ cấu hình thì có `FileStorage` và `UploadPolicy`; thiếu `access-key` thì không khởi động, lỗi nêu tên thuộc tính; `toString` không lộ khóa bí mật.
 - Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/owner-view/ping`, `/v2/ping`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`; bean `ownerViewRules` của `TestApplication` mở `/v1/owner-view/**` cho `OWNER_VIEWER`.
 
 Cần Docker đang chạy.

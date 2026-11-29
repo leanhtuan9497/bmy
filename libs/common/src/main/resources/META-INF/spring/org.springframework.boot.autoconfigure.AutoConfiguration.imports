@@ -5,3 +5,4 @@ vn.bmy.common.inbox.ListenerContainerAutoConfiguration
 vn.bmy.common.error.ProblemAutoConfiguration
 vn.bmy.common.security.SecurityAutoConfiguration
 vn.bmy.common.audit.AuditAutoConfiguration
+vn.bmy.common.files.FileStorageAutoConfiguration

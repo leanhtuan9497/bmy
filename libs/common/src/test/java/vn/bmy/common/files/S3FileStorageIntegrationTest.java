@@ -1,0 +1,233 @@
+package vn.bmy.common.files;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+
+/**
+ * {@link S3FileStorage} trên kho S3 thật: {@code pgsty/minio} (cùng digest với Compose) trong container.
+ *
+ * <p>Tải lên và tải xuống đi bằng {@link HttpClient} của JDK như trình duyệt: chỉ gửi đường đã ký và các tiêu đề
+ * {@link PresignedUpload#headers()}, không có thông tin đăng nhập kho. {@code HttpClient} (như trình duyệt) tự đặt
+ * {@code Content-Length} theo thân thật và {@code Host} theo địa chỉ, nên hai tiêu đề này không chép từ
+ * {@code headers()}.
+ */
+@ExtendWith(OutputCaptureExtension.class)
+class S3FileStorageIntegrationTest {
+
+    private static final String ACCESS_KEY = "bmy-test-access";
+    private static final String SECRET_KEY = "bmy-test-secret-9f3a7c";
+    private static final String BUCKET = "bmy-files";
+
+    @SuppressWarnings("resource")
+    private static final GenericContainer<?> MINIO = new GenericContainer<>(
+            "pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372")
+            .withCommand("server /data")
+            .withEnv("MINIO_ROOT_USER", ACCESS_KEY)
+            .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
+            .withExposedPorts(9000)
+            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    /** Tiêu đề do máy khách HTTP tự đặt (JDK và trình duyệt đều không cho đặt tay). */
+    private static final Set<String> SET_BY_CLIENT = Set.of("content-length", "host");
+
+    private static S3FileStorage storage;
+
+    @BeforeAll
+    static void startStore() {
+        MINIO.start();
+        try (S3Client admin = S3Client.builder()
+                .endpointOverride(URI.create(endpoint()))
+                .region(Region.US_EAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(ACCESS_KEY, SECRET_KEY)))
+                .forcePathStyle(true)
+                .build()) {
+            admin.createBucket(b -> b.bucket(BUCKET));
+        }
+        storage = new S3FileStorage(props(endpoint(), null, Duration.ofMinutes(15), Duration.ofMinutes(10)));
+    }
+
+    private static String endpoint() {
+        return "http://localhost:" + MINIO.getMappedPort(9000);
+    }
+
+    private static FilesProperties props(String endpoint, String publicEndpoint, Duration uploadTtl, Duration downloadTtl) {
+        return new FilesProperties(endpoint, publicEndpoint, "us-east-1", BUCKET, ACCESS_KEY, SECRET_KEY, "test",
+                uploadTtl, downloadTtl, Map.of());
+    }
+
+    private static byte[] randomBytes(int size) {
+        byte[] data = new byte[size];
+        ThreadLocalRandom.current().nextBytes(data);
+        return data;
+    }
+
+    /** PUT như trình duyệt: các tiêu đề đã ký (trừ hai tiêu đề máy khách tự đặt), {@code Content-Type} cho trước. */
+    private static HttpResponse<String> put(PresignedUpload up, String contentType, byte[] body) throws Exception {
+        return put(up.url(), up, contentType, body);
+    }
+
+    private static HttpResponse<String> put(URI url, PresignedUpload up, String contentType, byte[] body)
+            throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(url).PUT(HttpRequest.BodyPublishers.ofByteArray(body));
+        up.headers().forEach((name, value) -> {
+            if (!SET_BY_CLIENT.contains(name.toLowerCase()) && !name.equalsIgnoreCase("content-type")) {
+                request.header(name, value);
+            }
+        });
+        request.header("Content-Type", contentType);
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpResponse<byte[]> get(URI url) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(url).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    @Test
+    void uploadThroughPresignedUrlThenStatAndDownload(CapturedOutput output) throws Exception {
+        String key = storage.newKey("id-photo");
+        assertThat(key).matches("test/id-photo/[0-9a-f-]{36}");
+        byte[] data = randomBytes(1024);
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", data.length);
+        // Hợp đồng với giao diện: đúng hai tiêu đề đã ký phải gửi kèm.
+        assertThat(up.headers()).containsOnly(Map.entry("content-type", "image/jpeg"), Map.entry("content-length", "1024"));
+        assertThat(put(up, "image/jpeg", data).statusCode()).isEqualTo(200);
+        assertThat(storage.stat(key)).contains(new StoredFile(key, 1024, "image/jpeg"));
+        URI download = storage.presignDownload(key);
+        assertThat(get(download).body()).isEqualTo(data);
+
+        // Đường đã ký (SigV4) mang mã tài khoản kho, không bí mật, đây là cách S3 nhận ra người ký.
+        assertThat(up.url().getQuery()).contains("X-Amz-Credential=" + ACCESS_KEY + "/");
+        // Khóa bí mật của kho không đi tới máy khách (đường, tiêu đề) và không vào log.
+        assertThat(up.url().toString()).doesNotContain(SECRET_KEY);
+        assertThat(up.headers().toString()).doesNotContain(SECRET_KEY);
+        assertThat(download.toString()).doesNotContain(SECRET_KEY);
+        assertThat(output.getAll()).doesNotContain(SECRET_KEY);
+    }
+
+    @Test
+    void uploadWithOtherSizeIsRejectedByStore() throws Exception {
+        String key = storage.newKey("id-photo");
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", 1024);
+        assertThat(put(up, "image/jpeg", randomBytes(1000)).statusCode()).isEqualTo(403);
+        assertThat(storage.stat(key)).isEmpty();
+    }
+
+    @Test
+    void uploadWithOtherContentTypeIsRejectedByStore() throws Exception {
+        String key = storage.newKey("id-photo");
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", 1024);
+        assertThat(put(up, "image/png", randomBytes(1024)).statusCode()).isEqualTo(403);
+        assertThat(storage.stat(key)).isEmpty();
+    }
+
+    @Test
+    void expiredUploadUrlIsRejected() throws Exception {
+        S3FileStorage shortLived = new S3FileStorage(props(endpoint(), null, Duration.ofSeconds(1), Duration.ofMinutes(10)));
+        String key = shortLived.newKey("id-photo");
+        PresignedUpload up = shortLived.presignUpload(key, "image/jpeg", 1024);
+        Thread.sleep(2000);
+        assertThat(put(up, "image/jpeg", randomBytes(1024)).statusCode()).isEqualTo(403);
+        assertThat(storage.stat(key)).isEmpty();
+    }
+
+    @Test
+    void expiresAtMatchesTtl() {
+        Instant expected = Instant.now().plus(Duration.ofMinutes(15));
+        PresignedUpload up = storage.presignUpload(storage.newKey("id-photo"), "image/jpeg", 1024);
+        assertThat(up.expiresAt()).isBetween(expected.minusSeconds(5), expected.plusSeconds(5));
+    }
+
+    @Test
+    void deleteRemovesFileAndMissingDeleteIsQuiet() throws Exception {
+        String key = storage.newKey("id-photo");
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", 16);
+        assertThat(put(up, "image/jpeg", randomBytes(16)).statusCode()).isEqualTo(200);
+        assertThat(storage.stat(key)).isPresent();
+        storage.delete(key);
+        assertThat(storage.stat(key)).isEmpty();
+        assertThatCode(() -> storage.delete(key)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void presignedUrlUsesPublicEndpoint() throws Exception {
+        String publicEndpoint = "http://127.0.0.1:" + MINIO.getMappedPort(9000);
+        S3FileStorage behindProxy = new S3FileStorage(
+                props(endpoint(), publicEndpoint, Duration.ofMinutes(15), Duration.ofMinutes(10)));
+        String key = behindProxy.newKey("id-photo");
+        byte[] data = randomBytes(256);
+        PresignedUpload up = behindProxy.presignUpload(key, "image/jpeg", data.length);
+        assertThat(up.url().toString()).startsWith(publicEndpoint + "/");
+        assertThat(put(up, "image/jpeg", data).statusCode()).isEqualTo(200);
+        assertThat(behindProxy.stat(key)).contains(new StoredFile(key, 256, "image/jpeg"));
+        assertThat(behindProxy.presignDownload(key).toString()).startsWith(publicEndpoint + "/");
+    }
+
+    /** Thêm ngoài brief: chữ ký phủ đường dẫn, nên đường đã ký cho một khóa không ghi được khóa khác. */
+    @Test
+    void uploadUrlCannotWriteOtherKey() throws Exception {
+        String key = storage.newKey("id-photo");
+        String otherKey = storage.newKey("id-photo");
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", 64);
+        URI other = URI.create(up.url().toString().replace(key, otherKey));
+        assertThat(other).isNotEqualTo(up.url());
+        assertThat(put(other, up, "image/jpeg", randomBytes(64)).statusCode()).isEqualTo(403);
+        assertThat(storage.stat(otherKey)).isEmpty();
+        assertThat(storage.stat(key)).isEmpty();
+    }
+
+    /**
+     * Thêm ngoài brief, ghi lại một giới hạn của S3: đường đã ký dùng lại được nhiều lần cho tới khi hết hạn, mỗi
+     * lần ghi đè đúng khóa đó, với đúng kích thước và kiểu đã ký.
+     */
+    @Test
+    void uploadUrlCanBeReusedUntilExpiryForSameKeySizeAndType() throws Exception {
+        String key = storage.newKey("id-photo");
+        PresignedUpload up = storage.presignUpload(key, "image/jpeg", 64);
+        byte[] first = randomBytes(64);
+        byte[] second = randomBytes(64);
+        assertThat(put(up, "image/jpeg", first).statusCode()).isEqualTo(200);
+        assertThat(put(up, "image/jpeg", second).statusCode()).isEqualTo(200);
+        assertThat(get(storage.presignDownload(key)).body()).isEqualTo(second);
+        assertThat(storage.stat(key)).contains(new StoredFile(key, 64, "image/jpeg"));
+    }
+
+    /** Thêm ngoài brief: đường tải xuống sống đúng {@code download-ttl} rồi bị kho từ chối. */
+    @Test
+    void downloadUrlLivesForDownloadTtl() throws Exception {
+        String key = storage.newKey("id-photo");
+        byte[] data = randomBytes(32);
+        assertThat(put(storage.presignUpload(key, "image/jpeg", 32), "image/jpeg", data).statusCode()).isEqualTo(200);
+        assertThat(storage.presignDownload(key).getQuery()).contains("X-Amz-Expires=600");
+
+        S3FileStorage shortLived = new S3FileStorage(props(endpoint(), null, Duration.ofMinutes(15), Duration.ofSeconds(1)));
+        URI download = shortLived.presignDownload(key);
+        assertThat(get(download).statusCode()).isEqualTo(200);
+        Thread.sleep(2000);
+        assertThat(get(download).statusCode()).isEqualTo(403);
+    }
+}

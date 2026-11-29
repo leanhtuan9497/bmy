@@ -43,6 +43,14 @@ public final class Problems {
     public static final String AUTH_UNAVAILABLE = "AUTH_UNAVAILABLE";
     /** 503: tạm thời không phục vụ được. */
     public static final String SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
+    /** 400: loại tệp (ví dụ {@code id-photo}) không có trong cấu hình {@code bmy.files.kinds}. */
+    public static final String FILE_KIND_UNKNOWN = "FILE_KIND_UNKNOWN";
+    /** 400: kiểu nội dung của tệp không nằm trong danh sách cho phép của loại tệp. */
+    public static final String FILE_TYPE_NOT_ALLOWED = "FILE_TYPE_NOT_ALLOWED";
+    /** 400: tệp lớn hơn giới hạn của loại tệp. */
+    public static final String FILE_TOO_LARGE = "FILE_TOO_LARGE";
+    /** 400: kích thước khai báo bằng 0 hoặc âm. */
+    public static final String FILE_SIZE_INVALID = "FILE_SIZE_INVALID";
     /** 500: lỗi không lường trước ở máy chủ; nguyên nhân chỉ ghi log. */
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 

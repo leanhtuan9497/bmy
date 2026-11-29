@@ -34,6 +34,8 @@
         <testcontainers.version>2.0.5</testcontainers.version>
         <!-- Bản ổn định mới nhất; dòng 4.x vẫn là beta. Spring Boot không quản lý WireMock. -->
         <wiremock.version>3.13.2</wiremock.version>
+        <!-- AWS SDK cho Java v2 (máy khách S3 của FileStorage): bản mới nhất trên Maven Central, tra 2026-11-29. -->
+        <aws-sdk.version>2.59.11</aws-sdk.version>
         <!-- Để lệnh "-pl <module> -am -Dtest=X" không hỏng ở module phía trước không có test tên X. -->
         <surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
         <!-- Giá trị rỗng để @{argLine} của surefire luôn thay được, kể cả khi không plugin nào đặt argLine. -->
@@ -53,6 +55,13 @@
                 <groupId>org.testcontainers</groupId>
                 <artifactId>testcontainers-bom</artifactId>
                 <version>${testcontainers.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws-sdk.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

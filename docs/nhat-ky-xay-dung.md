@@ -340,3 +340,29 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 **Nhỏ, sửa khi tiện:** thông báo kiểm tra đầu vào của `libs/common` còn tiếng Anh; danh sách cắt ở 200 dòng không báo; một số test chưa có (hai luồng cùng ngừng dùng, PUT phòng không đổi gì, thay đồ đạc đồng thời); log test còn cảnh báo của Hibernate (23505) và chữ tiếng Việt vỡ dấu trên console Windows; `argLine` của surefire không có ngoặc kép quanh đường dẫn.
 
 **Cập nhật 2026-11-29:** nhánh đã gộp vào `main` (commit `9f35d81`) và đẩy lên GitHub. Lượt CI đầu tiên trên `main` xanh cả ba việc `test`, `smoke`, `images`. Chưa làm: chứng minh CI đỏ khi test hỏng, bật bảo vệ nhánh `main`.
+
+## Chuẩn hóa cấu trúc gói theo tầng (2026-11-29)
+**Đã làm:** đổi gói của property-service và gateway từ chia theo nghiệp vụ sang chia theo tầng, theo yêu cầu của chủ dự án. Tái cấu trúc thuần túy: chuyển tệp bằng `git mv`, sửa `package` và `import`, không đổi logic, tên bảng, migration, đường dẫn API, khóa định tuyến hay tên thuộc tính cấu hình. `libs/common` và `libs/events` giữ nguyên (chia theo khả năng).
+
+| Gói cũ | Lớp | Gói mới |
+|---|---|---|
+| `vn.bmy.property.owner`, `.property`, `.unit`, `.admin` | `OwnerController`, `PropertyController`, `UnitController`, `RepublishController` | `vn.bmy.property.controller` |
+| như trên | `OwnerService`, `PropertyService`, `UnitService`, `RepublishService` | `vn.bmy.property.service` |
+| `vn.bmy.property.owner`, `.property`, `.unit` | `OwnerRepository`, `PropertyRepository`, `UnitRepository` | `vn.bmy.property.repository` |
+| như trên | `Owner`, `OwnerKind`, `Property`, `PropertyKind`, `Unit`, `UnitKind`, `UnitItem` | `vn.bmy.property.entity` |
+| như trên | `OwnerRequest`, `OwnerResponse`, `PropertyRequest`, `PropertyResponse`, `UnitRequest`, `UnitResponse`, `UnitItemRequest` | `vn.bmy.property.dto` |
+| `vn.bmy.property.error` | `ConcurrencyHandler` | `vn.bmy.property.exception` |
+| `vn.bmy.property` | `PropertyServiceApplication` | giữ nguyên |
+| test `vn.bmy.property.owner`, `.property`, `.unit`, `.admin` | `OwnerApiTest`, `PropertyApiTest`, `UnitApiTest`, `RepublishApiTest` | `vn.bmy.property.controller` (test) |
+| như trên | `OwnerConcurrencyTest`, `PropertyKindRaceTest`, `RepublishConsistencyTest` | `vn.bmy.property.service` (test) |
+| `vn.bmy.gateway` | `RouteConfig`, `SecurityConfig`, `GatewayProperties` | `vn.bmy.gateway.config` |
+| `vn.bmy.gateway` | `UpstreamErrorHandler`, `ProblemWriter` | `vn.bmy.gateway.exception` |
+
+`GatewayApplication`, `ContextLoadsTest` và các test của gateway giữ ở gói gốc. Tài liệu: mục "Cấu trúc mã" mới trong `docs/dich-vu/property-service.md` và `docs/dich-vu/gateway.md`.
+**Cách chạy và kiểm:** `./mvnw -q -B verify` trước và sau khi đổi, cùng số test, không test nào bị bỏ qua: `libs/common` 61, `libs/events` 2, `gateway` 29, `property-service` 59. Cần Docker.
+**Quyết định:**
+- Mở `public` vừa đủ cho các thành viên trước dùng được nhờ chung gói, nay khác gói: `OwnerResponse.of`, `PropertyResponse.of`, `UnitResponse.of`, `UnitResponse.items` (gọi từ `controller` và `service`); lớp `ProblemWriter` cùng `ProblemWriter.write`, `ProblemWriter.UNAUTHENTICATED`, `ProblemWriter.FORBIDDEN` (gọi từ `SecurityConfig`). Các thành viên khác giữ nguyên phạm vi: `ROUTE_NOT_FOUND`, `UPSTREAM_UNAVAILABLE`, `INTERNAL_ERROR` của `ProblemWriter` chỉ dùng trong `exception`; hàm dựng và `toValue` của `UnitItem` chỉ dùng từ `Unit` (cùng gói `entity`); `RouteConfig`, `SecurityConfig`, `UpstreamErrorHandler` vẫn là lớp phạm vi gói (Spring quét được).
+- Không có tham chiếu tên gói bằng chuỗi nào cần sửa: `@SpringBootApplication` ở gói gốc quét được mọi gói con; không có `@EntityScan`, `@EnableJpaRepositories`, `@ComponentScan`, cấu hình log theo gói, hay tên lớp chính trong Dockerfile, `infra/`, CI; `AutoConfiguration.imports` chỉ thuộc `libs/common`.
+- `dto` và `entity` phụ thuộc lẫn nhau (thực thể nhận `…Request`, `…Response.of` đọc thực thể), như trước khi đổi. Không tách vì việc này chỉ chuyển gói.
+**Khác với kế hoạch:** kế hoạch 1 chọn chia gói theo nghiệp vụ (`owner`, `property`, `unit`, `admin`, `error`); đổi sang chia theo tầng theo yêu cầu của chủ dự án. Kế hoạch và bản thiết kế trong `docs/superpowers/` vẫn nêu cấu trúc cũ (tài liệu lịch sử, không sửa ở đây); các mục Task 7 đến Task 11 của nhật ký này cũng nêu tên tệp theo vị trí lúc đó.
+**Còn treo:** kế hoạch 2 trở đi (leasing-service và các dịch vụ sau) nên theo cùng cấu trúc tầng này. Việc chuyển `ConcurrencyHandler` vào `libs/common` (mục "Còn treo sau kế hoạch 1") không đổi.

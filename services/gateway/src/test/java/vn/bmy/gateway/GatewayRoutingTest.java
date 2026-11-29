@@ -99,6 +99,47 @@ class GatewayRoutingTest {
               .exchange().expectStatus().isNotFound();
     }
 
+    // Q-45 mục 8: chỉ /api/<dịch vụ>/v<số>/** được chuyển.
+
+    @Test void actuatorBehindApiPrefixIsNotRouted() {
+        client.get().uri("/api/property/actuator/health").headers(h -> h.setBearerAuth(validToken()))
+              .exchange().expectStatus().isNotFound()
+              .expectBody().jsonPath("$.code").isEqualTo("ROUTE_NOT_FOUND");
+        backend.verify(0, anyRequestedFor(anyUrl()));
+    }
+    @Test void pathWithoutVersionIsNotRouted() {
+        client.get().uri("/api/property/owners").headers(h -> h.setBearerAuth(validToken()))
+              .exchange().expectStatus().isNotFound()
+              .expectBody().jsonPath("$.code").isEqualTo("ROUTE_NOT_FOUND");
+        backend.verify(0, anyRequestedFor(anyUrl()));
+    }
+    @Test void nonNumericVersionIsNotRouted() {
+        client.get().uri("/api/property/vx/owners").headers(h -> h.setBearerAuth(validToken()))
+              .exchange().expectStatus().isNotFound()
+              .expectBody().jsonPath("$.code").isEqualTo("ROUTE_NOT_FOUND");
+        backend.verify(0, anyRequestedFor(anyUrl()));
+    }
+    @Test void otherVersionIsRouted() {
+        client.get().uri("/api/property/v2/owners").headers(h -> h.setBearerAuth(validToken()))
+              .exchange().expectStatus().isOk();
+        backend.verify(getRequestedFor(urlEqualTo("/v2/owners")));
+    }
+    @Test void apiPathWithoutTokenIs401EvenWhenNotRouted() {
+        client.get().uri("/api/property/actuator/health").exchange().expectStatus().isUnauthorized();
+        backend.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    /** Mẹo đường dẫn từ route có phiên bản sang actuator của dịch vụ: tường lửa chặn, dịch vụ không bị gọi. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/property/v1/../actuator/env",
+            "/api/property/v1/%2e%2e/actuator/env",
+            "/api/property/v1%2f..%2factuator/env"})
+    void pathTrickOnVersionedRouteIsRejectedAndBackendNotCalled(String rawPath) throws IOException {
+        Assertions.assertThat(rawGet(rawPath).status()).as("trạng thái cho %s", rawPath).isEqualTo(400);
+        backend.verify(0, anyRequestedFor(anyUrl()));
+    }
+
     // Ngoài brief.
 
     @Test void otherIssuerIs401() {

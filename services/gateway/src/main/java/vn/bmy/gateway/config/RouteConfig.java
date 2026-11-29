@@ -12,7 +12,8 @@ import org.springframework.util.StringUtils;
  * Hai route cho mỗi dịch vụ có địa chỉ trong {@code bmy.gateway.services}:
  *
  * <ul>
- *   <li>{@code /api/<tên>/**} → dịch vụ, bỏ hai đoạn đầu ({@code /api/property/v1/owners} thành {@code /v1/owners});</li>
+ *   <li>{@code /api/<tên>/v<số>/**} → dịch vụ, bỏ hai đoạn đầu ({@code /api/property/v1/owners} thành {@code /v1/owners});
+ *       đường khác dưới {@code /api/<tên>/} (như {@code /actuator/**} của dịch vụ) không có route, trả 404 {@code ROUTE_NOT_FOUND};</li>
  *   <li>{@code /public/<tên>/**} → {@code /public/**} của dịch vụ ({@code /public/property/ping} thành {@code /public/ping}).</li>
  * </ul>
  *
@@ -40,13 +41,13 @@ class RouteConfig {
                 return;
             }
             String target = url.trim();
-            routes.route(name + "-api", r -> r.path("/api/" + name + "/**")
+            routes.route(name + "-api", r -> r.path("/api/" + name + "/{version:v[0-9]+}/**")
                     .filters(f -> f.stripPrefix(2))
                     .uri(target));
             routes.route(name + "-public", r -> r.path("/public/" + name + "/**")
                     .filters(f -> f.rewritePath("^/public/" + name + "/?(?<rest>.*)$", "/public/${rest}"))
                     .uri(target));
-            log.info("Route /api/{}/** và /public/{}/** → {}", name, name, target);
+            log.info("Route /api/{}/v<số>/** và /public/{}/** → {}", name, name, target);
         });
         return routes.build();
     }

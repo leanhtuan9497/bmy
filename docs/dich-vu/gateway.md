@@ -17,7 +17,7 @@ Chia gói theo tầng (từ 2026-11-29; trước đó mọi lớp nằm chung `v
 ## Làm gì, không làm gì
 
 Làm:
-- Định tuyến `/api/<dịch vụ>/**` và `/public/<dịch vụ>/**` tới dịch vụ.
+- Định tuyến `/api/<dịch vụ>/v<số>/**` và `/public/<dịch vụ>/**` tới dịch vụ.
 - Kiểm mã đăng nhập (JWT của Keycloak, realm `bmy`) cho mọi đường dẫn trừ nhóm mở: chữ ký, hạn, issuer.
 - CORS cho giao diện web.
 - Đổi lỗi kết nối, hết giờ, không có route thành `application/problem+json` có `code`.
@@ -32,8 +32,10 @@ Không làm:
 
 | Đường dẫn ngoài | Tới dịch vụ | Ví dụ |
 |---|---|---|
-| `/api/<tên>/**` | bỏ hai đoạn đầu | `/api/property/v1/owners?active=true` → `/v1/owners?active=true` |
+| `/api/<tên>/v<số>/**` (mẫu `/api/<tên>/{version:v[0-9]+}/**`) | bỏ hai đoạn đầu | `/api/property/v1/owners?active=true` → `/v1/owners?active=true`; `/api/property/v2/owners` → `/v2/owners` |
 | `/public/<tên>/**` | `/public/**` | `/public/property/ping` → `/public/ping` |
+
+Chỉ đường có phiên bản mới được chuyển (từ 2026-11-29, Q-45 mục 8). Đường khác dưới `/api/<tên>/` không có route: `/api/property/actuator/health`, `/api/property/owners` (thiếu phiên bản), `/api/property/vx/owners` (phiên bản không phải số) đều trả 404 `ROUTE_NOT_FOUND` khi có mã hợp lệ, 401 khi không có mã; dịch vụ không bị gọi. Nhờ vậy actuator của dịch vụ không tới được qua gateway.
 
 Chuỗi truy vấn, thân yêu cầu và các tiêu đề (gồm `Authorization`) giữ nguyên, trừ:
 
@@ -146,7 +148,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/property/v1/own
 
 Không cần Docker. Dịch vụ phía sau giả bằng WireMock (`wiremock-standalone`, đóng gói Jetty và Jackson 2 riêng, không đụng Netty và Jackson 3 của gateway). Mã đăng nhập thử ký RS256 bằng khóa RSA thử; bộ khóa công khai phục vụ từ `HttpServer` của JDK trên cổng ngẫu nhiên (`TestTokens`).
 
-- `GatewayRoutingTest` (22 test): 6 test của brief (không mã → 401 và dịch vụ không bị gọi; hết hạn → 401; khóa khác → 401; mã hợp lệ được chuyển tiếp, bỏ tiền tố, giữ `Authorization`; `/public/**` không cần mã; dịch vụ lạ → 404); thêm: sai issuer → 401; thân 401 và 404 là problem+json; dịch vụ chưa có địa chỉ → 404 `ROUTE_NOT_FOUND`; `Authorization` trên `/public/**` được chuyển nguyên, không kiểm; tiếng Việt đi về nguyên vẹn; `/actuator/health` mở, actuator khác cần mã; preflight từ nguồn được phép (không mã) và từ nguồn khác (403); yêu cầu gọi chéo có tiêu đề CORS; tiêu đề `Forwarded`/`X-Forwarded-*` của client bị gỡ và `Host` là máy đích; 4 mẹo đường dẫn trên route công khai (`/public/property/../v1/owners`, `/public/property/%2e%2e/v1/owners`, `/public/property%2f..%2fv1/owners`, `/public//property/v1/owners`) gửi bằng socket thô, không mã → 400 thân rỗng, dịch vụ không bị gọi; một test đối chứng cho cách gửi bằng socket thô.
+- `GatewayRoutingTest` (30 test; 8 test mới của Q-45 mục 8: actuator sau tiền tố `/api` → 404 `ROUTE_NOT_FOUND`, thiếu phiên bản → 404, phiên bản không phải số → 404, `v2` được chuyển, không mã → 401, và 3 mẹo đường dẫn từ `/api/property/v1/` sang actuator gửi bằng socket thô → 400; còn lại như sau): 6 test của brief (không mã → 401 và dịch vụ không bị gọi; hết hạn → 401; khóa khác → 401; mã hợp lệ được chuyển tiếp, bỏ tiền tố, giữ `Authorization`; `/public/**` không cần mã; dịch vụ lạ → 404); thêm: sai issuer → 401; thân 401 và 404 là problem+json; dịch vụ chưa có địa chỉ → 404 `ROUTE_NOT_FOUND`; `Authorization` trên `/public/**` được chuyển nguyên, không kiểm; tiếng Việt đi về nguyên vẹn; `/actuator/health` mở, actuator khác cần mã; preflight từ nguồn được phép (không mã) và từ nguồn khác (403); yêu cầu gọi chéo có tiêu đề CORS; tiêu đề `Forwarded`/`X-Forwarded-*` của client bị gỡ và `Host` là máy đích; 4 mẹo đường dẫn trên route công khai (`/public/property/../v1/owners`, `/public/property/%2e%2e/v1/owners`, `/public/property%2f..%2fv1/owners`, `/public//property/v1/owners`) gửi bằng socket thô, không mã → 400 thân rỗng, dịch vụ không bị gọi; một test đối chứng cho cách gửi bằng socket thô.
 - `GatewayBackendDownTest` (2 test): dịch vụ không chạy → 503 `UPSTREAM_UNAVAILABLE`, thân không lộ địa chỉ hay tên lớp.
 - `GatewayTimeoutTest` (1 test): dịch vụ trả chậm hơn `response-timeout` (đặt 300 ms trong test) → 503.
 - `GatewayStartupTest` (4 test): thiếu `BMY_ISSUER_URI`, `BMY_JWK_SET_URI` hay `BMY_PROPERTY_URL` thì không khởi động, lỗi nêu tên biến; đủ ba biến thì khởi động mà không gọi địa chỉ nào.

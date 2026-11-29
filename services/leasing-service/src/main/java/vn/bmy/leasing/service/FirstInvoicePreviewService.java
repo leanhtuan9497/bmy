@@ -51,14 +51,22 @@ public class FirstInvoicePreviewService {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_DRAFT",
                     "Chỉ xem trước hóa đơn đầu của hợp đồng nháp");
         }
+        return calculate(contract, activationDate == null ? LocalDate.now(clock) : activationDate);
+    }
+
+    /**
+     * Gom đầu vào của {@link FirstInvoiceCalculator} từ hợp đồng và database rồi tính: dùng chung cho xem trước và cho
+     * kích hoạt ({@link ActivationService}), để hai bên không lệch nhau. Chạy trong giao dịch của người gọi; không
+     * kiểm trạng thái hợp đồng.
+     */
+    public FirstInvoice calculate(Contract contract, LocalDate activationDate) {
         UUID propertyId = contract.getPropertyId();
         int readingDay = settings.findById(propertyId).map(PropertySettings::getReadingDay)
                 .orElse(PropertySettings.DEFAULT_READING_DAY);
         Set<YearMonth> closed = periods.findPeriodMonths(propertyId, PeriodStatus.CLOSED).stream()
                 .map(YearMonth::parse).collect(Collectors.toUnmodifiableSet());
-        LocalDate activation = activationDate == null ? LocalDate.now(clock) : activationDate;
         return FirstInvoiceCalculator.calculate(contract.getSchedule(), readingDay, contract.getStartDate(),
-                contract.getEndDate(), contract.getDepositVnd(), d -> contracts.rentAt(contract, d), activation,
+                contract.getEndDate(), contract.getDepositVnd(), d -> contracts.rentAt(contract, d), activationDate,
                 closed::contains);
     }
 }

@@ -60,6 +60,14 @@ public class UnitCopyRepository {
         return jdbc.query(SELECT + "where u.id = ?", UnitCopyRepository::map, id).stream().findFirst();
     }
 
+    /**
+     * Như {@link #findById}, và khóa dòng {@code unit_copy} ({@code for update}) tới hết giao dịch. Kích hoạt dùng
+     * khóa này để chạy lần lượt trên cùng một phòng; tin {@code UnitUpserted} của phòng đó chờ tới khi giao dịch xong.
+     */
+    public Optional<UnitCopyResponse> findByIdForUpdate(UUID id) {
+        return jdbc.query(SELECT + "where u.id = ? for update of u", UnitCopyRepository::map, id).stream().findFirst();
+    }
+
     /** Như {@link #findById}, cho nhiều phòng một lượt (danh sách hợp đồng); phòng chưa có bản sao thì không có mục. */
     public Map<UUID, UnitCopyResponse> findAllById(Collection<UUID> ids) {
         if (ids.isEmpty()) {

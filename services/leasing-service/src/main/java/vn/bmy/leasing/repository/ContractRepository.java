@@ -1,18 +1,32 @@
 package vn.bmy.leasing.repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractStatus;
 
 public interface ContractRepository extends JpaRepository<Contract, UUID> {
+
+    /** Tải và khóa dòng hợp đồng ({@code select ... for update}) tới hết giao dịch. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Contract c where c.id = :id")
+    Optional<Contract> findForUpdate(@Param("id") UUID id);
+
+    /** Có hợp đồng khác {@code exceptId} của phòng ở trạng thái {@code status}, ngày kết thúc trước {@code date}. */
+    boolean existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(UUID unitId, ContractStatus status, LocalDate date,
+            UUID exceptId);
 
     /**
      * Hợp đồng có trạng thái trong {@code statuses}, của cơ sở {@code propertyId} (bỏ qua khi {@code anyProperty}),

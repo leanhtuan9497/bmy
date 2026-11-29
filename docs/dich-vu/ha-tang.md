@@ -37,6 +37,8 @@ Sao từ `infra/.env.example`. Biến: `POSTGRES_PASSWORD`, `<DỊCH_VỤ>_DB_PA
 
 Dịch vụ chạy từ IDE nối vào PostgreSQL bằng `jdbc:postgresql://localhost:5432/<tên>_db`, tài khoản `<tên>_db` và mật khẩu `<TÊN>_DB_PASSWORD`.
 
+**Extension PostgreSQL.** `leasing_db` dùng `btree_gist` (ràng buộc loại trừ chống chồng lịch phòng và chống thu trùng tiền thuê, `leasing-service.md` mục "Kích hoạt"). Migration `V7__occupancy_receivable.sql` tự chạy `create extension if not exists btree_gist`: đây là extension tin cậy (PostgreSQL 13 trở lên) nên chủ database tạo được, không cần quyền siêu người dùng; `init.sql` không phải đổi và cụm đã có dữ liệu không cần lệnh tay. Đã kiểm ngày 2026-11-29 trên cụm Compose (`postgres:18-alpine`): tài khoản `leasing_db` (không phải siêu người dùng, là chủ `leasing_db`) chạy được lệnh này (`docker compose -f infra/docker-compose.yml exec postgres psql -U leasing_db -d leasing_db -c "begin" -c "create extension if not exists btree_gist" -c "rollback"`). Máy chủ thật dùng PostgreSQL khác bản 18 hoặc tài khoản không phải chủ database thì kiểm lại trước khi triển khai.
+
 **Đổi mật khẩu.** `init.sql` của PostgreSQL và tệp realm của Keycloak chỉ được đọc lần đầu, khi volume còn trống. Đổi bất kỳ `*_DB_PASSWORD`, `BMY_ADMIN_PASSWORD` hay `BMY_STAFF_PASSWORD` trong `.env` sau đó thì phải `down -v` rồi chạy lại (mất dữ liệu trên máy).
 
 ## CI

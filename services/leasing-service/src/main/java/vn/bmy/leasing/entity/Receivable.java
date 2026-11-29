@@ -1,0 +1,105 @@
+package vn.bmy.leasing.entity;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+
+import vn.bmy.common.audit.Auditable;
+
+/**
+ * Bản tính khoản phải thu (Q-06): mã cố định cho mỗi bộ (hợp đồng, loại, kỳ), sinh một lần; mỗi lần tính lại tăng
+ * {@code calcNo}, số này là {@code aggregateVersion} của {@code ReceivableCalculated}. Giữ lịch đã dùng lúc tính
+ * (Q-08, Q-30) và các dòng của lần tính hiện hành.
+ */
+@Entity
+@Table(name = "receivable")
+public class Receivable extends Auditable {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "contract_id", nullable = false, updatable = false)
+    private UUID contractId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private ReceivableKind kind;
+
+    @Column(name = "period_id", updatable = false)
+    private UUID periodId;
+
+    @Column(name = "calc_no", nullable = false)
+    private int calcNo;
+
+    @Column(name = "issue_date", nullable = false)
+    private LocalDate issueDate;
+
+    @Column(name = "due_date", nullable = false)
+    private LocalDate dueDate;
+
+    @Column(name = "issue_immediately", nullable = false)
+    private boolean issueImmediately;
+
+    @Column(nullable = false)
+    private boolean voided;
+
+    @Embedded
+    private PaymentScheduleColumns schedule;
+
+    @Column(name = "total_vnd", nullable = false)
+    private long totalVnd;
+
+    @OneToMany(mappedBy = "receivable", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position")
+    private List<ReceivableLine> lines = new ArrayList<>();
+
+    protected Receivable() {
+    }
+
+    /**
+     * Lần tính đầu ({@code calcNo} 1) của bản tính mới. {@code totalVnd} là tổng {@code amountVnd} của các dòng.
+     *
+     * @param periodId chỉ có với {@link ReceivableKind#PERIOD}
+     */
+    public Receivable(UUID contractId, ReceivableKind kind, UUID periodId, LocalDate issueDate, LocalDate dueDate,
+            boolean issueImmediately, PaymentSchedule schedule, List<ReceivableLine.Value> lines) {
+        this.id = UUID.randomUUID();
+        this.contractId = contractId;
+        this.kind = kind;
+        this.periodId = periodId;
+        this.calcNo = 1;
+        this.issueDate = issueDate;
+        this.dueDate = dueDate;
+        this.issueImmediately = issueImmediately;
+        this.schedule = new PaymentScheduleColumns(schedule);
+        for (int i = 0; i < lines.size(); i++) {
+            this.lines.add(new ReceivableLine(this, i, lines.get(i)));
+        }
+        this.totalVnd = lines.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
+    }
+
+    public UUID getId() { return id; }
+    public UUID getContractId() { return contractId; }
+    public ReceivableKind getKind() { return kind; }
+    public UUID getPeriodId() { return periodId; }
+    public int getCalcNo() { return calcNo; }
+    public LocalDate getIssueDate() { return issueDate; }
+    public LocalDate getDueDate() { return dueDate; }
+    public boolean isIssueImmediately() { return issueImmediately; }
+    public boolean isVoided() { return voided; }
+    public PaymentSchedule getSchedule() { return schedule.toSchedule(); }
+    public long getTotalVnd() { return totalVnd; }
+    public List<ReceivableLine> getLines() { return List.copyOf(lines); }
+}

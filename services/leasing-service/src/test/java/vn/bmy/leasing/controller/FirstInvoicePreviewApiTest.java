@@ -81,6 +81,8 @@ class FirstInvoicePreviewApiTest extends IntegrationTestBase {
 
     /** Các lớp test khác xóa {@code tenant}: không để lại hợp đồng trỏ tới khách. */
     @AfterEach void cleanUp() {
+        jdbc.update("delete from receivable");
+        jdbc.update("delete from occupancy");
         jdbc.update("delete from contract");
         jdbc.update("delete from billing_period");
         jdbc.update("delete from property_settings");
@@ -181,6 +183,15 @@ class FirstInvoicePreviewApiTest extends IntegrationTestBase {
     @Test void previewOfCancelledContractIs409() throws Exception {
         UUID id = createDraft("2026-12-10", 7_000_000);
         mvc.perform(post("/v1/contracts/" + id + "/cancel").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isOk());
+        preview(id, "")
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("CONTRACT_NOT_DRAFT"));
+    }
+
+    @Test void previewOfActiveContractIs409() throws Exception {
+        UUID id = createDraft("2026-12-10", 7_000_000);
+        mvc.perform(post("/v1/contracts/" + id + "/activate").with(TestJwt.withRoles("STAFF"))
                 .contentType(APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isOk());
         preview(id, "")
            .andExpect(status().isConflict())

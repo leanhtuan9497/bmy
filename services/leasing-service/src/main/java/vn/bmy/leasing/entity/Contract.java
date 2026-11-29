@@ -31,8 +31,8 @@ import vn.bmy.common.audit.Auditable;
  * sưu tập là phía {@code mappedBy}: đổi chúng không làm hợp đồng bẩn, nên dịch vụ ép tăng phiên bản
  * ({@code PESSIMISTIC_FORCE_INCREMENT}) khi chỉ bảng con đổi, để mỗi lần sửa tăng đúng 1.
  *
- * <p>{@code unitId}, {@code propertyId}, {@code ownerId} chép từ bản sao phòng lúc tạo và sửa nháp (kích hoạt chép
- * lại, việc 9).
+ * <p>{@code unitId}, {@code propertyId}, {@code ownerId} chép từ bản sao phòng lúc tạo và sửa nháp; kích hoạt chép
+ * lại {@code propertyId}, {@code ownerId} ({@link #activate}).
  */
 @Entity
 @Table(name = "contract")
@@ -200,6 +200,17 @@ public class Contract extends Auditable {
     /** Nháp sang đã hủy; người gọi đã kiểm trạng thái. */
     public void cancel() {
         this.status = ContractStatus.CANCELLED;
+    }
+
+    /**
+     * Nháp sang có hiệu lực (8.1 bước 2); người gọi đã kiểm trạng thái. {@code propertyId}, {@code ownerId} đọc lại từ
+     * bản sao phòng lúc kích hoạt.
+     */
+    public void activate(UUID propertyId, UUID ownerId, Instant activatedAt) {
+        this.propertyId = propertyId;
+        this.ownerId = ownerId;
+        this.status = ContractStatus.ACTIVE;
+        this.activatedAt = activatedAt;
     }
 
     /** Giá thuê của giai đoạn có ngày áp dụng lớn nhất không sau {@code d}. */

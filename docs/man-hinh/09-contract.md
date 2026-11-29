@@ -44,7 +44,7 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 | Sửa cho riêng hợp đồng này (lịch đóng tiền) | Khi còn nháp | Mở biểu mẫu lịch đóng tiền (chưa vẽ): **kiểu lịch** (ngày cố định, hoặc theo ngày bắt đầu hợp đồng), **ngày đóng** (1–28 hoặc cuối tháng, chỉ với ngày cố định), **trả trước hoặc trả sau**, **ngày phát hành** trong tháng (1–28). Chỉ có bốn tổ hợp: hai kiểu lịch nhân với trả trước hoặc trả sau (Q-01); lịch lưu ngày phát hành, không lưu "số ngày trước hạn" (Q-02). Chọn "theo ngày bắt đầu" thì đề xuất sẵn ngày phát hành = ngày bắt đầu − 9 (nhỏ hơn 1 thì cộng 28; bắt đầu 16 → ngày 7). Lưu xong thì dòng tóm tắt bỏ chữ "Theo mặc định của cơ sở" và khối "Hóa đơn đầu sẽ tạo" tính lại (mục 7.2b, 8.1) | ADMIN, STAFF trên nháp; hợp đồng đang chạy chỉ ADMIN (Q-39) |
 | Tạo tệp hợp đồng từ mẫu | Đã điền đủ khách, phòng, tiền | Tạo tệp từ mẫu, điền sẵn thông tin (mục 11b, mục 7) | ADMIN, STAFF |
 | Tải lên tệp hợp đồng đã ký | Luôn được | Gắn tệp vào hợp đồng | ADMIN, STAFF |
-| Kích hoạt hợp đồng | Đủ trường bắt buộc; lịch không chồng; phòng đang dùng | Ghi hợp đồng và dòng lịch trong cùng giao dịch; phát sự kiện "hợp đồng có hiệu lực" kèm các khoản của hóa đơn đầu; Tài chính tạo hóa đơn đầu | ADMIN, STAFF |
+| Kích hoạt hợp đồng | Còn nháp; khách có điện thoại hoặc email; phòng đang dùng; phòng không còn hợp đồng đã hết hạn chưa xử lý (Q-25); lịch không chồng | Ghi hợp đồng, dòng lịch và bản tính hóa đơn đầu trong cùng giao dịch; phát sự kiện hợp đồng (trạng thái "có hiệu lực") và sự kiện "khoản phải thu đã tính" loại hóa đơn đầu; Tài chính tạo hóa đơn đầu | ADMIN, STAFF |
 
 ## Quy tắc và kiểm tra
 
@@ -66,14 +66,16 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 ## Trạng thái lỗi và trống
 
 - Thiếu trường bắt buộc hoặc sai định dạng (ngày, số tiền): báo dưới ô nhập; nút kích hoạt không chạy.
-- Khoảng ngày chồng: dòng kiểm tra lịch chuyển màu lỗi, nêu hợp đồng bị chồng. Nếu chỉ bị chặn lúc lưu (hai người cùng tạo), báo lỗi rõ ràng và giữ nguyên dữ liệu đã nhập (mục 8.1).
+- Khoảng ngày chồng: dòng kiểm tra lịch chuyển màu lỗi, nêu hợp đồng bị chồng. Nếu chỉ bị chặn lúc kích hoạt (hai người cùng kích hoạt), báo lỗi rõ ràng và giữ nguyên dữ liệu đã nhập (mục 8.1). Lỗi 409 `OCCUPANCY_OVERLAP` của API chỉ nói "Phòng đã có hợp đồng khác trong khoảng ngày này", không nêu hợp đồng hay khách kia; dòng kiểm tra lịch (chưa có API) mới nêu.
+- Phòng còn hợp đồng "có hiệu lực" đã qua ngày kết thúc mà chưa gia hạn, chưa báo trả: 409 `UNIT_HAS_EXPIRED_CONTRACT`, "Phòng còn hợp đồng đã hết hạn chưa xử lý. Gia hạn hoặc báo trả hợp đồng đó trước." (Q-25).
+- Khách đứng tên chưa có điện thoại lẫn email: 409 `CONTRACT_INCOMPLETE`, nút kích hoạt báo thiếu gì.
 - Không còn phòng trống: danh sách phòng vẫn hiện, kèm ngày trống sớm nhất của từng phòng (đề xuất).
 - Dịch vụ không trả lời: giữ dữ liệu đã nhập, báo lỗi và cho thử lại.
 - Không đủ quyền: không áp dụng ở phần 1.
 
-## Trạng thái API (kế hoạch 2b, việc 7)
+## Trạng thái API (kế hoạch 2b, việc 7 đến 9)
 
-Đã có phía Cho thuê (`docs/dich-vu/leasing-service.md`, mục "Hợp đồng nháp"): lưu nháp (`POST /v1/contracts`), sửa nháp (`PUT /v1/contracts/{id}`, kèm `version`), hủy nháp (`POST /v1/contracts/{id}/cancel`), xem (`GET /v1/contracts/{id}`). Thân gồm phòng, khách đã có (`tenantId`; thêm khách mới đi qua `POST /v1/tenants` trước), ngày bắt đầu, ngày kết thúc (trống là không thời hạn), giá thuê (thành giai đoạn giá đầu), cọc (trống thì bằng giá thuê), người ở cùng (họ tên, số giấy tờ, quan hệ), lịch đóng tiền (trống thì chép mặc định của cơ sở), ghi đè phí (`OVERRIDE` số lượng hoặc đơn giá có ngày hiệu lực, `EXCLUDED` bỏ khoản). Bản xem trả khách (tên, điện thoại), phòng (mã, tên), giai đoạn giá, người ở cùng, lịch và cờ `scheduleCustomized` (dòng tóm tắt "Theo mặc định của cơ sở" hiện khi cờ này `false`), các khoản phí của cơ sở đã trộn ghi đè (đánh dấu `overridden`, `excluded`), tạm trú, `version`. Phòng ngừng dùng: 409 `UNIT_INACTIVE`; khoản phí của cơ sở khác hoặc đã ngừng: 400 `FEE_NOT_IN_PROPERTY`. Mỗi lần lưu phát `ContractUpserted`. Chưa có: kiểm lịch phòng, xem trước hóa đơn đầu, kích hoạt, tệp hợp đồng, tạo tệp từ mẫu; giao diện.
+Đã có phía Cho thuê (`docs/dich-vu/leasing-service.md`, mục "Hợp đồng nháp"): lưu nháp (`POST /v1/contracts`), sửa nháp (`PUT /v1/contracts/{id}`, kèm `version`), hủy nháp (`POST /v1/contracts/{id}/cancel`), xem (`GET /v1/contracts/{id}`). Thân gồm phòng, khách đã có (`tenantId`; thêm khách mới đi qua `POST /v1/tenants` trước), ngày bắt đầu, ngày kết thúc (trống là không thời hạn), giá thuê (thành giai đoạn giá đầu), cọc (trống thì bằng giá thuê), người ở cùng (họ tên, số giấy tờ, quan hệ), lịch đóng tiền (trống thì chép mặc định của cơ sở), ghi đè phí (`OVERRIDE` số lượng hoặc đơn giá có ngày hiệu lực, `EXCLUDED` bỏ khoản). Bản xem trả khách (tên, điện thoại), phòng (mã, tên), giai đoạn giá, người ở cùng, lịch và cờ `scheduleCustomized` (dòng tóm tắt "Theo mặc định của cơ sở" hiện khi cờ này `false`), các khoản phí của cơ sở đã trộn ghi đè (đánh dấu `overridden`, `excluded`), tạm trú, `version`. Phòng ngừng dùng: 409 `UNIT_INACTIVE`; khoản phí của cơ sở khác hoặc đã ngừng: 400 `FEE_NOT_IN_PROPERTY`. Mỗi lần lưu phát `ContractUpserted`. Xem trước hóa đơn đầu: `GET /v1/contracts/{id}/first-invoice-preview` (việc 8). Kích hoạt: `POST /v1/contracts/{id}/activate` với `{version}` (việc 9; mục "Kích hoạt" của `leasing-service.md`) trả hợp đồng đầy đủ kèm `firstReceivable{receivableId, dueDate, totalVnd, lines}`. Chưa có: dòng kiểm tra lịch phòng trước khi kích hoạt, tệp hợp đồng, tạo tệp từ mẫu; giao diện.
 
 ## Điểm còn mở
 

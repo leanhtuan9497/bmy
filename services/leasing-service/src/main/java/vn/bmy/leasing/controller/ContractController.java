@@ -21,16 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+import vn.bmy.leasing.dto.ContractActivateRequest;
+import vn.bmy.leasing.dto.ContractActivationResponse;
 import vn.bmy.leasing.dto.ContractCancelRequest;
 import vn.bmy.leasing.dto.ContractDraftRequest;
 import vn.bmy.leasing.dto.ContractResponse;
 import vn.bmy.leasing.dto.ContractSummaryResponse;
 import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.service.ActivationService;
 import vn.bmy.leasing.service.ContractService;
 import vn.bmy.leasing.service.FirstInvoice;
 import vn.bmy.leasing.service.FirstInvoicePreviewService;
 
-/** Hợp đồng nháp: tạo, sửa, hủy, xem, tìm, xem trước hóa đơn đầu. ADMIN và STAFF (Q-39: nhân viên tạo, sửa nháp kể cả lịch và phí). */
+/** Hợp đồng: tạo, sửa, hủy nháp, xem, tìm, xem trước hóa đơn đầu, kích hoạt. ADMIN và STAFF (Q-39: nhân viên tạo, sửa nháp kể cả lịch và phí). */
 @RestController
 @RequestMapping("/v1/contracts")
 @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
@@ -38,10 +41,13 @@ public class ContractController {
 
     private final ContractService service;
     private final FirstInvoicePreviewService previews;
+    private final ActivationService activations;
 
-    public ContractController(ContractService service, FirstInvoicePreviewService previews) {
+    public ContractController(ContractService service, FirstInvoicePreviewService previews,
+            ActivationService activations) {
         this.service = service;
         this.previews = previews;
+        this.activations = activations;
     }
 
     @PostMapping
@@ -72,6 +78,17 @@ public class ContractController {
     @PostMapping("/{id}/cancel")
     public ContractResponse cancel(@PathVariable UUID id, @Validated @RequestBody ContractCancelRequest request) {
         return service.view(service.cancelDraft(id, request.version()).getId());
+    }
+
+    /**
+     * Kích hoạt nháp (8.1 bước 2 và 3): giữ chỗ trên lịch phòng, lưu bản tính hóa đơn đầu, phát sự kiện. Trả hợp đồng
+     * đầy đủ kèm {@code firstReceivable}.
+     */
+    @PostMapping("/{id}/activate")
+    public ContractActivationResponse activate(@PathVariable UUID id,
+            @Validated @RequestBody ContractActivateRequest request) {
+        UUID activated = activations.activate(id, request.version()).getId();
+        return new ContractActivationResponse(service.view(activated), activations.firstReceivable(activated));
     }
 
     /** Hóa đơn đầu nếu kích hoạt vào {@code activationDate} (bỏ trống: hôm nay giờ Việt Nam). Chỉ hợp đồng nháp. */

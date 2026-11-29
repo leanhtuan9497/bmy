@@ -43,6 +43,12 @@ class S3FileStorageIntegrationTest {
     private static final String SECRET_KEY = "bmy-test-secret-9f3a7c";
     private static final String BUCKET = "bmy-files";
 
+    /** Hạn của đường ký dùng để kiểm "hết hạn thì bị từ chối". */
+    private static final int SHORT_TTL_SECONDS = 3;
+
+    /** Chờ thêm sau hạn: phủ việc cắt {@code X-Amz-Date} về giây nguyên và lệch đồng hồ giữa máy và máy ảo Docker. */
+    private static final int EXPIRY_MARGIN_SECONDS = 3;
+
     @SuppressWarnings("resource")
     private static final GenericContainer<?> MINIO = new GenericContainer<>(
             "pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372")
@@ -149,12 +155,17 @@ class S3FileStorageIntegrationTest {
         assertThat(storage.stat(key)).isEmpty();
     }
 
+    /**
+     * Hạn {@value #SHORT_TTL_SECONDS} giây, chờ thêm {@value #EXPIRY_MARGIN_SECONDS} giây: đủ rộng để đồng hồ của máy
+     * ảo Docker chậm hơn máy chạy test vẫn thấy đường đã hết hạn.
+     */
     @Test
     void expiredUploadUrlIsRejected() throws Exception {
-        S3FileStorage shortLived = new S3FileStorage(props(endpoint(), null, Duration.ofSeconds(1), Duration.ofMinutes(10)));
+        S3FileStorage shortLived = new S3FileStorage(
+                props(endpoint(), null, Duration.ofSeconds(SHORT_TTL_SECONDS), Duration.ofMinutes(10)));
         String key = shortLived.newKey("id-photo");
         PresignedUpload up = shortLived.presignUpload(key, "image/jpeg", 1024);
-        Thread.sleep(2000);
+        Thread.sleep((SHORT_TTL_SECONDS + EXPIRY_MARGIN_SECONDS) * 1000L);
         assertThat(put(up, "image/jpeg", randomBytes(1024)).statusCode()).isEqualTo(403);
         assertThat(storage.stat(key)).isEmpty();
     }
@@ -246,18 +257,28 @@ class S3FileStorageIntegrationTest {
         assertThat(storage.stat(key)).isEmpty();
     }
 
-    /** Thêm ngoài brief: đường tải xuống sống đúng {@code download-ttl} rồi bị kho từ chối. */
+    /**
+     * Thêm ngoài brief: đường tải xuống dùng được trong hạn, mang đúng {@code download-ttl}, rồi bị kho từ chối khi hết
+     * hạn. "Dùng được" kiểm trên đường hạn dài: SigV4 cắt {@code X-Amz-Date} về giây nguyên, nên một đường hạn ngắn ký
+     * ở cuối một giây có thể đã hết hạn ngay lần gọi đầu (thêm lệch đồng hồ giữa máy và máy ảo Docker). Phía hết hạn
+     * dùng hạn {@value #SHORT_TTL_SECONDS} giây và chờ thêm {@value #EXPIRY_MARGIN_SECONDS} giây.
+     */
     @Test
     void downloadUrlLivesForDownloadTtl() throws Exception {
         String key = storage.newKey("id-photo");
         byte[] data = randomBytes(32);
         assertThat(put(storage.presignUpload(key, "image/jpeg", 32), "image/jpeg", data).statusCode()).isEqualTo(200);
-        assertThat(storage.presignDownload(key).getQuery()).contains("X-Amz-Expires=600");
+        URI longLived = storage.presignDownload(key);
+        assertThat(longLived.getQuery()).contains("X-Amz-Expires=600");
+        HttpResponse<byte[]> inTime = get(longLived);
+        assertThat(inTime.statusCode()).isEqualTo(200);
+        assertThat(inTime.body()).isEqualTo(data);
 
-        S3FileStorage shortLived = new S3FileStorage(props(endpoint(), null, Duration.ofMinutes(15), Duration.ofSeconds(1)));
+        S3FileStorage shortLived = new S3FileStorage(
+                props(endpoint(), null, Duration.ofMinutes(15), Duration.ofSeconds(SHORT_TTL_SECONDS)));
         URI download = shortLived.presignDownload(key);
-        assertThat(get(download).statusCode()).isEqualTo(200);
-        Thread.sleep(2000);
+        assertThat(download.getQuery()).contains("X-Amz-Expires=" + SHORT_TTL_SECONDS);
+        Thread.sleep((SHORT_TTL_SECONDS + EXPIRY_MARGIN_SECONDS) * 1000L);
         assertThat(get(download).statusCode()).isEqualTo(403);
     }
 }

@@ -1,8 +1,10 @@
 package vn.bmy.leasing.controller;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 import org.springframework.data.web.PagedModel;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -25,17 +27,21 @@ import vn.bmy.leasing.dto.ContractResponse;
 import vn.bmy.leasing.dto.ContractSummaryResponse;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.service.ContractService;
+import vn.bmy.leasing.service.FirstInvoice;
+import vn.bmy.leasing.service.FirstInvoicePreviewService;
 
-/** Hợp đồng nháp: tạo, sửa, hủy, xem, tìm. ADMIN và STAFF (Q-39: nhân viên tạo, sửa nháp kể cả lịch và phí). */
+/** Hợp đồng nháp: tạo, sửa, hủy, xem, tìm, xem trước hóa đơn đầu. ADMIN và STAFF (Q-39: nhân viên tạo, sửa nháp kể cả lịch và phí). */
 @RestController
 @RequestMapping("/v1/contracts")
 @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
 public class ContractController {
 
     private final ContractService service;
+    private final FirstInvoicePreviewService previews;
 
-    public ContractController(ContractService service) {
+    public ContractController(ContractService service, FirstInvoicePreviewService previews) {
         this.service = service;
+        this.previews = previews;
     }
 
     @PostMapping
@@ -66,5 +72,12 @@ public class ContractController {
     @PostMapping("/{id}/cancel")
     public ContractResponse cancel(@PathVariable UUID id, @Validated @RequestBody ContractCancelRequest request) {
         return service.view(service.cancelDraft(id, request.version()).getId());
+    }
+
+    /** Hóa đơn đầu nếu kích hoạt vào {@code activationDate} (bỏ trống: hôm nay giờ Việt Nam). Chỉ hợp đồng nháp. */
+    @GetMapping("/{id}/first-invoice-preview")
+    public FirstInvoice firstInvoicePreview(@PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate activationDate) {
+        return previews.preview(id, activationDate);
     }
 }

@@ -42,7 +42,7 @@ Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 5
 ./mvnw -q -pl services/leasing-service -am verify
 ```
 
-Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (13), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), các test API của từng mục bên dưới (`TenantApiTest`, `FileApiTest`, `PropertySettingsApiTest`, `FeeApiTest`, `ContractDraftApiTest`), cùng chạy trên `IntegrationTestBase`; và các lớp test đơn vị Java thuần, không cần Docker: `PaymentScheduleTest` (4), `ProrationTest` (6), `RentCalendarTest` (9) (xem "Lịch đóng tiền"), `ContractEventsTest` (3), `ConstraintsTest` (3).
+Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (13), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), các test API của từng mục bên dưới (`TenantApiTest`, `FileApiTest`, `PropertySettingsApiTest`, `FeeApiTest`, `ContractDraftApiTest`, `FirstInvoicePreviewApiTest`), cùng chạy trên `IntegrationTestBase`; và các lớp test đơn vị Java thuần, không cần Docker: `PaymentScheduleTest` (4), `ProrationTest` (6), `RentCalendarTest` (9) (xem "Lịch đóng tiền"), `ContractEventsTest` (3), `ConstraintsTest` (3), `FirstInvoiceCalculatorTest` (16, xem "Hóa đơn đầu").
 
 `CopyEndToEndTest` kiểm đầu cuối các bảo đảm của bên nhận: sự kiện gửi lại (cùng `eventId`) sau khi dịch vụ khởi động lại chỉ xử lý một lần; sai thứ tự giữ bản mới; phát lại cũ hơn bản sao giữ bản sao; phát lại bằng bản sao vô hại; hàng đợi bị xóa lúc dịch vụ dừng (tin lúc đó mất) được khai lại khi khởi động và dữ liệu về lại nhờ phát lại; tin hỏng sang hàng đợi lỗi, tin sau vẫn được ghi, gauge `bmy.consumer.dlq.depth` = 1. "Khởi động lại" mô hình bằng `RabbitListenerEndpointRegistry.stop()`/`start()` và `RabbitAdmin.initialize()` (việc RabbitAdmin làm khi mở kết nối), không dừng container dùng chung; `@AfterEach` luôn khai lại hàng đợi và chạy lại listener. Viết test mới cần dừng listener hay xóa hàng đợi thì giữ cách dọn đó: ngữ cảnh dùng chung với các lớp test khác. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
 
@@ -55,8 +55,8 @@ Chia gói theo tầng, như `property-service`. Chỉ tạo gói khi có lớp.
 | `vn.bmy.leasing` | `LeasingServiceApplication` | |
 | `listener` | `PropertyCopyListener` | bên nhận sự kiện của Tài chính... |
 | `config` | `MessagingConfig`, `ClockConfig` (bean `Clock` giờ Việt Nam; test thay bằng đồng hồ cố định) | |
-| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `RentCalendar`, `RentMonth`, `Proration`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`, `TenantService`, `TenantRepository`, `TenantController`, `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`, `FileService`, `PendingFileCleanup`, `StoredFileRepository`, `FileController`, `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse`, `PropertySettingsService`, `FeeService`, `PropertySettingsRepository`, `FeeItemRepository`, `FeeRateRepository`, `PropertySettingsController`, `FeeController`, `PaymentScheduleRequest`, `PaymentScheduleResponse`, `PropertySettingsRequest`, `PropertySettingsResponse`, `FeeCreateRequest`, `FeeUpdateRequest`, `FeeEndRequest`, `FeeRateRequest`, `FeeResponse`, `FeeRateResponse`, `ContractService`, `ContractEvents`, `ContractRepository`, `ContractController`, `ContractDraftRequest`, `ScheduleRequest`, `OccupantRequest`, `FeeOverrideRequest`, `ContractCancelRequest`, `ContractResponse`, `ContractFeeResponse`, `ContractSummaryResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
-| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType`, `PaymentScheduleColumns` (bốn cột lịch, `@Embeddable` dùng chung), `PropertySettings`, `FeeItem`, `FeeRate`, `FeeTier`, `FeeKind`, `MeterType`, `Contract`, `ContractStatus`, `Occupant`, `RentPeriod`, `ContractFeeOverride`, `FeeOverrideMode`, `ResidenceStatus` | thực thể (2b trở đi) |
+| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `RentCalendar`, `RentMonth`, `Proration`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`, `TenantService`, `TenantRepository`, `TenantController`, `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`, `FileService`, `PendingFileCleanup`, `StoredFileRepository`, `FileController`, `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse`, `PropertySettingsService`, `FeeService`, `PropertySettingsRepository`, `FeeItemRepository`, `FeeRateRepository`, `PropertySettingsController`, `FeeController`, `PaymentScheduleRequest`, `PaymentScheduleResponse`, `PropertySettingsRequest`, `PropertySettingsResponse`, `FeeCreateRequest`, `FeeUpdateRequest`, `FeeEndRequest`, `FeeRateRequest`, `FeeResponse`, `FeeRateResponse`, `ContractService`, `ContractEvents`, `ContractRepository`, `ContractController`, `ContractDraftRequest`, `ScheduleRequest`, `OccupantRequest`, `FeeOverrideRequest`, `ContractCancelRequest`, `ContractResponse`, `ContractFeeResponse`, `ContractSummaryResponse`, `FirstInvoiceCalculator`, `FirstInvoice`, `ClosedPeriods`, `FirstInvoicePreviewService`, `BillingPeriodRepository` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
+| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType`, `PaymentScheduleColumns` (bốn cột lịch, `@Embeddable` dùng chung), `PropertySettings`, `FeeItem`, `FeeRate`, `FeeTier`, `FeeKind`, `MeterType`, `Contract`, `ContractStatus`, `Occupant`, `RentPeriod`, `ContractFeeOverride`, `FeeOverrideMode`, `ResidenceStatus`, `BillingPeriod`, `PeriodStatus` | thực thể (2b trở đi) |
 | `exception` | `Constraints` (nhận ràng buộc bị vi phạm theo tên) | lỗi riêng (2b trở đi) |
 
 Có `spring-boot-starter-data-jpa` (từ 2b việc 4; `ddl-auto: validate` chỉ kiểm các thực thể đã ánh xạ, `open-in-view: false`) và trình điều khiển PostgreSQL ở phạm vi `compile`. Bản sao dữ liệu của Tài sản vẫn dùng `JdbcTemplate`; thực thể mới dùng JPA, kế thừa `Auditable`, khóa lạc quan `@Version`.
@@ -298,6 +298,74 @@ Ví dụ (kỳ 11, đọc 25/11):
 - `prorate(monthlyVnd, days, daysInMonth)` = `monthlyVnd × days ÷ daysInMonth`, nhân trước chia sau, làm tròn một lần ở phép chia, nửa lên: tính `(monthly × days × 2 + dim) ÷ (2 × dim)` trên `long` với `Math.multiplyExact`/`addExact`, tràn thì tính lại bằng `BigInteger`. `days == daysInMonth` trả đúng `monthlyVnd`. Ném `IllegalArgumentException` khi `days` < 1 hoặc > `daysInMonth`, `daysInMonth` < 1, hay tiền âm. "Tháng" là tháng dương lịch, hoặc tháng tiền thuê (`RentMonth.days()`) với `START_DAY`.
 - `daysInclusive(from, to)`: số ngày đếm cả hai đầu; `to` trước `from` thì ném `IllegalArgumentException`.
 - Ví dụ: 7 000 000 × 22 ÷ 31 = 4 967 742 (P.401); 6 500 000 × 15 ÷ 30 = 3 250 000 (P.304); 6 000 000 × 14 ÷ 28 = 3 000 000; 300 000 × 10 ÷ 31 = 96 774.
+
+## Hóa đơn đầu (kế hoạch 2b, việc 8)
+
+Q-13 (trên nền Q-04, Q-11, Q-12); bản thiết kế 8.1 bước 3. Bộ tính là lớp Java thuần; ở việc này mới có đường xem trước cho hợp đồng nháp. Việc 9 dùng cùng bộ tính lúc kích hoạt để ghi bản tính và phát "khoản phải thu đã tính".
+
+### Bộ tính (gói `service`)
+
+```java
+FirstInvoice FirstInvoiceCalculator.calculate(PaymentSchedule schedule, int readingDay, LocalDate startDate,
+        LocalDate endDate /* null: không thời hạn */, long depositVnd, ToLongFunction<LocalDate> rentAt,
+        LocalDate activationDate, ClosedPeriods closedPeriods)
+```
+
+- `ClosedPeriods` (`@FunctionalInterface`, `boolean isClosed(YearMonth)`): kỳ nào của cơ sở đã chốt lúc kích hoạt. Bộ tính không đọc database.
+- `FirstInvoice(issueDate, dueDate, lines, totalVnd)`, `Line(type, description, quantity, unitPriceVnd, amountVnd, periodFrom, periodTo)`. `type` là `DEPOSIT` hoặc `RENT` (hằng số `FirstInvoiceCalculator.DEPOSIT`, `RENT`).
+
+Thuật toán:
+
+1. Dòng `DEPOSIT` = tiền cọc, diễn giải `Tiền cọc`, không có khoảng ngày. Cọc bằng 0 thì không có dòng.
+2. **Trả trước:** tháng tiền thuê chứa `startDate` luôn thu, từ `startDate` đến cuối tháng (hoặc `endDate` nếu sớm hơn), giá `rentAt(startDate)`. Rồi lần lượt từng tháng sau: dừng khi tháng bắt đầu sau `endDate`, hoặc khi kỳ được gán của tháng đó (Q-04: tháng → hạn đóng → ngày phát hành → kỳ) **chưa chốt**; chốt rồi thì thêm một dòng cho tháng đó, giá `rentAt(ngày đầu tháng)`.
+3. **Trả sau:** lần lượt từ tháng chứa `startDate`: tháng nào kết thúc trước `activationDate` **và** kỳ được gán đã chốt thì thêm dòng (tháng đầu tính từ `startDate`); dừng ở tháng đầu tiên không thỏa.
+4. Chia ngày (Q-11) khi dòng không phủ trọn tháng tiền thuê: chia theo số ngày của tháng dương lịch (`FIXED_DAY`) hoặc của tháng tiền thuê (`START_DAY`, chỉ xảy ra khi `endDate` nằm trong tháng). Dòng chia ngày có thêm ` (N/M ngày)`. Mỗi dòng nằm trọn trong một tháng tiền thuê và không vượt `endDate`.
+5. `issueDate` = `activationDate`; `dueDate` = max(`startDate`, `activationDate`); `totalVnd` = tổng các dòng đã làm tròn.
+6. Diễn giải tiền thuê: `Tiền thuê dd/MM/yyyy–dd/MM/yyyy` (gạch ngang `–`), ví dụ `Tiền thuê 10/12/2026–31/12/2026 (22/31 ngày)`. `quantity` = 1, `unitPriceVnd` = giá trọn tháng, `amountVnd` = số đã chia.
+
+Tham số sai (ngày kết thúc trước ngày bắt đầu, cọc âm, ngày đọc ngoài 1–28) ném `IllegalArgumentException`. Trả trước quá 1 200 tháng (chỉ khi `ClosedPeriods` báo mọi kỳ đã chốt và hợp đồng không thời hạn) ném `IllegalStateException` thay vì lặp mãi.
+
+### Ví dụ (đọc ngày 25; lịch mặc định trừ khi nêu)
+
+| Ca | Kích hoạt, kỳ đã chốt | Dòng | Tổng | Hạn |
+|---|---|---|---|---|
+| P.401: 7.000.000, vào 10/12/2026 | 04/12; kỳ 11 | cọc 7.000.000; 10/12–31/12 (22/31) 4.967.742. Tháng 1 → hạn 05/01 → phát hành 26/12 → kỳ 12 chưa chốt | 11.967.742 | 10/12 |
+| P.304: 6.500.000, vào 16/11/2026 | 16/11; chưa kỳ nào | cọc 6.500.000; 16/11–30/11 (15/30) 3.250.000 | 9.750.000 | 16/11 |
+| 7.000.000, vào 28/11 | 28/11; kỳ 11 | cọc; 28–30/11 (3/30) 700.000; 01/12–31/12 7.000.000 (tháng 12 thuộc kỳ 11) | 14.700.000 | 28/11 |
+| như trên | 20/11; chưa kỳ nào | cọc; 28–30/11 700.000 (tháng 12 vào hóa đơn kỳ 11) | 7.700.000 | 28/11 |
+| như trên, giá 7.500.000 từ 01/12 | 28/11; kỳ 11 | cọc 7.000.000; 28–30/11 700.000 (giá cũ); tháng 12 7.500.000 (giá mới) | 15.200.000 | 28/11 |
+| 7.000.000, vào 28/11, kết thúc 15/12 | 28/11; kỳ 11 | cọc; 28–30/11 700.000; 01/12–15/12 (15/31) 3.387.097 | 11.087.097 | 28/11 |
+| 7.000.000, vào 10/12, kết thúc 20/12 | 04/12; kỳ 11, 12 | cọc; 10/12–20/12 (11/31) 2.483.871 | 9.483.871 | 10/12 |
+| Theo ngày bắt đầu 16, trả trước, phát hành 7; 6.000.000, vào 16/12 | 16/12; kỳ 11 | cọc; 16/12–15/01 trọn 6.000.000 (tháng sau → hạn 16/01 → phát hành 07/01 → kỳ 12) | 12.000.000 | 16/12 |
+| Ngày 5, trả sau; 6.000.000, vào 10/12 | 10/12; kỳ 11 | chỉ cọc | 6.000.000 | 10/12 |
+| Ngày 5, trả sau; 6.000.000, vào 10/10 | 28/11; kỳ 10, 11 | cọc; 10/10–31/10 (22/31) 4.258.065 (hạn 05/11, phát hành 26/10, kỳ 10). Tháng 11 chưa kết thúc trước 28/11 | 10.258.065 | 28/11 |
+
+### Bảng `billing_period` (`V6__billing_period.sql`)
+
+Kỳ đọc đồng hồ của cơ sở (Q-04, Q-10). Kế hoạch 2c mở, chốt kỳ và ghi bảng này; ở 2b chỉ được đọc. Thực thể `BillingPeriod` (chỉ có getter), enum `PeriodStatus` (`OPEN`, `CLOSED`), `BillingPeriodRepository.findPeriodMonths(propertyId, status)`.
+
+| Cột | Ghi chú |
+|---|---|
+| `id` | khóa |
+| `property_id` | không khóa ngoại sang `property_copy` (như `property_settings`) |
+| `period_month` | mã kỳ dạng `2026-11`, kiểm bằng biểu thức chính quy |
+| `reading_date` | ngày đọc của kỳ |
+| `status` | `OPEN` \| `CLOSED` |
+| `closed_at` | có giá trị khi và chỉ khi `CLOSED` (`billing_period_closed_ck`) |
+| `receivable_count` | số bản tính tạo lúc chốt (Q-05), ≥ 0, có thể null |
+| `version`, kiểm toán | |
+
+Duy nhất `(property_id, period_month)` (`billing_period_month_uq`).
+
+### API
+
+| Đường | Quyền | Kết quả |
+|---|---|---|
+| `GET /v1/contracts/{id}/first-invoice-preview?activationDate=` | ADMIN, STAFF | `{issueDate, dueDate, lines[{type, description, quantity, unitPriceVnd, amountVnd, periodFrom, periodTo}], totalVnd}`; dòng cọc không có `periodFrom`, `periodTo` |
+
+`FirstInvoicePreviewService.preview`: `activationDate` bỏ trống thì là hôm nay theo bean `Clock` (giờ Việt Nam); sai dạng (không phải `yyyy-MM-dd`): 400. Ngày đọc lấy từ `property_settings` của cơ sở (đọc thẳng repository, chưa có dòng thì 25), kỳ đã chốt là các dòng `billing_period` `CLOSED` của cơ sở, giá từ `ContractService.rentAt`. Giao dịch chỉ đọc: không ghi gì, không phát sự kiện. Mã lỗi: `CONTRACT_NOT_FOUND` (404), `CONTRACT_NOT_DRAFT` (409, hợp đồng không phải nháp). Kết quả trả thẳng record `FirstInvoice` (không có lớp `dto` riêng: hình JSON trùng hệt record).
+
+**Test:** `FirstInvoiceCalculatorTest` (16, Java thuần): mọi ca ở bảng trên với số tính tay, cọc 0, `START_DAY` kết thúc trong tháng đầu (chia theo 31 ngày của tháng tiền thuê), trả sau dừng ở tháng có kỳ chưa chốt, và một test tính chất `rentLinesAreContiguousAndNeverOverlap` (kiểu lịch × ngày bắt đầu 1..31 của tháng 1/2027 × số kỳ đã chốt 0..3 × có/không ngày kết thúc, hơn 1.700 tổ hợp: trả trước nối liền từ `startDate`, không chồng, không hở; trả sau tăng dần, không chồng; mọi dòng không vượt `endDate`). `FirstInvoicePreviewApiTest` (8, đồng hồ cố định 04/12/2026): P.401 qua API, `activationDate` truyền vào, kỳ chốt của cơ sở khác không tính, ngày đọc lấy từ cài đặt cơ sở, hợp đồng đã hủy 409, không có 404, ngày sai dạng 400, quyền, và `previewDoesNotWriteOrPublish`. Test `previewOfActiveContractIs409` do việc 9 thêm (lúc đó mới có hợp đồng đang chạy).
 
 ## Đưa vào chạy trên cụm đã có dữ liệu
 

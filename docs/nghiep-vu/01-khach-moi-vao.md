@@ -37,12 +37,12 @@ Hợp đồng đã chạy từ trước khi có hệ thống không đi đườn
 
 ### Hóa đơn đầu gồm gì
 
-Hóa đơn đầu luôn có **dòng cọc**. Nó không có phí và điện nước. Phần tiền thuê tùy lịch đóng tiền của hợp đồng (8.1 bước 3, 7.2b; Q-13, quyết định 29/11). Lịch chỉ có bốn tổ hợp (Q-01): hai kiểu lịch nhân với trả trước, trả sau.
+Hóa đơn đầu luôn có **dòng cọc** (trừ khi cọc của hợp đồng được sửa thành 0: khi đó không có dòng cọc). Nó không có phí và điện nước. Phần tiền thuê tùy lịch đóng tiền của hợp đồng (8.1 bước 3, 7.2b; Q-13, quyết định 29/11). Lịch chỉ có bốn tổ hợp (Q-01): hai kiểu lịch nhân với trả trước, trả sau.
 
 | Lịch đóng tiền của hợp đồng | Tiền thuê trong hóa đơn đầu |
 |---|---|
 | Trả trước, ngày cố định (tháng dương lịch; bộ mặc định) | Tháng chứa ngày bắt đầu, chia theo ngày từ ngày bắt đầu đến cuối tháng; **cộng** mọi tháng sau đó mà kỳ được gán cho nó đã chốt lúc kích hoạt. Với bộ mặc định (đọc ngày 25, phát hành ngày 26), tiền thuê tháng 12 được gán vào kỳ 11. Vào 28/11 và kích hoạt 28/11, khi kỳ 11 đã chốt: hóa đơn đầu thu 28–30/11 và trọn tháng 12. Vào 28/11 nhưng kích hoạt 20/11, khi kỳ 11 chưa chốt: hóa đơn đầu chỉ thu 28–30/11; tháng 12 vào hóa đơn kỳ 11 |
-| Trả trước, theo ngày bắt đầu (tháng tiền thuê tính từ ngày bắt đầu) | Trọn tháng tiền thuê đầu tiên (vào 16/11 thì là 16/11–15/12), không chia ngày; cộng các tháng sau đó mà kỳ được gán đã chốt lúc kích hoạt |
+| Trả trước, theo ngày bắt đầu (tháng tiền thuê tính từ ngày bắt đầu) | Trọn tháng tiền thuê đầu tiên (vào 16/11 thì là 16/11–15/12), không chia ngày (trừ khi hợp đồng kết thúc ngay trong tháng đó: chia theo số ngày của tháng tiền thuê); cộng các tháng sau đó mà kỳ được gán đã chốt lúc kích hoạt |
 | Trả sau (cả hai kiểu lịch) | Thường không có: hóa đơn đầu chỉ có cọc; tiền thuê những ngày đầu nằm ở hóa đơn kỳ thu tháng tiền thuê đó, chia theo ngày nếu tháng không trọn. Chỉ khi kích hoạt muộn mới có: các tháng tiền thuê đã kết thúc mà kỳ được gán đã chốt |
 
 - "Kỳ được gán" của một tháng tiền thuê tính theo ba bước ở [03](03-chu-ky-hang-thang.md), mục "Tháng tiền thuê nào thuộc kỳ nào" (Q-04).

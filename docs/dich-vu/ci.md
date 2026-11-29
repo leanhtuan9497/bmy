@@ -14,7 +14,7 @@ Tệp: `.github/workflows/ci.yml`. Giả định kho mã nằm trên GitHub. Ba 
 | Việc | Chạy khi | Làm gì |
 |---|---|---|
 | `test` | luôn | JDK Temurin 25, bộ đệm Maven, `./mvnw -B verify`. Testcontainers dùng Docker có sẵn trên máy chạy. |
-| `smoke` | sau `test` | Sinh `infra/.env` từ `infra/.env.example`: mỗi dòng `...=CHANGE_ME` thành một mật khẩu ngẫu nhiên (`openssl rand -hex 16`), dòng khác giữ nguyên. Rồi `docker compose -f infra/docker-compose.yml up -d --build --wait`, `bash infra/smoke.sh`. Thất bại thì in log mọi container. Luôn kết thúc bằng `docker compose ... down -v`. |
+| `smoke` | sau `test` | Sinh `infra/.env` từ `infra/.env.example`: mỗi dòng `...=CHANGE_ME` thành một mật khẩu ngẫu nhiên (`openssl rand -hex 16`), dòng khác giữ nguyên. Rồi `docker compose -f infra/docker-compose.yml up -d --build --wait`, `bash infra/smoke.sh` với `BMY_COMPOSE="docker compose -f infra/docker-compose.yml"` (kịch bản tự dừng và bật lại leasing-service nên cần chạy được `docker compose`; runner `ubuntu-latest` có sẵn). Thất bại thì in log mọi container. Luôn kết thúc bằng `docker compose ... down -v`. |
 | `images` | sau `smoke`, chỉ khi đẩy lên `main` | Dựng và đẩy lên `ghcr.io` ba ảnh `bmy-property-service`, `bmy-leasing-service` và `bmy-gateway` (tên chủ kho viết thường), mỗi ảnh hai nhãn: mã commit đầy đủ và `main`. Ngữ cảnh dựng là thư mục gốc, `-f services/<tên>/Dockerfile`. |
 
 Không có mật khẩu, khóa hay token trong tệp. Mật khẩu của cụm thử sinh mới mỗi lượt và mất cùng máy chạy. `infra/.env.example` giữ nguyên `CHANGE_ME`.

@@ -6,7 +6,7 @@ Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
 
 ## Trạng thái
 
-Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ. **Kế hoạch 1 đã xây xong** (nền, `libs/events`, `libs/common`, `property-service`, `gateway`, Docker Compose, CI). Việc kế tiếp: chủ dự án xem lại tài liệu quyết định ngày 2026-11-29 và duyệt kế hoạch 2a, rồi thực hiện 2a; các kế hoạch 2b đến 2e viết sau.
+Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ. **Kế hoạch 1 đã xây xong** (nền, `libs/events`, `libs/common`, `property-service`, `gateway`, Docker Compose, CI). **Kế hoạch 2a đã xây xong** (củng cố thư viện chung, `FileStorage`, dùng lại chủ nhà/cơ sở/phòng, khung `leasing-service` với bản sao phòng từ sự kiện, `smoke.sh` qua cả cụm). Việc kế tiếp: viết và thực hiện kế hoạch 2b (khách thuê, hợp đồng); các kế hoạch 2c đến 2e viết sau. Điểm còn treo: cuối `docs/nhat-ky-xay-dung.md`, mục "Kế hoạch 2a, Task 12".
 
 Chạy trên máy: cần JDK 25 và Docker; dùng `./mvnw` (không cần cài Maven). `./mvnw -B verify` chạy toàn bộ test (cần Docker cho Testcontainers). Dựng cả cụm và kiểm từ đầu đến cuối: xem `README.md`.
 

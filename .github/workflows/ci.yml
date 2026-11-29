@@ -51,6 +51,9 @@ jobs:
       - name: Dựng và chạy cả cụm
         run: docker compose -f infra/docker-compose.yml up -d --build --wait
       - name: Chạy thử từ đầu đến cuối
+        env:
+          # smoke.sh dừng và bật lại leasing-service qua docker compose; trỏ đúng cụm vừa dựng.
+          BMY_COMPOSE: docker compose -f infra/docker-compose.yml
         run: bash infra/smoke.sh
       - name: In log mọi container khi thất bại
         if: failure()

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Kiểm tra từ đầu đến cuối trên cụm Docker Compose đang chạy:
-#   Keycloak -> gateway (8080) -> property-service -> bảng chờ gửi -> RabbitMQ.
+#   Keycloak -> gateway (8080) -> property-service -> bảng chờ gửi -> RabbitMQ -> leasing-service (bản sao).
 # Chạy: bash infra/smoke.sh   (từ thư mục gốc kho mã hay bất kỳ đâu; cần bash và curl, không cần jq).
 # In "OK" và thoát mã 0 khi mọi bước đạt; bước nào sai thì in lý do và thoát mã khác 0.
+# Bước 12, 13 dừng và bật lại leasing-service qua $BMY_COMPOSE (mặc định: docker compose -f infra/docker-compose.yml);
+# cụm chạy với tên dự án khác thì đặt BMY_COMPOSE cho khớp.
 #
 # Chạy lại nhiều lần được: mỗi lần tạo cơ sở mới (tên có hậu tố thời gian) nên phòng P.101 không trùng
 # giữa các lần chạy. Bước 8 và 9 trên cụm sạch (sau "down -v") kiểm đúng "units":1 và đúng 4 tin;
@@ -16,6 +18,9 @@ GATEWAY="${BMY_GATEWAY_URL:-http://localhost:8080}"
 KEYCLOAK="${BMY_KEYCLOAK_URL:-http://localhost:8081}"
 RABBIT_API="${BMY_RABBIT_API_URL:-http://localhost:15672/api}"
 WAIT_SECONDS="${BMY_SMOKE_WAIT:-30}"
+# Lệnh docker compose trỏ đúng cụm đang chạy; các bước 12, 13 dừng và khởi động lại leasing-service qua lệnh này.
+# Cụm chạy với tên dự án khác (ví dụ -p bmyci) thì đặt biến cho khớp: BMY_COMPOSE='docker compose -p bmyci -f infra/docker-compose.yml'
+BMY_COMPOSE="${BMY_COMPOSE:-docker compose -f \"$SCRIPT_DIR/docker-compose.yml\"}"
 
 OWNER_NAME="Chủ nhà thử nghiệm"
 RUN_ID="$(date +%Y%m%d%H%M%S)-$$"
@@ -41,7 +46,14 @@ RABBIT_PASSWORD="$(env_value RABBITMQ_PASSWORD)"
 
 TMP="$(mktemp -d)"
 QUEUE_CREATED=0
+LEASING_STOPPED=0
+# $BMY_COMPOSE có thể chứa dấu nháy (đường dẫn), nên chạy qua eval. Có hạn chờ: không treo vô thời hạn.
+compose() { eval "$BMY_COMPOSE $*"; }
 cleanup() {
+    # Kịch bản bị ngắt khi leasing-service đang dừng thì bật lại, để không để cụm thiếu dịch vụ.
+    if [ "$LEASING_STOPPED" = 1 ]; then
+        compose up -d --wait --wait-timeout 120 leasing-service >/dev/null 2>&1 || echo "CẢNH BÁO: không bật lại được leasing-service, chạy: $BMY_COMPOSE up -d leasing-service" >&2
+    fi
     if [ "$QUEUE_CREATED" = 1 ]; then
         curl -s -o /dev/null -u "$RABBIT_USER:$RABBIT_PASSWORD" -X DELETE "$RABBIT_API/queues/%2F/$QUEUE" || true
     fi
@@ -143,6 +155,11 @@ if [ "$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "$GATEWAY/api/property/v
     FRESH=1
 fi
 
+step "1b. (chuẩn bị) BMY_COMPOSE trỏ đúng cụm đang chạy"
+command -v docker >/dev/null 2>&1 || fail "cần docker cho bước 12, 13 (dừng và bật lại leasing-service)"
+LEASING_CONTAINER="$(compose ps -aq leasing-service 2>&1)" || fail "BMY_COMPOSE không chạy được ($BMY_COMPOSE): $LEASING_CONTAINER"
+[ -n "$LEASING_CONTAINER" ] || fail "BMY_COMPOSE ($BMY_COMPOSE) không thấy container leasing-service: sai tên dự án (-p) hay tệp compose? Đặt BMY_COMPOSE cho khớp cụm đang chạy"
+
 step "9. (chuẩn bị) Tạo hàng đợi tạm $QUEUE gắn bmy.events với khóa property.#"
 # Khai báo exchange giống hệt ứng dụng (topic, bền) để kịch bản không phụ thuộc thứ tự khởi động.
 code="$(rabbit PUT "/exchanges/%2F/bmy.events" '{"type":"topic","durable":true,"auto_delete":false,"internal":false,"arguments":{}}')"
@@ -173,6 +190,8 @@ step "4. Tạo phòng P.101 giá 5500000"
 http POST "$GATEWAY/api/property/v1/properties/$PROPERTY_ID/units" "$ADMIN_TOKEN" "$UNIT_BODY"
 expect_status 201 "bước 4"
 [ "$(json_number listedRentVnd)" = 5500000 ] || fail "bước 4: giá trả về sai: $(body)"
+UNIT_ID="$(json_string id)"
+[ -n "$UNIT_ID" ] || fail "bước 4: phản hồi không có id: $(body)"
 
 step "9. Sau bước 4: hàng đợi tạm có đúng 3 tin"
 expect_messages 3 "sau bước 4" \
@@ -211,5 +230,72 @@ step "9. Sau bước 8: hàng đợi tạm có thêm $((OWNERS + PROPERTIES + 2 
 expect_messages $((OWNERS + PROPERTIES + 2 * UNITS)) "sau bước 8" \
     property.owner.upserted.v1="$OWNERS" property.property.upserted.v1="$PROPERTIES" \
     property.unit.upserted.v1="$UNITS" property.unit-items.replaced.v1="$UNITS"
+
+# Chờ (có hạn) đến khi leasing trả 200 cho phòng $1 bằng mã admin; hết hạn thì để nguyên STATUS cuối cho bước kiểm sau.
+wait_unit_copy() {
+    local deadline=$((SECONDS + WAIT_SECONDS))
+    while :; do
+        http GET "$GATEWAY/api/leasing/v1/units/$1" "$ADMIN_TOKEN"
+        [ "$STATUS" = 200 ] && return 0
+        [ "$SECONDS" -ge "$deadline" ] && return 0
+        sleep 0.5
+    done
+}
+
+step "10. Bản sao phòng P.101 xuất hiện ở leasing-service (chờ tối đa ${WAIT_SECONDS}s)"
+wait_unit_copy "$UNIT_ID"
+expect_status 200 "bước 10 (GET /api/leasing/v1/units/$UNIT_ID; leasing-service đang chạy và đã nhận sự kiện?)"
+[ "$(json_string code)" = P.101 ] || fail "bước 10: mong code P.101: $(body)"
+[ "$(json_number listedRentVnd)" = 5500000 ] || fail "bước 10: mong listedRentVnd 5500000: $(body)"
+[ "$(json_string ownerName)" = "$OWNER_NAME" ] || fail "bước 10: mong ownerName \"$OWNER_NAME\" nguyên dấu: $(body)"
+case "$(json_string propertyName)" in "Tòa thử nghiệm"*) ;; *) fail "bước 10: mong propertyName bắt đầu bằng \"Tòa thử nghiệm\": $(body)";; esac
+
+step "11. Cùng đường qua gateway: staff 200, không mã 401, /actuator của leasing không lộ ra"
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT_ID" "$STAFF_TOKEN"
+expect_status 200 "bước 11 (staff)"
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT_ID"
+expect_status 401 "bước 11 (không mã)"
+http GET "$GATEWAY/api/leasing/actuator/health" "$ADMIN_TOKEN"
+expect_status 404 "bước 11 (actuator)"
+[ "$(json_string code)" = ROUTE_NOT_FOUND ] || fail "bước 11: mong code ROUTE_NOT_FOUND: $(body)"
+
+step "12. Dịch vụ ra đời sau: dừng leasing-service, mất hàng đợi, tạo dữ liệu mới, bật lại"
+LEASING_STOPPED=1
+compose stop leasing-service >/dev/null 2>&1 || fail "bước 12: không dừng được leasing-service bằng: $BMY_COMPOSE stop leasing-service"
+for q in leasing.property-copy leasing.property-copy.dlq; do
+    code="$(rabbit DELETE "/queues/%2F/$q")"
+    [ "$code" = 204 ] || fail "bước 12: xóa hàng đợi $q: HTTP $code $(cat "$TMP/rabbit")"
+done
+http POST "$GATEWAY/api/property/v1/properties" "$ADMIN_TOKEN" \
+    "{\"ownerId\":\"$OWNER_ID\",\"name\":\"Tòa thứ hai $RUN_ID\",\"kind\":\"APARTMENT_BUILDING\",\"address\":\"34 Đường Hai, Phường Bến Thành\"}"
+expect_status 201 "bước 12 (cơ sở thứ hai)"
+PROPERTY2_NAME="Tòa thứ hai $RUN_ID"
+PROPERTY2_ID="$(json_string id)"
+[ -n "$PROPERTY2_ID" ] || fail "bước 12: phản hồi không có id: $(body)"
+http POST "$GATEWAY/api/property/v1/properties/$PROPERTY2_ID/units" "$ADMIN_TOKEN" \
+    '{"code":"P.201","name":"Phòng 201","kind":"ROOM","floor":2,"listedRentVnd":6000000}'
+expect_status 201 "bước 12 (phòng P.201)"
+UNIT2_ID="$(json_string id)"
+[ -n "$UNIT2_ID" ] || fail "bước 12: phản hồi không có id: $(body)"
+http PUT "$GATEWAY/api/property/v1/units/$UNIT2_ID/items" "$ADMIN_TOKEN" '[{"name":"Giường đơn","quantity":1}]'
+expect_status 200 "bước 12 (đồ đạc)"
+# Đợi các tin này ra khỏi bảng chờ gửi TRƯỚC khi bật lại leasing-service: nếu không, tin có thể tới sau khi
+# hàng đợi được khai lại và bản sao có mặt mà không cần phát lại, làm phép kiểm "chưa có" bên dưới thành ngẫu nhiên.
+expect_messages 3 "bước 12 (tin phát đi lúc leasing-service dừng)" \
+    property.property.upserted.v1=1 property.unit.upserted.v1=1 property.unit-items.replaced.v1=1
+compose up -d --wait --wait-timeout 120 leasing-service >/dev/null 2>&1 || fail "bước 12: leasing-service không lên (healthy) sau 120 giây: $BMY_COMPOSE up -d --wait leasing-service"
+LEASING_STOPPED=0
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT2_ID" "$ADMIN_TOKEN"
+expect_status 404 "bước 12 (bản sao chưa có trước khi phát lại)"
+[ "$(json_string code)" = UNIT_NOT_FOUND ] || fail "bước 12: mong code UNIT_NOT_FOUND: $(body)"
+
+step "13. Phát lại toàn bộ nạp bù bản sao (chờ tối đa ${WAIT_SECONDS}s)"
+http POST "$GATEWAY/api/property/v1/admin/republish" "$ADMIN_TOKEN"
+expect_status 202 "bước 13"
+wait_unit_copy "$UNIT2_ID"
+expect_status 200 "bước 13 (bản sao P.201 sau phát lại)"
+[ "$(json_string code)" = P.201 ] || fail "bước 13: mong code P.201: $(body)"
+[ "$(json_string propertyName)" = "$PROPERTY2_NAME" ] || fail "bước 13: mong propertyName \"$PROPERTY2_NAME\": $(body)"
+grep -qF '"Giường đơn"' "$TMP/body" || fail "bước 13: bản sao thiếu đồ đạc \"Giường đơn\": $(body)"
 
 echo "OK"

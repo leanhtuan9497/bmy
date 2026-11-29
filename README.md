@@ -39,7 +39,7 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 ```bash
 cp infra/.env.example infra/.env        # rồi thay mọi CHANGE_ME
 docker compose -f infra/docker-compose.yml up -d --build --wait
-bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng
+bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng (dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE)
 docker compose -f infra/docker-compose.yml down       # dừng, giữ dữ liệu
 docker compose -f infra/docker-compose.yml down -v    # dừng và xóa dữ liệu
 ```

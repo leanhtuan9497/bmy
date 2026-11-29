@@ -124,3 +124,9 @@ Chỉ `ADMIN`, `STAFF` (chặn mặc định của thư viện); vai trò khác 
 | `UNIT_NOT_FOUND` | 404 | "Chưa có phòng này trong dữ liệu Cho thuê" (cả khi đồ đạc đã về mà phòng chưa) |
 
 Thiếu bản sao có thể do sự kiện chưa tới hoặc property-service chưa có đối tượng đó; dịch vụ ra đời sau nạp dữ liệu bằng "phát lại toàn bộ" của property-service.
+
+## Đưa vào chạy trên cụm đã có dữ liệu
+
+Leasing-service ra đời sau property-service (hoặc mất hàng đợi `leasing.property-copy`) thì chưa có bản sao nào: `GET /v1/units/{id}` trả 404 `UNIT_NOT_FOUND` cho phòng có từ trước. Nạp bù bằng `POST /api/property/v1/admin/republish` (ADMIN, 202): property-service phát lại chủ nhà, cơ sở, phòng, đồ đạc; bản sao đầy lên trong vài giây, và chạy lại bao nhiêu lần cũng được (tin cũ hơn hay bằng bản đang giữ không làm hỏng gì). Hàng đợi tự khai khi dịch vụ khởi động, nên không cần thao tác nào khác trước khi phát lại.
+
+`infra/smoke.sh` (bước 12, 13) chứng minh đúng kịch bản này trên cụm thật: dừng leasing-service, xóa hai hàng đợi, tạo cơ sở và phòng mới, bật lại (404), phát lại (200 kèm đồ đạc). Xem `docs/dich-vu/ha-tang.md`, mục "Kiểm tra từ đầu đến cuối".

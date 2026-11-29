@@ -556,3 +556,15 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 - `idPhotos` = `[]`, `idPhotoCount` = 0 đến việc 5 (R2).
 **Khác với kế hoạch:** tên tệp migration `V2__tenant.sql` (R1). Test viết sau mã chứ không trước (nhìn thấy đỏ ở lần chạy đầu chỉ là lỗi JDK 21 trên máy, không phải đỏ của test).
 **Còn treo:** không.
+
+## Kế hoạch 2b, việc 5: tệp ảnh giấy tờ qua đường ký, dọn tệp chờ (2026-11-29)
+**Đã làm:** leasing-service dùng `FileStorage` của `libs/common`: `V3__stored_file.sql`, `StoredFile`, `FileStatus`, `FileOwnerType`, `StoredFileRepository`, `FileService` (`requestUpload`, `complete`, `downloadUrl`, `delete`, `attachedOf`, `attachedCounts`), `PendingFileCleanup` (`runOnce`), `FileController` và bốn DTO; `TenantResponse.idPhotos` và `TenantSummaryResponse.idPhotoCount` nối số thật (chỉ `ATTACHED`). `pom.xml` thêm `software.amazon.awssdk:s3` (loại `netty-nio-client`); `application.yml` thêm khối `bmy.files`; Compose đặt `BMY_FILES_*` cho `leasing-service` và cho nó chờ `minio`; `.env.example` chỉ thêm lời chú (dùng chung `MINIO_ROOT_*`). Tài liệu: `leasing-service.md` (mục "Tệp"), `ha-tang.md`.
+**Cách chạy và kiểm:** test viết trước. Đỏ: `FileApiTest` không biên dịch (`PendingFileCleanup` chưa có). Sau khi làm: `FileApiTest` 16 test xanh trên `pgsty/minio` thật; `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 74 test xanh. Dựng lại `docker compose -f infra/docker-compose.yml up -d --build --wait leasing-service`: `leasing-service` `Healthy` (Flyway áp V3, `ddl-auto: validate` qua).
+**Quyết định:**
+- Cấu hình kho trong test: `src/test/resources/application.properties` đặt `bmy.files.*` hợp lệ trỏ `http://localhost:1` (lúc khởi động không gọi kho), nên mọi test cũ vẫn chạy với `IntegrationTestBase`; `LeasingFilesTestBase` ghi đè bằng `@DynamicPropertySource` (context riêng).
+- `content_type` bản ghi lấy từ tiêu đề `content-type` thư viện đã ký (kiểu đã chuẩn hóa), nên so với `stat` không lệch vì hoa/thường.
+- `delete` trong một giao dịch: xóa bản ghi, flush, rồi xóa tệp; kho lỗi thì bản ghi quay lại.
+- Hạn `expiresAt` của đường tải xuống tính ở controller bằng `download-ttl`; `FileService.downloadUrl` vẫn trả `URI` như brief.
+- Chủ thể `CONTRACT` chưa hỗ trợ (`IllegalArgumentException` ở `requireOwner`, chỗ mở rộng cho việc 11); chưa có đường nào đi tới nhánh đó.
+**Khác với kế hoạch:** thêm `FileResponse` (kết quả báo xong), `attachedCounts` (đếm gộp cho danh sách khách), test `completeWithMismatchedSizeDeletesObjectAndKeepsPending`, `completeTwiceChangesNothing`, `pendingPhotoIsNotCountedOnTenant`, `onlyAdminAndStaffMayUseFileEndpoints`, `unknownFileIs404`.
+**Còn treo:** kiểm `FILE_LIMIT_REACHED` không chống được hai yêu cầu đồng thời cùng vượt 6 (không khóa dòng); mức rủi ro thấp (nhân viên thao tác tay), ghi nhận.

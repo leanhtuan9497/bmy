@@ -54,6 +54,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      minio:
+        condition: service_healthy
       otel-collector:
         condition: service_started
     environment:
@@ -67,6 +69,10 @@ services:
       BMY_JWK_SET_URI: http://keycloak:8080/realms/bmy/protocol/openid-connect/certs
       BMY_OTLP_ENABLED: "true"
       BMY_OTLP_URL: http://otel-collector:4318
+      BMY_FILES_ENDPOINT: http://minio:9000
+      BMY_FILES_PUBLIC_ENDPOINT: http://localhost:9000
+      BMY_FILES_ACCESS_KEY: ${MINIO_ROOT_USER:?}
+      BMY_FILES_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?}
     # Không mở cổng ra máy: mọi lời gọi đi qua gateway.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8102/actuator/health"]

@@ -15,6 +15,20 @@ spring:
         jwt:
           issuer-uri: ${BMY_ISSUER_URI}
           jwk-set-uri: ${BMY_JWK_SET_URI}
+bmy:
+  files:
+    endpoint: ${BMY_FILES_ENDPOINT}
+    public-endpoint: ${BMY_FILES_PUBLIC_ENDPOINT}
+    access-key: ${BMY_FILES_ACCESS_KEY}
+    secret-key: ${BMY_FILES_SECRET_KEY}
+    prefix: leasing
+    kinds:
+      id-photo:
+        content-types: image/jpeg, image/png, image/heic
+        max-size: 10MB
+      contract-file:
+        content-types: application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        max-size: 20MB
 server:
   port: 8102
 

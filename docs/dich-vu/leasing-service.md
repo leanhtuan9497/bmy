@@ -28,11 +28,13 @@ Giống `property-service`, trừ tên, cổng, database và không có phần J
 | `spring.datasource.username` / `password` | `leasing_db` / biến `LEASING_DB_PASSWORD` |
 | `spring.security.oauth2.resourceserver.jwt.issuer-uri` / `jwk-set-uri` | biến `BMY_ISSUER_URI` / `BMY_JWK_SET_URI` |
 | `server.port` | `8102` |
+| `bmy.files.*` | kho tệp (xem mục "Tệp"): `endpoint`, `public-endpoint`, `access-key`, `secret-key` từ biến `BMY_FILES_*` (bắt buộc), `prefix: leasing`, hai loại `id-photo` và `contract-file` |
+| `bmy.leasing.pending-file-cleanup-cron` | lịch dọn tệp chờ, mặc định `0 15 4 * * *` (04:15 giờ `Asia/Ho_Chi_Minh`) |
 | `management.*` | chỉ mở `/actuator/health`; dấu vết và số đo xuất OTLP khi `BMY_OTLP_ENABLED=true` (`BMY_OTLP_URL`, mặc định `http://localhost:4318`) |
 
 Bảo mật, bảng chờ gửi, bảng `processed_event`, lượt Flyway chung, kiểm tra cấu hình RabbitMQ và số đo hàng đợi lỗi đến từ `bmy-common` (xem `libs-common.md`): mọi đường dẫn bị từ chối với vai trò không phải `ADMIN`/`STAFF`, trừ `/public/**` và `/actuator/health/**`. Khi khởi động, lượt Flyway chung áp 3 migration của `libs/common`; lượt của dịch vụ áp `V1__property_copies`.
 
-Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 512m`, healthcheck `/actuator/health`, phụ thuộc PostgreSQL, RabbitMQ, Keycloak, bộ thu OTLP. Gateway nhận `BMY_LEASING_URL=http://leasing-service:8102`. Ảnh CI: `ghcr.io/<chủ kho>/bmy-leasing-service` (xem `ci.md`).
+Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 512m`, healthcheck `/actuator/health`, phụ thuộc PostgreSQL, RabbitMQ, Keycloak, MinIO, bộ thu OTLP. Gateway nhận `BMY_LEASING_URL=http://leasing-service:8102`. Ảnh CI: `ghcr.io/<chủ kho>/bmy-leasing-service` (xem `ci.md`).
 
 ## Chạy test
 
@@ -53,8 +55,8 @@ Chia gói theo tầng, như `property-service`. Chỉ tạo gói khi có lớp.
 | `vn.bmy.leasing` | `LeasingServiceApplication` | |
 | `listener` | `PropertyCopyListener` | bên nhận sự kiện của Tài chính... |
 | `config` | `MessagingConfig` | |
-| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `RentCalendar`, `RentMonth`, `Proration`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`, `TenantService`, `TenantRepository`, `TenantController`, `TenantRequest`, `TenantResponse`, `TenantSummaryResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
-| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant` | thực thể (2b trở đi) |
+| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `RentCalendar`, `RentMonth`, `Proration`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`, `TenantService`, `TenantRepository`, `TenantController`, `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`, `FileService`, `PendingFileCleanup`, `StoredFileRepository`, `FileController`, `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
+| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType` | thực thể (2b trở đi) |
 | `exception` | | lỗi riêng (2b trở đi) |
 
 Có `spring-boot-starter-data-jpa` (từ 2b việc 4; `ddl-auto: validate` chỉ kiểm các thực thể đã ánh xạ, `open-in-view: false`) và trình điều khiển PostgreSQL ở phạm vi `compile`. Bản sao dữ liệu của Tài sản vẫn dùng `JdbcTemplate`; thực thể mới dùng JPA, kế thừa `Auditable`, khóa lạc quan `@Version`.
@@ -131,7 +133,7 @@ Thiếu bản sao có thể do sự kiện chưa tới hoặc property-service c
 
 ## Khách thuê (kế hoạch 2b, việc 4)
 
-Bảng `tenant` (`V2__tenant.sql`): `id`, `full_name`, `phone`, `email`, `id_number`, `date_of_birth`, `nationality`, `search_text`, `version`, bốn cột kiểm toán. `search_text` = tên và điện thoại, chữ thường, bỏ dấu (`đ` thành `d`), tính trong `Tenant.fold` mỗi lần ghi; chỉ mục `tenant_search_idx` (`text_pattern_ops`). Tìm kiếm là `like %q%` (ký tự đại diện của `q` được thoát), nên chỉ mục chưa giúp tìm giữa chuỗi; đủ cho vài trăm khách. Bảng `stored_file` (ảnh giấy tờ) thuộc việc 5.
+Bảng `tenant` (`V2__tenant.sql`): `id`, `full_name`, `phone`, `email`, `id_number`, `date_of_birth`, `nationality`, `search_text`, `version`, bốn cột kiểm toán. `search_text` = tên và điện thoại, chữ thường, bỏ dấu (`đ` thành `d`), tính trong `Tenant.fold` mỗi lần ghi; chỉ mục `tenant_search_idx` (`text_pattern_ops`). Tìm kiếm là `like %q%` (ký tự đại diện của `q` được thoát), nên chỉ mục chưa giúp tìm giữa chuỗi; đủ cho vài trăm khách. Bảng `stored_file` (ảnh giấy tờ): xem mục "Tệp".
 
 | Đường | Quyền | Thân, kết quả |
 |---|---|---|
@@ -140,7 +142,32 @@ Bảng `tenant` (`V2__tenant.sql`): `id`, `full_name`, `phone`, `email`, `id_num
 | `GET /v1/tenants/{id}` | ADMIN, STAFF | như bản tạo |
 | `PUT /v1/tenants/{id}` | ADMIN, STAFF | thân như tạo, thêm `version*`; lệch phiên bản đang lưu: 409 `CONCURRENT_UPDATE` (so sánh rõ ràng trong `TenantService.update`); không đổi gì thì không ghi, phiên bản giữ nguyên |
 
-Kiểm đầu vào: `fullName` 1–200 ký tự sau khi cắt khoảng trắng; `phone` khớp `^\+?[0-9]{8,15}$` sau khi bỏ khoảng trắng, dấu chấm, gạch (lưu bản đã bỏ); `email` đúng dạng; `dateOfBirth` trong quá khứ. Chuỗi rỗng của trường tùy chọn lưu là null. `TENANT_NOT_FOUND` (404). Hiện `idPhotos` luôn `[]` và `idPhotoCount` luôn 0 (việc 5 nối thật). Sửa khách chưa phát sự kiện (việc 10). Thân yêu cầu không vào log (`TenantApiTest.createdTenantIsNotInAnyLogLine`).
+Kiểm đầu vào: `fullName` 1–200 ký tự sau khi cắt khoảng trắng; `phone` khớp `^\+?[0-9]{8,15}$` sau khi bỏ khoảng trắng, dấu chấm, gạch (lưu bản đã bỏ); `email` đúng dạng; `dateOfBirth` trong quá khứ. Chuỗi rỗng của trường tùy chọn lưu là null. `TENANT_NOT_FOUND` (404). `idPhotos` là các ảnh `ATTACHED` `[{fileId, sizeBytes, contentType}]` và `idPhotoCount` là số ảnh đó (ảnh `PENDING` không tính); xem mục "Tệp". Sửa khách chưa phát sự kiện (việc 10). Thân yêu cầu không vào log (`TenantApiTest.createdTenantIsNotInAnyLogLine`).
+
+## Tệp (kế hoạch 2b, việc 5)
+
+Ảnh giấy tờ của khách (Q-43, Q-44). Dịch vụ không tự gọi S3: mọi thứ đi qua `FileStorage` và `UploadPolicy` của `libs/common` (xem `libs-common.md`, mục "Lưu tệp"). Cấu hình `bmy.files.*` ở `application.yml` (bảng ở mục "Cấu hình"); Docker Compose đặt `BMY_FILES_*` và chờ MinIO. Test không dùng kho (lớp kế thừa thẳng `IntegrationTestBase`) lấy cấu hình hợp lệ nhưng trỏ tới địa chỉ không ai nghe từ `src/test/resources/application.properties`: lúc khởi động không gọi kho nên đủ chạy.
+
+**Bảng `stored_file`** (`V3__stored_file.sql`): `id`, `object_key` (duy nhất), `kind` (`id-photo` | `contract-file`), `owner_type` (`TENANT` | `CONTRACT`), `owner_id` (không có khóa ngoại vì trỏ tới hai bảng), `label` (`SIGNED_CONTRACT` | `APPENDIX` | `OTHER`, dành cho tệp hợp đồng ở việc 11), `content_type`, `size_bytes`, `status` (`PENDING` | `ATTACHED`), `attached_at`, bốn cột kiểm toán; chỉ mục `(owner_type, owner_id)` và `(status, created_at)`. `content_type` lưu là kiểu đã chuẩn hóa mà thư viện ký.
+
+**Luồng:** (1) giao diện xin đường, dịch vụ kiểm khách tồn tại, `UploadPolicy.check`, giới hạn 6 ảnh (`ATTACHED` và `PENDING`), sinh khóa `leasing/id-photo/<uuid>` (không có dữ liệu cá nhân), lưu bản ghi `PENDING`, ký; (2) giao diện `PUT` tới `url` với mọi mục của `headers` trừ `content-length`; (3) giao diện báo xong: `stat` trên kho, khớp kích thước và kiểu thì `ATTACHED`; (4) tải xuống qua đường ký có hạn (`download-ttl`, mặc định 10 phút).
+
+| Đường | Quyền | Kết quả |
+|---|---|---|
+| `POST /v1/tenants/{id}/id-photos` | ADMIN, STAFF | thân `{contentType, sizeBytes}` → 201 `{fileId, url, headers, expiresAt}` |
+| `POST /v1/files/{fileId}/complete` | ADMIN, STAFF | 200 `{fileId, sizeBytes, contentType}`; gọi lần hai khi đã `ATTACHED` vẫn 200, không đổi gì |
+| `GET /v1/files/{fileId}/download-url` | ADMIN, STAFF | 200 `{url, expiresAt}`; chỉ tệp `ATTACHED` |
+| `DELETE /v1/files/{fileId}` | ADMIN, STAFF | 204; xóa bản ghi rồi xóa tệp trên kho, trong một giao dịch (kho lỗi thì bản ghi còn nguyên) |
+
+Mã lỗi: `TENANT_NOT_FOUND` (404), `FILE_NOT_FOUND` (404), `FILE_NOT_UPLOADED` (409, kho chưa có tệp; bản ghi vẫn `PENDING`), `FILE_MISMATCH` (409, khác kích thước hay kiểu: tệp bị xóa khỏi kho, bản ghi giữ `PENDING`, phải xin đường mới), `FILE_NOT_READY` (409, tải xuống tệp `PENDING`), `FILE_LIMIT_REACHED` (409, đủ 6 ảnh), cùng `FILE_KIND_UNKNOWN`, `FILE_TYPE_NOT_ALLOWED`, `FILE_SIZE_INVALID`, `FILE_TOO_LARGE` (400, từ `UploadPolicy`; kiểm trước khi tạo bản ghi). Đường tải xuống không được ghi vào log (`downloadUrlNeverLogged`); thân trả về không vào log vì dịch vụ không log thân.
+
+`TenantResponse.idPhotos` và `TenantSummaryResponse.idPhotoCount` chỉ tính tệp `ATTACHED` (đếm gộp một truy vấn cho cả trang danh sách).
+
+**`PendingFileCleanup`:** `@Scheduled` theo `bmy.leasing.pending-file-cleanup-cron` (mặc định `0 15 4 * * *`, giờ `Asia/Ho_Chi_Minh`) xóa bản ghi `PENDING` có `created_at` quá 24 giờ cùng tệp trên kho (xóa tệp trước; kho lỗi ở tệp nào thì giữ bản ghi đó cho lượt sau, ghi `WARN` qua `SafeExceptions`). `runOnce(Instant now)` trả số bản ghi đã xóa; bản ghi `ATTACHED` không bao giờ bị dọn.
+
+**Điểm mở rộng:** `FileService.requestUpload` đã nhận `ownerType`, `kind`, `label`; hiện chỉ có đường cho `TENANT`/`id-photo`. Việc 11 thêm nhánh `CONTRACT` ở `FileService.requireOwner` (kiểm hợp đồng tồn tại) và đường tệp hợp đồng.
+
+**Test:** `FileApiTest` (16 test, MinIO thật qua `LeasingFilesTestBase`: một container tĩnh cho cả JVM, `@DynamicPropertySource` đặt `bmy.files.*`; lớp này có Spring context riêng, không tắt `spring.test.context.cache.pause`).
 
 ## Lịch đóng tiền (kế hoạch 2b, việc 3)
 

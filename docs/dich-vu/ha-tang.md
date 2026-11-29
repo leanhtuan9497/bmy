@@ -74,7 +74,7 @@ Dockerfile dựng hai giai đoạn, ngữ cảnh là thư mục gốc kho mã (c
 
 `.dockerignore` ở thư mục gốc loại `.env`, `.git`, `target/`, `.superpowers/`, `docs/`, `infra/`, `image.png` khỏi ngữ cảnh dựng. Ảnh không chứa bí mật; mật khẩu đi vào bằng biến môi trường lúc chạy.
 
-Các dịch vụ ứng dụng chờ PostgreSQL, RabbitMQ và Keycloak `healthy` rồi mới khởi động. Healthcheck gọi `/actuator/health` (bằng `wget` có sẵn trong ảnh Alpine). Biến môi trường:
+Các dịch vụ ứng dụng chờ PostgreSQL, RabbitMQ và Keycloak (leasing-service chờ thêm MinIO) `healthy` rồi mới khởi động. Healthcheck gọi `/actuator/health` (bằng `wget` có sẵn trong ảnh Alpine). Biến môi trường:
 
 | Biến | property-service, leasing-service | gateway |
 |---|---|---|
@@ -87,6 +87,8 @@ Các dịch vụ ứng dụng chờ PostgreSQL, RabbitMQ và Keycloak `healthy` 
 | `BMY_LEASING_URL` | | `http://leasing-service:8102` |
 | `BMY_WEB_ORIGIN` | | từ `.env`, mặc định `http://localhost:5173` |
 | `BMY_OTLP_ENABLED`, `BMY_OTLP_URL` | `true`, `http://otel-collector:4318` | như bên trái |
+| `BMY_FILES_ENDPOINT`, `BMY_FILES_PUBLIC_ENDPOINT` | chỉ leasing-service: `http://minio:9000` (dịch vụ gọi kho) và `http://localhost:9000` (trình duyệt tải lên, chữ ký theo địa chỉ này) | |
+| `BMY_FILES_ACCESS_KEY`, `BMY_FILES_SECRET_KEY` | chỉ leasing-service: lấy từ `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (máy phát triển dùng chung tài khoản; máy chủ thật mỗi dịch vụ một tài khoản) | |
 
 Thêm dịch vụ mới vào Compose: chép khối `property-service` trong `docker-compose.yml`, đổi tên, database, cổng; thêm `BMY_<TÊN>_URL` cho gateway.
 

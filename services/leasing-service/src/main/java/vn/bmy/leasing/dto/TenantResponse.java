@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import vn.bmy.leasing.entity.StoredFile;
 import vn.bmy.leasing.entity.Tenant;
 
 public record TenantResponse(UUID id, String fullName, String phone, String email, String idNumber,
@@ -12,9 +13,11 @@ public record TenantResponse(UUID id, String fullName, String phone, String emai
     public record IdPhoto(UUID fileId, long sizeBytes, String contentType) {
     }
 
-    /** Ảnh giấy tờ chưa có (việc 5 nối thật): luôn rỗng. */
-    public static TenantResponse of(Tenant t) {
+    /** {@code idPhotos}: các ảnh ATTACHED của khách (ảnh chờ tải xong không tính). */
+    public static TenantResponse of(Tenant t, List<StoredFile> idPhotos) {
         return new TenantResponse(t.getId(), t.getFullName(), t.getPhone(), t.getEmail(), t.getIdNumber(),
-                t.getDateOfBirth(), t.getNationality(), List.of(), t.getVersion());
+                t.getDateOfBirth(), t.getNationality(),
+                idPhotos.stream().map(f -> new IdPhoto(f.getId(), f.getSizeBytes(), f.getContentType())).toList(),
+                t.getVersion());
     }
 }

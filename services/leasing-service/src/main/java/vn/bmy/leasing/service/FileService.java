@@ -1,0 +1,147 @@
+package vn.bmy.leasing.service;
+
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import vn.bmy.common.error.DomainException;
+import vn.bmy.common.files.FileStorage;
+import vn.bmy.common.files.FilesProperties;
+import vn.bmy.common.files.PresignedUpload;
+import vn.bmy.common.files.UploadPolicy;
+import vn.bmy.leasing.dto.UploadTicketResponse;
+import vn.bmy.leasing.entity.FileOwnerType;
+import vn.bmy.leasing.entity.FileStatus;
+import vn.bmy.leasing.entity.StoredFile;
+import vn.bmy.leasing.repository.StoredFileRepository;
+
+/** Tệp đính kèm: xin đường tải lên, báo xong, tải xuống, xóa. Mọi lời gọi kho đi qua {@link FileStorage}. */
+@Service
+public class FileService {
+
+    public static final String KIND_ID_PHOTO = "id-photo";
+
+    /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ tải xong. */
+    static final int MAX_ID_PHOTOS = 6;
+
+    private final StoredFileRepository repository;
+    private final FileStorage storage;
+    private final UploadPolicy policy;
+    private final FilesProperties properties;
+    private final TenantService tenants;
+
+    public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
+            FilesProperties properties, TenantService tenants) {
+        this.repository = repository;
+        this.storage = storage;
+        this.policy = policy;
+        this.properties = properties;
+        this.tenants = tenants;
+    }
+
+    /** Kiểm chủ thể tồn tại, {@link UploadPolicy#check}, sinh khóa, lưu bản ghi PENDING, ký. */
+    @Transactional
+    public UploadTicketResponse requestUpload(FileOwnerType ownerType, UUID ownerId, String kind, String label,
+            String contentType, long sizeBytes) {
+        requireOwner(ownerType, ownerId);
+        policy.check(kind, contentType, sizeBytes);
+        if (KIND_ID_PHOTO.equals(kind)
+                && repository.countByOwnerTypeAndOwnerIdAndKind(ownerType, ownerId, kind) >= MAX_ID_PHOTOS) {
+            throw new DomainException(HttpStatus.CONFLICT, "FILE_LIMIT_REACHED",
+                    "Mỗi khách chỉ có tối đa " + MAX_ID_PHOTOS + " ảnh giấy tờ. Hãy xóa bớt ảnh cũ.");
+        }
+        String key = storage.newKey(kind);
+        PresignedUpload upload = storage.presignUpload(key, contentType, sizeBytes);
+        // Kiểu lưu là kiểu đã chuẩn hóa mà thư viện ký, để bước báo xong so đúng với kho.
+        StoredFile file = repository.saveAndFlush(new StoredFile(key, kind, ownerType, ownerId, label,
+                upload.headers().get("content-type"), sizeBytes));
+        return UploadTicketResponse.of(file.getId(), upload);
+    }
+
+    /**
+     * Giao diện báo đã tải xong. Không có tệp: 409 {@code FILE_NOT_UPLOADED}. Khác kích thước hay kiểu: xóa tệp, giữ
+     * bản ghi PENDING, 409 {@code FILE_MISMATCH}. Khớp: gắn (ATTACHED). Đã ATTACHED: trả nguyên, không đổi gì.
+     */
+    @Transactional
+    public StoredFile complete(UUID fileId) {
+        StoredFile file = find(fileId);
+        if (file.getStatus() == FileStatus.ATTACHED) {
+            return file;
+        }
+        var stat = storage.stat(file.getObjectKey())
+                .orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "FILE_NOT_UPLOADED",
+                        "Chưa thấy tệp trên kho. Hãy tải tệp lên rồi báo lại."));
+        if (stat.sizeBytes() != file.getSizeBytes() || !file.getContentType().equalsIgnoreCase(stat.contentType())) {
+            storage.delete(file.getObjectKey());
+            throw new DomainException(HttpStatus.CONFLICT, "FILE_MISMATCH",
+                    "Tệp đã tải lên không khớp kích thước hoặc kiểu đã khai, đã xóa tệp. Hãy xin đường tải lên mới.");
+        }
+        file.attach(Instant.now());
+        repository.flush();
+        return file;
+    }
+
+    /** Đường tải xuống. Chỉ tệp ATTACHED; PENDING: 409 {@code FILE_NOT_READY}. */
+    @Transactional(readOnly = true)
+    public URI downloadUrl(UUID fileId) {
+        StoredFile file = find(fileId);
+        if (file.getStatus() != FileStatus.ATTACHED) {
+            throw new DomainException(HttpStatus.CONFLICT, "FILE_NOT_READY", "Tệp chưa tải lên xong");
+        }
+        return storage.presignDownload(file.getObjectKey());
+    }
+
+    public Duration downloadTtl() {
+        return properties.downloadTtl();
+    }
+
+    /** Xóa bản ghi rồi xóa tệp trên kho; kho lỗi thì cả hai cùng quay lại (bản ghi còn nguyên). */
+    @Transactional
+    public void delete(UUID fileId) {
+        StoredFile file = find(fileId);
+        repository.delete(file);
+        repository.flush();
+        storage.delete(file.getObjectKey());
+    }
+
+    @Transactional(readOnly = true)
+    public List<StoredFile> attachedOf(FileOwnerType ownerType, UUID ownerId) {
+        return repository.findByOwnerTypeAndOwnerIdAndStatusOrderByAttachedAtAscIdAsc(ownerType, ownerId,
+                FileStatus.ATTACHED);
+    }
+
+    /** Số tệp ATTACHED của từng chủ thể; chủ thể không có tệp thì thiếu trong kết quả (coi như 0). */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> attachedCounts(FileOwnerType ownerType, Collection<UUID> ownerIds) {
+        Map<UUID, Long> counts = new HashMap<>();
+        if (ownerIds.isEmpty()) {
+            return counts;
+        }
+        for (Object[] row : repository.countAttachedByOwner(ownerType, ownerIds)) {
+            counts.put((UUID) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
+
+    private StoredFile find(UUID fileId) {
+        return repository.findById(fileId).orElseThrow(
+                () -> new DomainException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "Không tìm thấy tệp"));
+    }
+
+    /** Chủ thể phải tồn tại. Chỗ mở rộng: việc 11 thêm nhánh CONTRACT (hợp đồng) khi có bảng hợp đồng. */
+    private void requireOwner(FileOwnerType ownerType, UUID ownerId) {
+        switch (ownerType) {
+            case TENANT -> tenants.get(ownerId);
+            case CONTRACT -> throw new IllegalArgumentException("Chưa hỗ trợ tệp của hợp đồng (việc 11)");
+        }
+    }
+}

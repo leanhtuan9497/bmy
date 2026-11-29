@@ -554,6 +554,7 @@ Từ dùng trong tài liệu:
 #### Q-43. Luồng tải lên, giới hạn, đường link có thời hạn
 
 - **Nguồn:** 6.4, 6.8, mục 9.
+- **Sửa khi xây (2026-11-29, việc 6 của kế hoạch 2a):** thư viện tự áp giới hạn loại và cỡ tệp ngay khi ký đường tải lên (không trông vào việc từng dịch vụ gọi bước kiểm trước), và mỗi khóa tệp chỉ ghi được một lần: đường `PUT` ký kèm `If-None-Match: *`, nên tải lần hai hoặc ký lại cho một khóa đã có tệp đều bị kho từ chối (412). Người tải phải gửi đúng ba tiêu đề đã ký. Hệ quả cho kho của máy chủ thật: phải hỗ trợ `If-None-Match` trên `PUT` và CORS cho phép tiêu đề đó.
 - **Quyết định (quyết định 29/11):**
   - Luồng: giao diện xin đường tải lên (gửi loại tệp, kích thước) → dịch vụ kiểm giới hạn, tạo bản ghi tệp "chờ", ký đường `PUT` có kèm `Content-Type` và `Content-Length` (kho từ chối tệp khác kích thước đã khai), hạn 15 phút → giao diện tải thẳng lên kho → giao diện báo xong → dịch vụ đọc thông tin tệp trên kho, khớp kích thước và kiểu thì gắn vào đối tượng. Bản ghi "chờ" quá 24 giờ bị xóa cùng tệp.
   - Khóa tệp: `leasing/<loại>/<uuid>`; không chứa tên người hay số giấy tờ.

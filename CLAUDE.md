@@ -17,11 +17,11 @@ Chạy trên máy: cần JDK 25 và Docker; dùng `./mvnw` (không cần cài Ma
 | `docs/superpowers/specs/2026-11-25-nen-va-cho-thue-dai-han-design.md` | Bản thiết kế: mục tiêu, kiến trúc, mô hình dữ liệu, luồng nghiệp vụ. Nguồn sự thật khi có mâu thuẫn. |
 | `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` | 50 quyết định cho dịch vụ Cho thuê (Q-01…Q-50), do nhóm xây chọn mặc định; chủ dự án chưa duyệt từng mục. Thắng bản thiết kế ở chỗ hai bên khác nhau. Cuối tệp có cách chia kế hoạch 2 thành 2a…2e. |
 | `docs/superpowers/plans/2026-11-25-ke-hoach-1-nen-va-property-service.md` | Kế hoạch 1 (11 việc): nền, thư viện chung, property-service, gateway, CI. |
-| `docs/superpowers/plans/2026-11-29-ke-hoach-2a-cung-co-thu-vien-va-khung-leasing.md` | Kế hoạch 2a (12 việc): củng cố thư viện chung, lưu tệp qua S3, "dùng lại" ở property-service, khung leasing-service và bản sao dữ liệu Tài sản. Đã viết, chờ chủ dự án duyệt, chưa thực hiện. |
+| `docs/superpowers/plans/2026-11-29-ke-hoach-2a-cung-co-thu-vien-va-khung-leasing.md` | Kế hoạch 2a (12 việc): củng cố thư viện chung, lưu tệp qua S3, "dùng lại" ở property-service, khung leasing-service và bản sao dữ liệu Tài sản. Đã thực hiện xong. |
 | `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md` | Nghiên cứu vận hành và phần mềm cùng loại; lý do đằng sau nhiều quyết định. |
 | `docs/architecture/kien-truc-he-thong.html` | Sơ đồ kiến trúc và các luồng chính. Mở bằng trình duyệt. |
 | `README.md` | Phiên bản, yêu cầu máy, cách chạy cả cụm, cách chạy test, bảng cổng. |
-| `docs/dich-vu/` | Tài liệu của mã đã xây: `ha-tang.md`, `libs-events.md`, `libs-common.md`, `property-service.md`, `gateway.md`, `ci.md`. Đọc trước khi sửa hoặc dùng lại phần tương ứng. |
+| `docs/dich-vu/` | Tài liệu của mã đã xây: `ha-tang.md`, `libs-events.md`, `libs-common.md`, `property-service.md`, `gateway.md`, `leasing-service.md`, `ci.md`. Đọc trước khi sửa hoặc dùng lại phần tương ứng. |
 | `docs/nhat-ky-xay-dung.md` | Nhật ký xây dựng: mỗi việc đã làm gì, cách kiểm, quyết định kỹ thuật, chỗ khác kế hoạch, việc còn treo. |
 | `docs/ui-mockups/` | Mã nguồn 33 màn phác (tệp `.dc.html`, chỉ số trong `canvas.json`). |
 | `docs/man-hinh/` | Mỗi màn hình một tệp: mục đích, dữ liệu hiển thị, thao tác, quy tắc, trạng thái lỗi. `du-lieu-mau.md` là kịch bản số liệu chung của mọi màn phác. |
@@ -89,13 +89,13 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 
 ## Điểm còn mở
 
+- **Dữ liệu trong log (phải sửa trước khi nhập dữ liệu thật):** ở dịch vụ dùng JPA (hiện là property-service), Hibernate (`SqlExceptionHelper`) tự ghi thông báo vi phạm ràng buộc của PostgreSQL, trong đó có dữ liệu của dòng bị lỗi (tên, liên hệ, tài khoản ngân hàng của chủ nhà). Cách sửa nhỏ nhất: `logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF`, tốt hơn là đặt mặc định trong `libs/common` cho mọi dịch vụ JPA. Đường bên nhận sự kiện và lỗi 500 đã được che ở kế hoạch 2a. Làm ở việc đầu tiên của kế hoạch 2b.
 - CI (`.github/workflows/ci.yml`) đã chạy xanh cả ba việc `test`, `smoke`, `images` trên `main` ngày 2026-11-29 (commit `9f35d81`). Còn lại, theo `docs/dich-vu/ci.md`: chứng minh CI đỏ khi test hỏng, và bật bảo vệ nhánh `main` (chủ dự án làm trong cài đặt kho mã).
 - Kho lưu tệp: theo Q-42, máy phát triển và CI dùng bản cộng đồng `pgsty/minio` (ảnh MinIO chính thức không còn kéo được), mã đi qua `FileStorage` của `libs/common` (giao thức S3, xem `docs/dich-vu/libs-common.md`, mục "Lưu tệp"). Kho cho máy chủ thật chọn ở kế hoạch triển khai (nói S3, ký được đường dẫn, sao lưu hằng đêm được; mỗi dịch vụ một tài khoản chỉ đụng tiền tố của mình).
-- Mục 6.5 của bản thiết kế có thêm một quy tắc ngày 2026-11-28, phát hiện khi xây: bên nhận so số phiên bản theo từng cặp (đối tượng, loại sự kiện). Chủ dự án chưa duyệt riêng.
-- Lớp bảo mật chung chưa kiểm `aud` của mã (chặn mặc định theo vai trò đã có: `/v1/**` chỉ `ADMIN`, `STAFF`, xem `docs/dich-vu/libs-common.md`). Cân nhắc kiểm `aud` trước khi dùng thật vai trò `OWNER_VIEWER` và `TENANT` (phần 3, ứng dụng khách thuê).
-- Việc củng cố thư viện chung phải làm ở đầu kế hoạch 2, trước bên nhận sự kiện đầu tiên: xem mục "Còn treo" cuối `docs/nhat-ky-xay-dung.md`.
+- Lớp bảo mật chung chưa kiểm `aud` của mã. Chặn mặc định theo vai trò đã có trên mọi đường dẫn: chỉ `ADMIN`, `STAFF` qua được, trừ `/public/**`, `/actuator/health/**` và các đường một dịch vụ mở riêng (xem `docs/dich-vu/libs-common.md`). Cân nhắc kiểm `aud` trước khi dùng thật vai trò `OWNER_VIEWER` và `TENANT` (phần 3, ứng dụng khách thuê).
+- Tài liệu quyết định ngày 2026-11-29 (Q-01…Q-50) do nhóm xây chọn mặc định; chủ dự án chưa duyệt từng mục. Bảng mười quyết định cần xem trước nằm ở đầu tệp. Phải được xem trước khi viết kế hoạch 2b (khách thuê, hợp đồng, lịch đóng tiền, hóa đơn đầu), vì từ đó trở đi có quy tắc về tiền.
 - Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.3, 6.5, 6.6, 6.8, 7.2, 7.4, 8.1, 8.5, 10, 12) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
-- Bảng sự kiện ở mục 6.5 còn thiếu (sự kiện của Bảo trì, mở sổ cho hợp đồng nhập, hóa đơn ghi đảo, thanh toán đã ghi nhận) và nhiều quy tắc của Cho thuê chưa chốt (làm tròn khi chia ngày, hóa đơn kỳ của phòng đã báo trả, trả phòng trước hạn, hợp đồng hết hạn không gia hạn, quyền của nhân viên khi tính lại). Danh sách đầy đủ ở `docs/nghiep-vu/README.md`, mục "Điểm còn mở chung", và cuối từng tệp nghiệp vụ. Cần chốt trước kế hoạch 2.
+- Bảng sự kiện ở mục 6.5 và các quy tắc của Cho thuê từng để mở đã có mặc định trong tài liệu quyết định (nhóm A đến E); `docs/nghiep-vu/` chưa được cập nhật theo các mặc định đó, sẽ cập nhật khi chủ dự án duyệt.
 - Các màn phác chưa được xem lại bằng mắt sau đợt sửa 2026-11-28 (mới qua kiểm tra cơ học: liên kết, ràng buộc dữ liệu, cú pháp).
 - Tên ngân hàng và một tệp sao kê mẫu: cần trước kế hoạch 3 để viết bộ đọc tệp.
 - Nơi đặt kho mã và CI: kế hoạch 1 đang giả định GitHub và GitHub Actions.

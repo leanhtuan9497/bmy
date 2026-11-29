@@ -49,6 +49,8 @@ QUEUE_CREATED=0
 LEASING_STOPPED=0
 # $BMY_COMPOSE có thể chứa dấu nháy (đường dẫn), nên chạy qua eval. Có hạn chờ: không treo vô thời hạn.
 compose() { eval "$BMY_COMPOSE $*"; }
+# stderr của lệnh docker compose gần nhất (ghi vào $TMP/compose-err), gộp một dòng để in trong thông báo lỗi.
+compose_errors() { [ -s "$TMP/compose-err" ] && tr '\r\n' '  ' < "$TMP/compose-err" || echo "(không có)"; }
 cleanup() {
     # Kịch bản bị ngắt khi leasing-service đang dừng thì bật lại, để không để cụm thiếu dịch vụ.
     if [ "$LEASING_STOPPED" = 1 ]; then
@@ -146,6 +148,14 @@ expect_messages() {
 
 # ---------------------------------------------------------------------------------------------------
 
+step "0. (chuẩn bị) BMY_COMPOSE trỏ đúng cụm đang chạy"
+# Chạy trước mọi lời gọi tới cụm: cấu hình sai thì dừng ngay. Chỉ stdout (mã container) vào biến; stderr (cảnh báo
+# hay lỗi của docker compose) vào tệp riêng và được in khi thất bại, không lẫn vào phép kiểm "có container".
+command -v docker >/dev/null 2>&1 || fail "cần docker cho bước 12, 13 (dừng và bật lại leasing-service)"
+LEASING_CONTAINER="$(compose ps -aq leasing-service 2>"$TMP/compose-err")" \
+    || fail "BMY_COMPOSE không chạy được ($BMY_COMPOSE): $(compose_errors)"
+[ -n "$LEASING_CONTAINER" ] || fail "BMY_COMPOSE ($BMY_COMPOSE) không thấy container leasing-service: sai tên dự án (-p) hay tệp compose? Đặt BMY_COMPOSE cho khớp cụm đang chạy. docker compose báo: $(compose_errors)"
+
 step "1. Lấy mã đăng nhập cho admin@bmy.test"
 ADMIN_TOKEN="$(token_for admin@bmy.test "$ADMIN_PASSWORD")"
 
@@ -154,11 +164,6 @@ FRESH=0
 if [ "$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "$GATEWAY/api/property/v1/owners" | tr -d ' \r\n')" = "[]" ]; then
     FRESH=1
 fi
-
-step "1b. (chuẩn bị) BMY_COMPOSE trỏ đúng cụm đang chạy"
-command -v docker >/dev/null 2>&1 || fail "cần docker cho bước 12, 13 (dừng và bật lại leasing-service)"
-LEASING_CONTAINER="$(compose ps -aq leasing-service 2>&1)" || fail "BMY_COMPOSE không chạy được ($BMY_COMPOSE): $LEASING_CONTAINER"
-[ -n "$LEASING_CONTAINER" ] || fail "BMY_COMPOSE ($BMY_COMPOSE) không thấy container leasing-service: sai tên dự án (-p) hay tệp compose? Đặt BMY_COMPOSE cho khớp cụm đang chạy"
 
 step "9. (chuẩn bị) Tạo hàng đợi tạm $QUEUE gắn bmy.events với khóa property.#"
 # Khai báo exchange giống hệt ứng dụng (topic, bền) để kịch bản không phụ thuộc thứ tự khởi động.
@@ -261,7 +266,8 @@ expect_status 404 "bước 11 (actuator)"
 
 step "12. Dịch vụ ra đời sau: dừng leasing-service, mất hàng đợi, tạo dữ liệu mới, bật lại"
 LEASING_STOPPED=1
-compose stop leasing-service >/dev/null 2>&1 || fail "bước 12: không dừng được leasing-service bằng: $BMY_COMPOSE stop leasing-service"
+compose stop leasing-service >/dev/null 2>"$TMP/compose-err" \
+    || fail "bước 12: không dừng được leasing-service bằng: $BMY_COMPOSE stop leasing-service. docker compose báo: $(compose_errors)"
 for q in leasing.property-copy leasing.property-copy.dlq; do
     code="$(rabbit DELETE "/queues/%2F/$q")"
     [ "$code" = 204 ] || fail "bước 12: xóa hàng đợi $q: HTTP $code $(cat "$TMP/rabbit")"
@@ -283,7 +289,8 @@ expect_status 200 "bước 12 (đồ đạc)"
 # hàng đợi được khai lại và bản sao có mặt mà không cần phát lại, làm phép kiểm "chưa có" bên dưới thành ngẫu nhiên.
 expect_messages 3 "bước 12 (tin phát đi lúc leasing-service dừng)" \
     property.property.upserted.v1=1 property.unit.upserted.v1=1 property.unit-items.replaced.v1=1
-compose up -d --wait --wait-timeout 120 leasing-service >/dev/null 2>&1 || fail "bước 12: leasing-service không lên (healthy) sau 120 giây: $BMY_COMPOSE up -d --wait leasing-service"
+compose up -d --wait --wait-timeout 120 leasing-service >/dev/null 2>"$TMP/compose-err" \
+    || fail "bước 12: leasing-service không lên (healthy) sau 120 giây: $BMY_COMPOSE up -d --wait leasing-service. docker compose báo: $(compose_errors)"
 LEASING_STOPPED=0
 http GET "$GATEWAY/api/leasing/v1/units/$UNIT2_ID" "$ADMIN_TOKEN"
 expect_status 404 "bước 12 (bản sao chưa có trước khi phát lại)"

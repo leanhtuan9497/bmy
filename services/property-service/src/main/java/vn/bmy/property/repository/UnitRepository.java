@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import vn.bmy.property.entity.Unit;
 import vn.bmy.property.entity.UnitKind;
@@ -17,8 +19,13 @@ public interface UnitRepository extends JpaRepository<Unit, UUID> {
 
     boolean existsByPropertyIdAndActiveTrue(UUID propertyId);
 
-    /** Phòng có ở đây và đã ngừng dùng (phòng chưa có thì {@code false}). */
-    boolean existsByIdAndActiveFalse(UUID id);
+    /**
+     * {@code active} của phòng, đọc dưới khóa chia sẻ dòng ({@code for share}) giữ tới hết giao dịch; phòng chưa có thì
+     * {@code null}. Bên nhận hợp đồng dùng để chờ một lần ngừng dùng phòng đang chạy ({@code UnitService.deactivate}
+     * giữ {@code for update}) xác nhận rồi mới đọc.
+     */
+    @Query(value = "select active from unit where id = :id for share", nativeQuery = true)
+    Boolean findActiveForShare(@Param("id") UUID id);
 
     boolean existsByPropertyIdAndKindNot(UUID propertyId, UnitKind kind);
 }

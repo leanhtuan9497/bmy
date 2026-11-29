@@ -68,8 +68,9 @@ Cần Docker đang chạy (PostgreSQL và RabbitMQ thật qua Testcontainers).
 - `PropertyKindRaceTest` (1 test): đổi loại cơ sở chạy song song với tạo phòng (thứ tự ép bằng chốt và `pg_stat_activity`); một yêu cầu thành công, yêu cầu kia 409 `UNIT_KIND_MISMATCH`, không có phòng khác loại cơ sở.
 - `ReactivateApiTest` (11 test): dùng lại chủ nhà, cơ sở, phòng (Q-46): sự kiện `active=true` và phiên bản +1; đối tượng đang dùng (chủ nhà, cơ sở, phòng) thì 200, không sự kiện, phiên bản giữ nguyên; `PARENT_INACTIVE`, `VILLA_ALREADY_HAS_UNIT`; không dây chuyền; STAFF 403; id lạ 404.
 - `UnitReactivateRaceTest` (3 test): 8 luồng dùng lại 8 đơn vị của một villa chỉ để lại một; dùng lại phòng song song với ngừng dùng cơ sở không để phòng đang dùng dưới cơ sở đã ngừng; hai lần dùng lại cùng một phòng (lần đầu dừng sau khóa cơ sở, lần sau chạy hết) đều 200, đúng một `UnitUpserted`, phiên bản 2.
-- `ContractCopyListenerTest` (7 test): hợp đồng `ACTIVE` được chép đúng năm cột và bốn cột kiểm toán (người ghi `system`), không cột nào khác; bản cũ hơn bị bỏ; cùng phiên bản thì ghi đè; cùng `eventId` chỉ xử lý một lần; hợp đồng của phòng chưa có ở đây vẫn được chép; hợp đồng `ACTIVE` trên phòng đã ngừng: chép, một dòng `WARN` có mã hợp đồng và mã phòng (không tên, không điện thoại khách), số đo tăng 1, phòng vẫn ngừng; hợp đồng nháp trên phòng đó thì không cảnh báo, không đếm; tin không phải JSON được thử 3 lần rồi sang `property.contract-copy.dlq`, không chặn tin sau, log không chép thân tin.
+- `ContractCopyListenerTest` (7 test): hợp đồng `ACTIVE` được chép đúng năm cột và bốn cột kiểm toán (người ghi `system`), không cột nào khác; bản cũ hơn bị bỏ; cùng phiên bản thì ghi đè (gửi bản sau khi bản trước đã được ghi); cùng `eventId` chỉ xử lý một lần; hợp đồng của phòng chưa có ở đây vẫn được chép; hợp đồng `ACTIVE` trên phòng đã ngừng: chép, một dòng `WARN` có mã hợp đồng và mã phòng (không tên, không điện thoại khách), số đo tăng 1, phòng vẫn ngừng; hợp đồng nháp trên phòng đó thì không cảnh báo, không đếm; tin không phải JSON được thử 3 lần rồi sang `property.contract-copy.dlq`, không chặn tin sau, log không chép thân tin.
 - `ContractCopyListenerBindingsTest` (1 test): mọi routing key gắn vào `property.contract-copy` có nhánh xử lý và ngược lại.
+- `UnitDeactivateContractRaceTest` (1 test): ngừng dùng phòng dừng ngay sau phép kiểm hợp đồng (gài lên `ContractCopyRepository.existsRunningOnUnit`), trong lúc đó tin `ACTIVE` của phòng tới; sau khi cả hai xong thì hoặc 409 `HAS_ACTIVE_CONTRACT`, hoặc phòng ngừng và có đúng một dòng `WARN` cùng counter tăng 1. Trước khi bên nhận khóa dòng phòng, test này đỏ (counter 0).
 - `DeactivateWithContractApiTest` (5 test): ngừng dùng phòng có hợp đồng `ACTIVE` hay `NOTICE_GIVEN`: 409 `HAS_ACTIVE_CONTRACT`, phòng giữ nguyên; `DRAFT`, `DEPOSIT_PENDING`, `ENDED`, `CANCELLED` không chặn; ngừng dùng cơ sở có phòng đang có hợp đồng: 409 (cả khi phòng đó đã ngừng); hợp đồng chuyển `ENDED` (phiên bản cao hơn) thì ngừng dùng phòng rồi cơ sở được.
 - `ContextLoadsTest` (1 test).
 
@@ -307,7 +308,7 @@ Chỉ mục `contract_copy_unit_idx (unit_id)` và `contract_copy_property_idx (
 
 ### Hợp đồng có hiệu lực trên phòng đã ngừng
 
-Ngừng dùng phòng kiểm bản sao tại thời điểm đó; bản sao có thể chậm vài giây, nên một hợp đồng kích hoạt song song có thể lọt (leasing-service cũng từ chối kích hoạt trên phòng đã ngừng theo bản sao của nó). Khi `ContractCopyService` ghi một bản `ACTIVE` mà phòng có ở đây và đang ngừng dùng:
+Ngừng dùng phòng kiểm bản sao tại thời điểm đó; bản sao có thể chậm vài giây so với Cho thuê, nên một hợp đồng kích hoạt song song có thể lọt (leasing-service cũng từ chối kích hoạt trên phòng đã ngừng theo bản sao của nó). Trường hợp lọt đó luôn bị bắt nhờ khóa dòng phòng ở cả hai phía (xem "Ngừng dùng và thứ tự khóa"): sau khi ghi bản `ACTIVE`, `ContractCopyService` đọc `unit.active` dưới khóa `for share` (`UnitRepository.findActiveForShare`), nên nếu một lần ngừng dùng đã qua phép kiểm mà chưa xác nhận, bên nhận chờ nó xác nhận rồi mới đọc. Khi phòng có ở đây và (sau khi chờ) đang ngừng dùng:
 
 - vẫn ghi bản sao (cơ sở của phòng đó sẽ không ngừng dùng được);
 - một dòng `WARN` `Hợp đồng có hiệu lực trên phòng đã ngừng dùng: hợp đồng <contractId>, phòng <unitId>` (không dữ liệu khách);
@@ -318,9 +319,18 @@ Tin cũ hơn bản đang giữ thì không cảnh báo. Tin cùng phiên bản (
 
 ### Ngừng dùng và thứ tự khóa
 
-- `UnitService.deactivate`: không khóa dòng (như trước, dựa vào khóa lạc quan); khi phòng còn đang dùng, kiểm `existsRunningOnUnit` trước khi đổi trạng thái.
-- `PropertyService.deactivate`: khóa dòng cơ sở `for update` như trước, rồi kiểm `existsRunningOnProperty` (theo `property_id` của bản sao, nên gồm cả phòng đã ngừng), rồi `HAS_ACTIVE_CHILDREN`.
-- Bên nhận không khóa dòng `unit` hay `property`, nên không đổi thứ tự khóa sẵn có.
+- `UnitService.deactivate`: đọc lại phòng dưới khóa dòng (`EntityManager.refresh(unit, PESSIMISTIC_WRITE)`, `for update`; như dùng lại phòng), rồi khi phòng còn đang dùng thì kiểm `existsRunningOnUnit` (đọc thường, không khóa `contract_copy`) trước khi đổi trạng thái. Không khóa dòng cơ sở.
+- `ContractCopyService.applyContract` (bên nhận): ghi dòng `contract_copy` (khóa dòng đó tới hết giao dịch), rồi với bản `ACTIVE` khóa chia sẻ dòng `unit` (`for share`).
+- Hai phía giành dòng `unit`; bên lấy trước thắng, bên kia chờ. Bên nhận trước: ngừng dùng chờ nó xác nhận, phép kiểm thấy hợp đồng, 409 `HAS_ACTIVE_CONTRACT`. Ngừng dùng trước: bên nhận chờ nó xác nhận, thấy phòng đã ngừng, cảnh báo và đếm. Không còn trường hợp "phòng ngừng + hợp đồng có hiệu lực + im lặng" (`UnitDeactivateContractRaceTest`).
+- `PropertyService.deactivate`: khóa dòng cơ sở `for update` như trước, rồi kiểm `existsRunningOnProperty` (theo `property_id` của bản sao, nên gồm cả phòng đã ngừng), rồi `HAS_ACTIVE_CHILDREN`. Hợp đồng đang ghi dở (chưa xác nhận) không thấy được ở đây; khi đó mọi phòng của cơ sở đã ngừng, nên bên nhận sẽ cảnh báo và đếm.
+- Thứ tự khóa cuối cùng, không vòng chờ:
+  - ngừng dùng phòng: `unit` (`for update`);
+  - dùng lại phòng, tạo phòng: `property` (`for share`) rồi `unit`;
+  - đổi chủ cơ sở: `property` (`for update`), `owner` (`for share`), rồi từng `unit`;
+  - ngừng dùng cơ sở: `property` (`for update`), các phòng và `contract_copy` chỉ đọc;
+  - bên nhận hợp đồng: `processed_event`, `contract_copy`, rồi `unit` (`for share`).
+
+  Không thao tác nào giữ `unit` rồi xin `property` hay `contract_copy`, nên không có vòng.
 
 ### Khi đưa vào chạy
 
@@ -330,4 +340,4 @@ Hàng đợi chỉ nhận tin phát sau khi nó được khai. Hợp đồng đ�
 
 Cột `version` (`@Version`) của `owner`, `property`, `unit` tăng 1 mỗi lần ghi thật. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException` (qua repository) hoặc `jakarta.persistence.OptimisticLockException` (khi `EntityManager.lock` ép tăng gặp số cũ); `ConcurrencyHandler` và `JpaOptimisticLockHandler` của `libs/common` đổi cả hai thành 409 `CONCURRENT_UPDATE` (dịch vụ không còn handler riêng; xem `docs/dich-vu/libs-common.md`, mục "Định dạng lỗi").
 
-Ngừng dùng và dùng lại chủ nhà hay cơ sở dùng khóa dòng (`for update`), nên hai lần cùng thao tác song song không xung đột: lần sau chờ, thấy đã xong, trả 200 và không phát thêm sự kiện. Dùng lại phòng cũng vậy: sau khi giữ khóa chia sẻ trên cơ sở, nó đọc lại phòng dưới khóa dòng (`EntityManager.refresh(unit, PESSIMISTIC_WRITE)`), nên hai lần dùng lại cùng một phòng đều trả 200 với đúng một sự kiện (`UnitReactivateRaceTest.concurrentReactivationOfSameUnitIsBoth200WithOneEvent`). Thứ tự khóa cơ sở rồi phòng trùng với đổi chủ cơ sở (cơ sở `for update`, chủ nhà `for share`, rồi từng phòng), nên không có vòng chờ. Ngừng dùng phòng, sửa phòng vẫn dựa vào khóa lạc quan (409 `CONCURRENT_UPDATE` khi thua).
+Ngừng dùng và dùng lại chủ nhà hay cơ sở dùng khóa dòng (`for update`), nên hai lần cùng thao tác song song không xung đột: lần sau chờ, thấy đã xong, trả 200 và không phát thêm sự kiện. Dùng lại phòng cũng vậy: sau khi giữ khóa chia sẻ trên cơ sở, nó đọc lại phòng dưới khóa dòng (`EntityManager.refresh(unit, PESSIMISTIC_WRITE)`), nên hai lần dùng lại cùng một phòng đều trả 200 với đúng một sự kiện (`UnitReactivateRaceTest.concurrentReactivationOfSameUnitIsBoth200WithOneEvent`). Thứ tự khóa cơ sở rồi phòng trùng với đổi chủ cơ sở (cơ sở `for update`, chủ nhà `for share`, rồi từng phòng), nên không có vòng chờ. Ngừng dùng phòng (từ kế hoạch 2b việc 13) cũng đọc lại phòng dưới khóa dòng: hai lần ngừng dùng song song đều 200 với một sự kiện. Sửa phòng vẫn dựa vào khóa lạc quan (409 `CONCURRENT_UPDATE` khi thua).

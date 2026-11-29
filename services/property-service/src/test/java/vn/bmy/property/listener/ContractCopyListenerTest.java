@@ -85,6 +85,8 @@ class ContractCopyListenerTest extends IntegrationTestBase {
     void sameVersionOverwrites() {
         UUID contract = UUID.randomUUID(), unit = UUID.randomUUID(), property = UUID.randomUUID();
         sender.send(sender.contract(contract, unit, property, "ACTIVE", 2));
+        // Chờ bản đầu được ghi rồi mới gửi bản sau: không dựa vào thứ tự giao của hai tin cùng phiên bản.
+        await().atMost(WAIT).until(() -> "ACTIVE".equals(storedStatus(contract)));
         sender.send(sender.contract(contract, unit, property, "NOTICE_GIVEN", 2));
         await().atMost(WAIT).until(() -> "NOTICE_GIVEN".equals(storedStatus(contract)));
         assertThat(version(contract)).isEqualTo(2);

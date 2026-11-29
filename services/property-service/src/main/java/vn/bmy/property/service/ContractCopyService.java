@@ -16,7 +16,8 @@ import vn.bmy.property.repository.UnitRepository;
  *
  * <p>Hợp đồng có hiệu lực ({@code ACTIVE}) đến cho một phòng đã ngừng dùng (ngừng dùng lọt trước khi tin tới): vẫn ghi
  * bản sao, ghi một dòng {@code WARN} (chỉ mã hợp đồng và mã phòng) và tăng {@value #ON_INACTIVE_UNIT}; không tự dùng
- * lại phòng. Người vận hành xem và xử lý tay.
+ * lại phòng. Người vận hành xem và xử lý tay. Thứ tự khóa: dòng {@code contract_copy} (lệnh ghi) rồi dòng {@code unit}
+ * ({@code for share}); ngừng dùng phòng khóa {@code unit} rồi chỉ đọc {@code contract_copy}, nên không có vòng chờ.
  */
 @Service
 public class ContractCopyService {
@@ -43,7 +44,10 @@ public class ContractCopyService {
         if (!contracts.upsert(contract, event.aggregateVersion())) {
             return false;
         }
-        if ("ACTIVE".equals(contract.status()) && units.existsByIdAndActiveFalse(contract.unitId())) {
+        // Sau lệnh ghi, khóa chia sẻ dòng phòng: một lần ngừng dùng đang chạy (giữ for update) xác nhận xong thì mới
+        // đọc, nên không lọt trường hợp "ngừng dùng đã kiểm, chưa xác nhận" (xem UnitService.deactivate).
+        if ("ACTIVE".equals(contract.status())
+                && Boolean.FALSE.equals(units.findActiveForShare(contract.unitId()))) {
             log.warn("Hợp đồng có hiệu lực trên phòng đã ngừng dùng: hợp đồng {}, phòng {}", contract.contractId(),
                     contract.unitId());
             onInactiveUnit.increment();

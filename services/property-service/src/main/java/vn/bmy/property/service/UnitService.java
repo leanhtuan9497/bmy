@@ -83,13 +83,19 @@ public class UnitService {
 
     /**
      * Ngừng dùng phòng. Đã ngừng rồi thì không làm gì (không sự kiện, không đổi phiên bản). Phòng đang có hợp đồng
-     * (bản sao từ Cho thuê, Q-47): 409 {@code HAS_ACTIVE_CONTRACT}. Không khóa dòng (khóa lạc quan như trước); tin hợp
-     * đồng đến sau phép kiểm thì {@link ContractCopyService} chỉ cảnh báo và đếm.
+     * (bản sao từ Cho thuê, Q-47): 409 {@code HAS_ACTIVE_CONTRACT}.
+     *
+     * <p>Đọc lại phòng dưới khóa dòng ({@code select ... for update}) rồi mới kiểm bản sao hợp đồng. Bên nhận
+     * {@link ContractCopyService} ghi bản sao rồi khóa chia sẻ dòng phòng: bên nào lấy khóa trước thì bên kia chờ. Bên
+     * nhận trước: phép kiểm ở đây thấy hợp đồng đã xác nhận, 409. Ngừng dùng trước: bên nhận thấy phòng đã ngừng, cảnh
+     * báo và đếm. Chỉ khóa dòng phòng (không khóa cơ sở), nên không tạo vòng chờ với dùng lại phòng (cơ sở rồi phòng)
+     * hay đổi chủ cơ sở (cơ sở rồi các phòng). Hai lần ngừng dùng song song: lần sau chờ, thấy đã ngừng, 200.
      */
     @Transactional
     public UnitResponse deactivate(UUID id) {
         Unit unit = find(id);
         Property property = properties.get(unit.getPropertyId());
+        entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
         if (unit.isActive()) {
             if (contracts.existsRunningOnUnit(id)) {
                 throw new DomainException(HttpStatus.CONFLICT, "HAS_ACTIVE_CONTRACT",

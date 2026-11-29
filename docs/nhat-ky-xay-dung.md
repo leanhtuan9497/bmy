@@ -458,3 +458,15 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 **Quyết định:** Chưa có JPA ở 2a (bản sao dùng `JdbcTemplate`); không tạo gói rỗng. Cổng 8102 (kế 8101).
 **Khác với kế hoạch:** Không.
 **Còn treo:** `images` chưa chạy trên GitHub (như cả CI). Cụm Compose của gateway không `depends_on` leasing-service: gateway chỉ bắt buộc property.
+
+## Kế hoạch 2a, Task 9: Bản sao chủ nhà và cơ sở (2026-11-29)
+**Đã làm:** Bên nhận sự kiện đầu tiên của hệ thống. Migration `V1__property_copies.sql` (bốn bảng bản sao, không khóa ngoại, mỗi bảng một cột `version`); `MessagingConfig` khai hàng đợi `leasing.property-copy` (+ `.dlq`) gắn `OWNER_UPSERTED`, `PROPERTY_UPSERTED`; `PropertyCopyListener` (rẽ theo `type` của phong bì), `PropertyCopyService`, `OwnerCopyRepository`, `PropertyCopyRepository` (`JdbcTemplate`); `PropertyCopyController` với `GET /v1/owners/{id}`, `GET /v1/properties/{id}`; mã `OWNER_NOT_FOUND`, `PROPERTY_NOT_FOUND`. Bean test `EventSender`. Tài liệu: `docs/dich-vu/leasing-service.md`.
+**Cách chạy và kiểm:** `./mvnw -q -pl services/leasing-service -am verify -Dtest=OwnerPropertyCopyTest` (12 test); `./mvnw -B -pl services/leasing-service -am clean verify`: libs/common 124, leasing-service 13 (`ContextLoadsTest` 1 + `OwnerPropertyCopyTest` 12).
+**Quyết định:**
+- Một hàng đợi cho cả bốn loại sự kiện của Tài sản (Task 10 thêm hai khóa).
+- So phiên bản bằng một câu `insert ... on conflict do update ... where version <= excluded.version` thay vì `VersionGuard` (đọc rồi ghi): nguyên tử, cùng nghĩa (nhỏ hơn thì bỏ, bằng thì ghi đè).
+- `type` lạ: `WARN` và bỏ qua, không đưa vào hàng đợi lỗi (tin vẫn được xác nhận). Tin hỏng ném lỗi để thư viện thử 3 lần rồi chuyển sang hàng đợi lỗi.
+- Mỗi lần không đọc được tin, listener tự ghi một dòng `WARN` có `messageId`; test đếm đúng 3 dòng để chứng minh 3 lần thử (dòng `WARN` của Spring AMQP chỉ ghi một lần sau lần cuối).
+- `EventSender` là `@Component` trong thư mục test (nằm trong gói được quét), dùng chung cho Task 10.
+**Khác với kế hoạch:** Không đổi cơ chế. Thêm ba test ngoài brief: `duplicateEventIsProcessedOnce` (gửi lại cùng `eventId` sau khi sửa tay dòng; dòng giữ nguyên, `processed_event` một dấu) và `malformedMessageGoesToDlqAfterThreeAttemptsAndDoesNotBlockNext` và `envelopeWithWrongPayloadGoesToDlq` (tổng 12 thay vì 9). Bước RED chạy bằng cách tạm dời mã chính ra khỏi cây (test chỉ dùng lớp test nên không lỗi biên dịch): 12 test lỗi vì bảng `unit_items_copy` chưa có.
+**Còn treo:** Phòng, đồ đạc (Task 10). Tin hỏng làm luồng nhận đứng khoảng 0,06 giây với `retry-initial=10ms` trong test, khoảng 6 giây với mặc định (đã nêu ở `libs-common.md`). Test dùng `OutputCaptureExtension` để đếm lần thử: nếu đổi câu log trong listener phải đổi test.

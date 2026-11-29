@@ -16,8 +16,11 @@ import jakarta.persistence.Table;
 import vn.bmy.common.audit.Auditable;
 
 /**
- * Đơn giá có ngày hiệu lực của một khoản phí (Q-17): kiểu bậc thang dùng {@code tiers}, các kiểu khác dùng
- * {@code unitPriceVnd}. Bất biến sau khi tạo. Khóa do Hibernate sinh (id rỗng khi mới) để kiểm toán nhận ra bản mới.
+ * Đơn giá có ngày hiệu lực (Q-17): kiểu bậc thang dùng {@code tiers}, các kiểu khác dùng {@code unitPriceVnd}.
+ * Bất biến sau khi tạo. Khóa do Hibernate sinh (id rỗng khi mới) để kiểm toán nhận ra bản mới.
+ *
+ * <p>Thuộc đúng một trong hai chủ: khoản phí của cơ sở ({@code feeItemId}) hoặc một ghi đè của hợp đồng (cột
+ * {@code contract_fee_override_id}, do {@link ContractFeeOverride#getRates()} ghi; khi đó {@code feeItemId} null).
  */
 @Entity
 @Table(name = "fee_rate")
@@ -27,7 +30,7 @@ public class FeeRate extends Auditable {
     @GeneratedValue
     private UUID id;
 
-    @Column(name = "fee_item_id", nullable = false, updatable = false)
+    @Column(name = "fee_item_id", updatable = false)
     private UUID feeItemId;
 
     @Column(name = "effective_from", nullable = false, updatable = false)
@@ -48,6 +51,11 @@ public class FeeRate extends Auditable {
         this.effectiveFrom = effectiveFrom;
         this.unitPriceVnd = unitPriceVnd;
         this.tiers = tiers;
+    }
+
+    /** Đơn giá của một ghi đè; chỉ thêm qua {@link ContractFeeOverride}. */
+    static FeeRate forOverride(LocalDate effectiveFrom, Long unitPriceVnd, List<FeeTier> tiers) {
+        return new FeeRate(null, effectiveFrom, unitPriceVnd, tiers);
     }
 
     public UUID getId() { return id; }

@@ -1,10 +1,16 @@
 package vn.bmy.leasing.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import tools.jackson.core.type.TypeReference;
@@ -19,9 +25,11 @@ public class UnitCopyRepository {
     private static final TypeReference<List<UnitCopyResponse.Item>> ITEMS = new TypeReference<>() { };
 
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
 
     public UnitCopyRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        this.named = new NamedParameterJdbcTemplate(jdbc);
     }
 
     /**
@@ -49,20 +57,33 @@ public class UnitCopyRepository {
      * Chưa có bản sao phòng thì rỗng, kể cả khi đồ đạc đã về.
      */
     public Optional<UnitCopyResponse> findById(UUID id) {
-        return jdbc.query("""
-                select u.id, u.property_id, p.name as property_name, u.owner_id, o.name as owner_name,
-                       u.code, u.name, u.kind, u.listed_rent_vnd, u.active, i.items::text as items
-                from unit_copy u
-                left join property_copy p on p.id = u.property_id
-                left join owner_copy o on o.id = u.owner_id
-                left join unit_items_copy i on i.unit_id = u.id
-                where u.id = ?""",
-                (rs, n) -> new UnitCopyResponse(rs.getObject("id", UUID.class),
-                        rs.getObject("property_id", UUID.class), rs.getString("property_name"),
-                        rs.getObject("owner_id", UUID.class), rs.getString("owner_name"), rs.getString("code"),
-                        rs.getString("name"), rs.getString("kind"), rs.getLong("listed_rent_vnd"),
-                        rs.getBoolean("active"), items(rs.getString("items"))), id)
-                .stream().findFirst();
+        return jdbc.query(SELECT + "where u.id = ?", UnitCopyRepository::map, id).stream().findFirst();
+    }
+
+    /** Như {@link #findById}, cho nhiều phòng một lượt (danh sách hợp đồng); phòng chưa có bản sao thì không có mục. */
+    public Map<UUID, UnitCopyResponse> findAllById(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return named.query(SELECT + "where u.id in (:ids)", Map.of("ids", ids), UnitCopyRepository::map).stream()
+                .collect(Collectors.toMap(UnitCopyResponse::id, u -> u));
+    }
+
+    private static final String SELECT = """
+            select u.id, u.property_id, p.name as property_name, u.owner_id, o.name as owner_name,
+                   u.code, u.name, u.kind, u.listed_rent_vnd, u.active, i.items::text as items
+            from unit_copy u
+            left join property_copy p on p.id = u.property_id
+            left join owner_copy o on o.id = u.owner_id
+            left join unit_items_copy i on i.unit_id = u.id
+            """;
+
+    private static UnitCopyResponse map(ResultSet rs, int rowNum) throws SQLException {
+        return new UnitCopyResponse(rs.getObject("id", UUID.class),
+                rs.getObject("property_id", UUID.class), rs.getString("property_name"),
+                rs.getObject("owner_id", UUID.class), rs.getString("owner_name"), rs.getString("code"),
+                rs.getString("name"), rs.getString("kind"), rs.getLong("listed_rent_vnd"),
+                rs.getBoolean("active"), items(rs.getString("items")));
     }
 
     private static List<UnitCopyResponse.Item> items(String json) {

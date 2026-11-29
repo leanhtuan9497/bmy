@@ -53,6 +53,10 @@ Dòng cần xử lý (sắp hết hạn, chờ xử lý cọc) có nền vàng n
 - Cọc mặc định bằng một tháng tiền thuê, sửa được trên từng hợp đồng (mục 7.2), nên cột cọc không phải lúc nào cũng bằng cột giá thuê.
 - Màn này chỉ đọc; mọi thay đổi làm ở màn đích.
 
+## Trạng thái API (kế hoạch 2b, việc 7)
+
+Đã có phía Cho thuê: `GET /v1/contracts?propertyId=&status=&q=&page=&size=` (ADMIN, STAFF; `docs/dich-vu/leasing-service.md`, mục "Hợp đồng nháp"). Mỗi dòng: phòng (mã, tên từ bản sao), khách đứng tên, trạng thái, ngày bắt đầu, ngày kết thúc (null là không thời hạn), giá thuê đang áp dụng (giá đầu nếu chưa bắt đầu), cọc theo hợp đồng (số đã thỏa thuận, chưa phải "cọc đang giữ" của Tài chính), `version`. Lọc theo một trạng thái (bỏ trống: mọi trạng thái, kể cả `CANCELLED`) và theo cơ sở; `q` tìm theo tên hoặc điện thoại của khách, không dấu. Xếp ngày bắt đầu mới trước. Mỗi hợp đồng có một lịch đóng tiền riêng (kiểu lịch, ngày đóng, trả trước hoặc trả sau, ngày phát hành; bốn tổ hợp, Q-01, Q-02); danh sách chưa trả lịch, xem ở Chi tiết hợp đồng. Chưa có: thẻ "Đang chạy" gộp nhiều trạng thái (gọi lần lượt từng trạng thái, hoặc chờ bộ lọc nhiều trạng thái), số đếm theo thẻ, "sắp hết hạn", "cọc đang giữ"; hiện mới tạo được nháp nên mọi hợp đồng là `DRAFT` hoặc `CANCELLED`.
+
 ## Trạng thái lỗi và trống
 
 - Chưa có hợp đồng nào: dòng chữ "Chưa có hợp đồng" kèm hai nút Tạo hợp đồng và Nhập hợp đồng đang chạy (đề xuất).
@@ -66,6 +70,6 @@ Dòng cần xử lý (sắp hết hạn, chờ xử lý cọc) có nền vàng n
 - Bản thiết kế không nói "Đang chạy" gồm những trạng thái nào. Màn phác gộp cả "chờ xử lý cọc" (đề xuất).
 - Chưa có nhãn riêng cho trạng thái "đã báo kết thúc" trong dữ liệu mẫu; cần một nhãn và thao tác (ví dụ "Lập biên bản trả phòng") (đề xuất).
 - Thẻ "Nháp" và "Đã kết thúc" chưa vẽ nội dung; chưa có chỗ cho hợp đồng đã hủy.
-- Chưa có ô tìm kiếm và lọc theo cơ sở. Với 13 hợp đồng thì chưa cần; khi số cơ sở tăng sẽ cần (đề xuất).
+- Chưa có ô tìm kiếm và lọc theo cơ sở trên màn phác. Với 13 hợp đồng thì chưa cần; khi số cơ sở tăng sẽ cần (đề xuất). API đã nhận `q` (tên, điện thoại khách) và `propertyId`.
 - Cột "Cọc đang giữ" lấy từ Tài chính trong khi danh sách lấy từ Cho thuê. Các dịch vụ không gọi nhau (mục 6.5), nên giao diện gọi hai dịch vụ, hoặc Cho thuê giữ bản sao số cọc. Người xây quyết định.
 - Cách hiện hợp đồng không thời hạn (ngày kết thúc để trống, mục 7.2) chưa vẽ.

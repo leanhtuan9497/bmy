@@ -40,8 +40,8 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 | Lưu nháp | Có phòng và tên khách (đề xuất) | Lưu hợp đồng nháp; chưa giữ chỗ trên lịch | ADMIN, STAFF |
 | Chụp ảnh giấy tờ | Luôn được | Lưu ảnh vào kho tệp của Cho thuê | ADMIN, STAFF |
 | Thêm người ở cùng | Luôn được | Thêm một dòng vào danh sách người ở cùng | ADMIN, STAFF |
-| Sửa một khoản phí | Luôn được | Ghi đè kiểu tính, đơn giá hoặc bỏ khoản phí cho riêng hợp đồng này (mục 7.3) | ADMIN, STAFF (xem "Điểm còn mở") |
-| Sửa cho riêng hợp đồng này (lịch đóng tiền) | Luôn được khi còn nháp | Mở biểu mẫu bốn giá trị của lịch đóng tiền (chưa vẽ): kiểu ngày đóng, ngày đóng, trả trước hoặc trả sau, số ngày phát hành trước hạn, kiểu tháng tiền thuê. Lưu xong thì dòng tóm tắt bỏ chữ "Theo mặc định của cơ sở" và khối "Hóa đơn đầu sẽ tạo" tính lại (mục 7.2b, 8.1) | ADMIN, STAFF (xem "Điểm còn mở") |
+| Sửa một khoản phí | Khi còn nháp | Ghi đè số lượng (khoản cố định mỗi tháng), đơn giá có ngày hiệu lực, hoặc bỏ khoản phí cho riêng hợp đồng này (mục 7.3, Q-17). Chưa có ghi đè "đổi kiểu tính" | ADMIN, STAFF trên nháp; hợp đồng đang chạy chỉ ADMIN (Q-39) |
+| Sửa cho riêng hợp đồng này (lịch đóng tiền) | Khi còn nháp | Mở biểu mẫu lịch đóng tiền (chưa vẽ): **kiểu lịch** (ngày cố định, hoặc theo ngày bắt đầu hợp đồng), **ngày đóng** (1–28 hoặc cuối tháng, chỉ với ngày cố định), **trả trước hoặc trả sau**, **ngày phát hành** trong tháng (1–28). Chỉ có bốn tổ hợp: hai kiểu lịch nhân với trả trước hoặc trả sau (Q-01); lịch lưu ngày phát hành, không lưu "số ngày trước hạn" (Q-02). Chọn "theo ngày bắt đầu" thì đề xuất sẵn ngày phát hành = ngày bắt đầu − 9 (nhỏ hơn 1 thì cộng 28; bắt đầu 16 → ngày 7). Lưu xong thì dòng tóm tắt bỏ chữ "Theo mặc định của cơ sở" và khối "Hóa đơn đầu sẽ tạo" tính lại (mục 7.2b, 8.1) | ADMIN, STAFF trên nháp; hợp đồng đang chạy chỉ ADMIN (Q-39) |
 | Tạo tệp hợp đồng từ mẫu | Đã điền đủ khách, phòng, tiền | Tạo tệp từ mẫu, điền sẵn thông tin (mục 11b, mục 7) | ADMIN, STAFF |
 | Tải lên tệp hợp đồng đã ký | Luôn được | Gắn tệp vào hợp đồng | ADMIN, STAFF |
 | Kích hoạt hợp đồng | Đủ trường bắt buộc; lịch không chồng; phòng đang dùng | Ghi hợp đồng và dòng lịch trong cùng giao dịch; phát sự kiện "hợp đồng có hiệu lực" kèm các khoản của hóa đơn đầu; Tài chính tạo hóa đơn đầu | ADMIN, STAFF |
@@ -51,7 +51,8 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 - Hợp đồng nháp chưa giữ chỗ. Dòng lịch chỉ được ghi khi kích hoạt, cùng giao dịch với hợp đồng (mục 7.2, 8.1).
 - Hai hợp đồng cùng phòng không được chồng ngày; cơ sở dữ liệu là nơi chặn cuối cùng (mục 7.2, 8.1).
 - Cho thuê từ chối kích hoạt trên phòng đã ngừng dùng (mục 6.8).
-- Mỗi hợp đồng có một lịch đóng tiền gồm bốn giá trị, chép từ bộ mặc định của cơ sở khi tạo và sửa riêng được (mục 7.2b; việc là một cài đặt đã chốt, cách tổ chức là đề xuất).
+- Mỗi hợp đồng có một lịch đóng tiền: kiểu lịch, ngày đóng (chỉ với ngày cố định), trả trước hoặc trả sau, ngày phát hành. Chép từ bộ mặc định của cơ sở khi tạo và sửa riêng được (mục 7.2b, Q-01, Q-02). Gửi đúng bộ mặc định thì vẫn là "theo mặc định của cơ sở".
+- Hai nháp cùng phòng chồng ngày vẫn lưu được; chỉ kích hoạt mới kiểm chồng lịch.
 - Hóa đơn đầu tùy lịch đóng tiền (mục 8.1 bước 3):
   - Trả trước, tháng dương lịch (lịch mặc định, như màn phác): cọc và tiền thuê từ ngày bắt đầu đến hết tháng cuối cùng mà chu kỳ hàng tháng đã chạy qua. Vào trước ngày phát hành thì tính đến hết tháng đó; vào sau thì tính đến hết tháng sau.
   - Trả sau: chỉ có tiền cọc.
@@ -70,15 +71,19 @@ Người vận hành tạo hợp đồng cho khách mới: chọn phòng và th�
 - Dịch vụ không trả lời: giữ dữ liệu đã nhập, báo lỗi và cho thử lại.
 - Không đủ quyền: không áp dụng ở phần 1.
 
+## Trạng thái API (kế hoạch 2b, việc 7)
+
+Đã có phía Cho thuê (`docs/dich-vu/leasing-service.md`, mục "Hợp đồng nháp"): lưu nháp (`POST /v1/contracts`), sửa nháp (`PUT /v1/contracts/{id}`, kèm `version`), hủy nháp (`POST /v1/contracts/{id}/cancel`), xem (`GET /v1/contracts/{id}`). Thân gồm phòng, khách đã có (`tenantId`; thêm khách mới đi qua `POST /v1/tenants` trước), ngày bắt đầu, ngày kết thúc (trống là không thời hạn), giá thuê (thành giai đoạn giá đầu), cọc (trống thì bằng giá thuê), người ở cùng (họ tên, số giấy tờ, quan hệ), lịch đóng tiền (trống thì chép mặc định của cơ sở), ghi đè phí (`OVERRIDE` số lượng hoặc đơn giá có ngày hiệu lực, `EXCLUDED` bỏ khoản). Bản xem trả khách (tên, điện thoại), phòng (mã, tên), giai đoạn giá, người ở cùng, lịch và cờ `scheduleCustomized` (dòng tóm tắt "Theo mặc định của cơ sở" hiện khi cờ này `false`), các khoản phí của cơ sở đã trộn ghi đè (đánh dấu `overridden`, `excluded`), tạm trú, `version`. Phòng ngừng dùng: 409 `UNIT_INACTIVE`; khoản phí của cơ sở khác hoặc đã ngừng: 400 `FEE_NOT_IN_PROPERTY`. Mỗi lần lưu phát `ContractUpserted`. Chưa có: kiểm lịch phòng, xem trước hóa đơn đầu, kích hoạt, tệp hợp đồng, tạo tệp từ mẫu; giao diện.
+
 ## Điểm còn mở
 
-- Sửa phí cho riêng hợp đồng có phải là "cấu hình" (chỉ ADMIN) không: mục 6.6 nói cấu hình phí là của quản trị, mục 7.3 nói từng hợp đồng ghi đè được. Chưa rõ nhân viên có được ghi đè không.
-- Sửa lịch đóng tiền cho riêng hợp đồng: nhân viên có được làm không, hay chỉ quản trị như các cấu hình khác (mục 6.6 không nói). (đề xuất: nhân viên đặt được khi hợp đồng còn nháp)
+- (Đã trả lời, Q-39) Nhân viên sửa được phí và lịch đóng tiền cho riêng hợp đồng khi còn nháp; trên hợp đồng đang chạy chỉ quản trị.
+- Ghi đè "đổi kiểu tính" (mục 7.3) chưa có trong mô hình: ghi đè chỉ đổi số lượng, đơn giá, hoặc bỏ khoản.
 - Chưa vẽ biểu mẫu sửa lịch đóng tiền và trạng thái sau khi sửa: dòng tóm tắt của lịch riêng, khối "Hóa đơn đầu sẽ tạo" cho hợp đồng trả sau (chỉ còn dòng cọc) và cho hợp đồng đóng theo ngày bắt đầu (trọn tháng đầu), và câu chú thích dưới khối đó (đang ghi "hóa đơn kỳ 12 (phát hành 26/12)").
-- Dòng chữ nhỏ "Ví dụ khác: hạn đóng ngày 10 hằng tháng theo ngày bắt đầu hợp đồng" ứng với hợp đồng mẫu bắt đầu 10/12. Hóa đơn đầu của tổ hợp "đóng theo ngày bắt đầu, tháng dương lịch" chưa có quy tắc; xem [Khách mới vào](../nghiep-vu/01-khach-moi-vao.md) điểm còn mở 9.
+- Dòng chữ nhỏ "Ví dụ khác: hạn đóng ngày 10 hằng tháng theo ngày bắt đầu hợp đồng" ứng với hợp đồng mẫu bắt đầu 10/12. Tổ hợp "đóng theo ngày bắt đầu, tháng dương lịch" không còn được phép (Q-01: hạn đóng theo ngày bắt đầu luôn đi với tháng tiền thuê tính từ ngày bắt đầu); xem [Khách mới vào](../nghiep-vu/01-khach-moi-vao.md) điểm còn mở 9.
 - Ngày bắt đầu ở quá khứ: màn này có chặn không, hay bắt dùng Nhập hợp đồng đang chạy (đề xuất: cảnh báo và trỏ sang màn nhập).
-- Chọn khách đã có trong hệ thống (khách cũ quay lại) chưa vẽ; màn phác chỉ có nhập mới.
-- Nút "Hủy hợp đồng nháp" chưa vẽ.
+- Chọn khách đã có trong hệ thống (khách cũ quay lại) chưa vẽ; màn phác chỉ có nhập mới. API hợp đồng nhận `tenantId` của khách đã có, nên giao diện nhập mới thì tạo khách trước rồi mới lưu nháp.
+- Nút "Hủy hợp đồng nháp" chưa vẽ (API đã có).
 - Giá trị các ô Email, Ngày sinh, Quốc tịch để dạng `[...]`; trường nào bắt buộc chưa quyết (đề xuất: họ tên, điện thoại, số giấy tờ).
 - Hóa đơn đầu phải thu đủ trước khi giao phòng hay không: bản thiết kế chỉ nói "cọc thu trước khi khách vào", không nói hệ thống có chặn lập biên bản nhận phòng khi chưa thu.
 - Dòng Gửi xe ghi đơn giá theo xe trong khi kiểu tính là "cố định mỗi tháng"; số xe đăng ký lưu ở đâu chưa có trong mô hình dữ liệu.

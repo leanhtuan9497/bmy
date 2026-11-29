@@ -176,9 +176,10 @@ public class FeeService {
     /**
      * Kiểu bậc thang đòi {@code tiers} (ít nhất một bậc, {@code upTo} dương và tăng dần, chỉ bậc cuối có
      * {@code upTo} null, giá mỗi bậc lớn hơn 0) và không có {@code unitPriceVnd}; kiểu khác đòi
-     * {@code unitPriceVnd} và không có {@code tiers}.
+     * {@code unitPriceVnd} và không có {@code tiers}. Dùng chung cho đơn giá ghi đè của hợp đồng
+     * ({@code ContractService}).
      */
-    private static void validateRate(FeeKind kind, FeeRateRequest rate) {
+    static void validateRate(FeeKind kind, FeeRateRequest rate) {
         if (kind != FeeKind.METERED_TIERED) {
             if (rate.unitPriceVnd() == null || rate.tiers() != null) {
                 throw invalidRate("Khoản phí kiểu " + kind + " cần đơn giá (unitPriceVnd) và không có bậc thang");

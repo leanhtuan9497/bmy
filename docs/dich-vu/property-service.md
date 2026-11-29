@@ -92,8 +92,9 @@ Mọi đường dẫn cần đăng nhập. Vai trò ghi bên dưới.
 | `GET /v1/owners/{id}` | ADMIN, STAFF | 200, hoặc 404 `OWNER_NOT_FOUND` |
 | `PUT /v1/owners/{id}` | ADMIN | 200. Ghi đè mọi trường; sửa được cả chủ nhà đã ngừng dùng (không bật lại). Không có gì đổi thì vẫn 200, không sự kiện, phiên bản giữ nguyên |
 | `POST /v1/owners/{id}/deactivate` | ADMIN | 200. Đã ngừng rồi thì vẫn 200, không sự kiện mới, phiên bản giữ nguyên. Còn cơ sở đang dùng: 409 `HAS_ACTIVE_CHILDREN` |
+| `POST /v1/owners/{id}/reactivate` | ADMIN | 200 (Q-46). Đang dùng rồi thì 200, không ghi, không sự kiện, phiên bản giữ nguyên. Có đổi: `active=true`, phiên bản +1, phát `OwnerUpserted`. 404 `OWNER_NOT_FOUND` |
 
-Chưa có đường bật lại chủ nhà. Muốn ngừng dùng chủ nhà: ngừng hết cơ sở của họ trước (mà muốn ngừng cơ sở thì ngừng hết phòng trước).
+Muốn ngừng dùng chủ nhà: ngừng hết cơ sở của họ trước (mà muốn ngừng cơ sở thì ngừng hết phòng trước).
 
 ### Yêu cầu `OwnerRequest` (POST, PUT)
 
@@ -188,10 +189,11 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 - Chủ nhà gắn ở cấp cơ sở. Phòng không lưu chủ; `ownerId` trong phản hồi và sự kiện của phòng lấy từ cơ sở.
 - Loại phòng phải hợp loại cơ sở: tòa apartment chỉ có `ROOM`, villa chỉ có `WHOLE_VILLA` (sai: 409 `UNIT_KIND_MISMATCH`). Đổi loại cơ sở khi đã có phòng không hợp loại mới (kể cả phòng đã ngừng) cũng bị 409 `UNIT_KIND_MISMATCH`.
 - **Villa cho thuê nguyên căn**: mỗi villa có nhiều nhất một đơn vị `WHOLE_VILLA` đang dùng. Ngừng đơn vị cũ thì tạo được đơn vị mới (mã phải khác).
-- Tạo cơ sở cần chủ nhà còn dùng. Tạo phòng cần cơ sở còn dùng (409 `PROPERTY_INACTIVE`). Không có đường bật lại cơ sở hay phòng.
+- Tạo cơ sở cần chủ nhà còn dùng. Tạo phòng cần cơ sở còn dùng (409 `PROPERTY_INACTIVE`). Cơ sở và phòng đã ngừng dùng lại được qua `POST .../reactivate` (Q-46); không có xóa.
 - Ngừng dùng: chủ nhà còn cơ sở đang dùng, hoặc cơ sở còn phòng đang dùng, thì 409 `HAS_ACTIVE_CHILDREN`. Ngừng dùng phòng chưa kiểm gì thêm; kiểm "phòng đang có hợp đồng" đến cùng leasing-service ở kế hoạch 2.
 - Chống lọt khi chạy song song: ngừng dùng chủ nhà hay cơ sở, và sửa cơ sở (`PUT`), khóa dòng của nó (`select ... for update`) rồi mới kiểm con; tạo cơ sở (và đổi chủ) giữ khóa chia sẻ trên dòng chủ nhà, tạo phòng giữ khóa chia sẻ trên dòng cơ sở (`select ... for share`). Nhờ vậy không thể vừa ngừng cơ sở vừa tạo phòng mới cho nó, cũng không thể vừa đổi loại cơ sở vừa tạo phòng theo loại cũ: bên đến sau chờ bên kia xác nhận rồi kiểm trên dữ liệu mới và nhận 409 `UNIT_KIND_MISMATCH`.
-- Sửa (`PUT`) được cả bản ghi đã ngừng dùng; không bật lại. `PUT` không đổi gì thì 200, không ghi, không sự kiện.
+- **Dùng lại** (chỉ ADMIN, không dây chuyền): cơ sở đòi chủ nhà đang dùng, phòng đòi cơ sở đang dùng, nếu không 409 `PARENT_INACTIVE` (mã mới, chỉ ở đường dùng lại; tạo cơ sở và tạo phòng vẫn trả `OWNER_INACTIVE`, `PROPERTY_INACTIVE`). Phòng villa vẫn chịu chỉ mục `unit_villa_single_active_uq`: 409 `VILLA_ALREADY_HAS_UNIT`. Khóa: dùng lại cơ sở khóa dòng cơ sở `for update` rồi dòng chủ nhà `for share` (ngừng dùng chủ nhà song song phải chờ, rồi thấy cơ sở đang dùng); dùng lại phòng khóa dòng cơ sở `for share`, cùng khóa với tạo phòng (ngừng dùng cơ sở song song phải chờ rồi thấy phòng đang dùng: 409 `HAS_ACTIVE_CHILDREN`; nếu cơ sở bị ngừng trước thì dùng lại phòng nhận 409 `PARENT_INACTIVE`).
+- Sửa (`PUT`) được cả bản ghi đã ngừng dùng; không bật lại (dùng `reactivate`). `PUT` không đổi gì thì 200, không ghi, không sự kiện.
 
 ## API cơ sở
 
@@ -202,6 +204,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 | `GET /v1/properties/{id}` | ADMIN, STAFF | 200, hoặc 404 `PROPERTY_NOT_FOUND` |
 | `PUT /v1/properties/{id}` | ADMIN | 200. Ghi đè mọi trường, kể cả `ownerId` (đổi chủ: chủ mới phải còn dùng). 409 `UNIT_KIND_MISMATCH` khi đổi loại không hợp phòng đang có |
 | `POST /v1/properties/{id}/deactivate` | ADMIN | 200 (idempotent), hoặc 409 `HAS_ACTIVE_CHILDREN` |
+| `POST /v1/properties/{id}/reactivate` | ADMIN | 200, `PropertyResponse` (đang dùng thì không sự kiện). 409 `PARENT_INACTIVE` khi chủ nhà đã ngừng. Không bật lại phòng của cơ sở |
 
 `PropertyRequest`: `ownerId` (bắt buộc), `name` (bắt buộc, tối đa 200, cắt khoảng trắng), `kind` (bắt buộc, `APARTMENT_BUILDING`/`VILLA`), `address` (tùy chọn, tối đa 500; rỗng thành `null`).
 `PropertyResponse`: `id, ownerId, name, kind, address, active`.
@@ -215,6 +218,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 | `GET /v1/units/{id}` | ADMIN, STAFF | 200, hoặc 404 `UNIT_NOT_FOUND` |
 | `PUT /v1/units/{id}` | ADMIN | 200. Đổi được mã (vẫn chống trùng), tên, loại (vẫn phải hợp cơ sở), tầng, diện tích, giá. Không đổi được cơ sở |
 | `POST /v1/units/{id}/deactivate` | ADMIN | 200 (idempotent) |
+| `POST /v1/units/{id}/reactivate` | ADMIN | 200, `UnitResponse` (idempotent). 409 `PARENT_INACTIVE` khi cơ sở đã ngừng, 409 `VILLA_ALREADY_HAS_UNIT` khi villa đã có đơn vị khác đang dùng |
 | `PUT /v1/units/{id}/items` | **ADMIN, STAFF** | 200, danh sách đồ đạc mới. Thân là mảng `UnitItemRequest` (tối đa 200 món) thay **toàn bộ** danh mục; `[]` xóa hết |
 | `GET /v1/units/{id}/items` | ADMIN, STAFF | 200, danh sách đồ đạc theo thứ tự đã gửi |
 
@@ -245,6 +249,7 @@ Khi nào dùng: khi đưa một dịch vụ mới nghe sự kiện của propert
 | `VILLA_ALREADY_HAS_UNIT` | 409 | villa đã có một đơn vị đang dùng |
 | `UNIT_KIND_MISMATCH` | 409 | loại phòng không hợp loại cơ sở, hoặc đổi loại cơ sở không hợp phòng đang có |
 | `HAS_ACTIVE_CHILDREN` | 409 | ngừng dùng cơ sở còn phòng đang dùng (hoặc chủ nhà còn cơ sở đang dùng) |
+| `PARENT_INACTIVE` | 409 | dùng lại cơ sở khi chủ nhà đã ngừng, dùng lại phòng khi cơ sở đã ngừng |
 | `OWNER_NOT_FOUND`, `OWNER_INACTIVE` | 404, 409 | chủ nhà của cơ sở không có hoặc đã ngừng |
 | `VALIDATION_FAILED` | 400 | thân yêu cầu sai |
 | `CONCURRENT_UPDATE` | 409 | thua cuộc đua khóa lạc quan |

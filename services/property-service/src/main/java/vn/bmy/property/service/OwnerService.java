@@ -66,6 +66,22 @@ public class OwnerService {
         return owner;
     }
 
+    /**
+     * Dùng lại chủ nhà (Q-46). Đang dùng rồi thì không làm gì (không ghi, không sự kiện, phiên bản giữ nguyên). Khóa
+     * dòng chủ nhà như ngừng dùng, để hai thao tác ngược nhau không đan xen.
+     */
+    @Transactional
+    public Owner reactivate(UUID id) {
+        Owner owner = repository.findLockedById(id).orElseThrow(OwnerService::notFound);
+        if (owner.isActive()) {
+            return owner;
+        }
+        owner.reactivate();
+        repository.flush();
+        publish(owner);
+        return owner;
+    }
+
     @Transactional(readOnly = true)
     public Owner get(UUID id) {
         return repository.findById(id).orElseThrow(OwnerService::notFound);
@@ -81,6 +97,12 @@ public class OwnerService {
      * Chủ nhà phải tồn tại và còn dùng: 404 {@code OWNER_NOT_FOUND} hoặc 409 {@code OWNER_INACTIVE}. Giữ khóa chia sẻ
      * trên dòng chủ nhà đến hết giao dịch của bên gọi, để việc ngừng dùng chủ nhà song song phải chờ.
      */
+    /** Chủ nhà phải tồn tại; giữ khóa chia sẻ như {@link #requireActive} nhưng không đòi còn dùng (người gọi tự xét). */
+    @Transactional
+    public Owner requireShared(UUID ownerId) {
+        return repository.findSharedById(ownerId).orElseThrow(OwnerService::notFound);
+    }
+
     @Transactional
     public Owner requireActive(UUID ownerId) {
         Owner owner = repository.findSharedById(ownerId).orElseThrow(OwnerService::notFound);

@@ -77,6 +77,11 @@ public class Owner extends Auditable {
         this.active = false;
     }
 
+    /** Dùng lại. Người gọi đã kiểm {@code active} nên chỉ gọi khi đang ngừng (để mỗi lần ghi đúng một lần tăng phiên bản). */
+    public void reactivate() {
+        this.active = true;
+    }
+
     /** Toàn bộ trạng thái hiện tại, cho sự kiện {@code OwnerUpserted}. */
     public OwnerUpserted toEvent() {
         return new OwnerUpserted(id, name, kind.name(), active);

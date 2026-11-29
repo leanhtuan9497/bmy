@@ -110,6 +110,11 @@ public class Unit extends Auditable {
         this.active = false;
     }
 
+    /** Dùng lại. Người gọi đã kiểm {@code active} nên chỉ gọi khi đang ngừng (để mỗi lần ghi đúng một lần tăng phiên bản). */
+    public void reactivate() {
+        this.active = true;
+    }
+
     /**
      * Thay toàn bộ danh mục đồ đạc, giữ thứ tự gửi lên. Danh sách giống hệt danh sách đang có thì không làm gì và
      * trả {@code false} (không ghi, không tăng phiên bản).

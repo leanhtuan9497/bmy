@@ -10,14 +10,14 @@ Giữ danh mục gốc mà mọi dịch vụ khác dựa vào: ai là chủ, có
 
 ## Ai tham gia
 
-- Quản trị: tạo và sửa chủ nhà, cơ sở, phòng, giá niêm yết; ngừng dùng phòng.
+- Quản trị: tạo và sửa chủ nhà, cơ sở, phòng, giá niêm yết; ngừng dùng và dùng lại chủ nhà, cơ sở, phòng.
 - Nhân viên: xem mọi thứ; chỉ sửa được danh mục đồ đạc của phòng.
 - Tài sản: giữ dữ liệu gốc, phát sự kiện.
 - Các dịch vụ khác: giữ bản sao tối thiểu.
 
 ## Khi nào bắt đầu, khi nào xong
 
-- Bắt đầu: khi thiết lập hệ thống; khi nhận thêm một cơ sở hoặc một chủ nhà; khi đổi thông tin, đổi đồ đạc, hoặc ngừng dùng một phòng.
+- Bắt đầu: khi thiết lập hệ thống; khi nhận thêm một cơ sở hoặc một chủ nhà; khi đổi thông tin, đổi đồ đạc, ngừng dùng một phòng, hoặc dùng lại một chủ nhà, cơ sở, phòng đã ngừng (Q-46).
 - Xong: dữ liệu đã lưu ở Tài sản **và** sự kiện đã tới các dịch vụ nghe. Bản sao có thể chậm vài giây.
 
 ## Các bước
@@ -37,9 +37,9 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 
 ## Sơ đồ trạng thái
 
-- Phòng (7.1): `đang dùng ⇄ ngừng`. Chuyển sang "ngừng" bị chặn khi đang có hợp đồng. Không có xóa.
+- Phòng (7.1): `đang dùng ⇄ ngừng`. Chuyển sang "ngừng" bị chặn khi đang có hợp đồng. Dùng lại (Q-46) đòi cơ sở đang dùng, và với villa đòi chưa có đơn vị khác đang dùng. Không có xóa.
 - Cơ sở: bản thiết kế không nêu trường trạng thái ở 7.1, nhưng 6.8 nói "không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng". Xem điểm còn mở 3.
-- Chủ nhà: không có trạng thái.
+- Chủ nhà: `đang dùng ⇄ ngừng`; ngừng bị chặn khi còn cơ sở đang dùng. Cơ sở: như phòng; dùng lại cơ sở đòi chủ nhà đang dùng và không bật lại phòng của nó (Q-46).
 - "Đang thuê" hay "trống" **không** phải trạng thái của phòng ở Tài sản; đó là kết quả của lịch chiếm chỗ ở Cho thuê. Giao diện ghép hai nguồn.
 
 ## Quy tắc phải giữ
@@ -97,6 +97,7 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 - Mã phòng trùng trong một cơ sở: từ chối với `code` ổn định; cùng mã ở hai cơ sở: được.
 - Phòng không thể tạo dưới cơ sở không tồn tại; cơ sở không thể tạo dưới chủ nhà không tồn tại.
 - Ngừng dùng phòng đang có hợp đồng (theo bản sao): từ chối. Sau khi hợp đồng kết thúc: được.
+- Dùng lại (chỉ quản trị): đã đang dùng thì 200, không sự kiện, phiên bản giữ nguyên; cơ sở dưới chủ nhà đã ngừng, phòng dưới cơ sở đã ngừng: 409 `PARENT_INACTIVE`; dùng lại cơ sở không bật lại phòng; villa đã có đơn vị khác đang dùng: 409 `VILLA_ALREADY_HAS_UNIT`; dùng lại phòng song song với ngừng dùng cơ sở của nó không để lại phòng đang dùng dưới cơ sở đã ngừng.
 - Phát lại toàn bộ: số sự kiện bằng số đối tượng; gọi hai lần không làm bản sao sai; nhân viên gọi bị từ chối.
 - Bên nghe (viết ở kế hoạch 2): sự kiện phiên bản cũ đến sau bị bỏ qua; sự kiện trùng bị bỏ qua.
 - Tên có dấu ("Tầng 3", địa chỉ tiếng Việt) nguyên vẹn qua API, database, sự kiện.

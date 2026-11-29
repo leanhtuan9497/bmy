@@ -62,6 +62,12 @@ public class UnitController {
         return service.deactivate(id);
     }
 
+    @PostMapping("/v1/units/{id}/reactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public UnitResponse reactivate(@PathVariable UUID id) {
+        return service.reactivate(id);
+    }
+
     /** Thay toàn bộ danh mục đồ đạc. STAFF làm được: đây là việc hằng ngày, không phải cấu hình. */
     @PutMapping("/v1/units/{id}/items")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")

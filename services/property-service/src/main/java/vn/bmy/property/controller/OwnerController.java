@@ -65,6 +65,12 @@ public class OwnerController {
         return OwnerResponse.of(service.deactivate(id), isAdmin(auth));
     }
 
+    @PostMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public OwnerResponse reactivate(@PathVariable UUID id, Authentication auth) {
+        return OwnerResponse.of(service.reactivate(id), isAdmin(auth));
+    }
+
     /** Chỉ ADMIN thấy tài khoản ngân hàng. */
     private static boolean isAdmin(Authentication auth) {
         return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));

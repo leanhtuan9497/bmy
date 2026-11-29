@@ -95,6 +95,26 @@ public class PropertyService {
         return property;
     }
 
+    /**
+     * Dùng lại cơ sở (Q-46), không kéo theo phòng. Đang dùng rồi thì không làm gì. Khóa dòng cơ sở {@code for update}
+     * (như ngừng dùng), rồi khóa chia sẻ dòng chủ nhà: chủ nhà đã ngừng thì 409 {@code PARENT_INACTIVE}; ngừng dùng chủ
+     * nhà song song phải chờ rồi thấy cơ sở đang dùng.
+     */
+    @Transactional
+    public Property reactivate(UUID id) {
+        Property property = repository.findLockedById(id).orElseThrow(PropertyService::notFound);
+        if (property.isActive()) {
+            return property;
+        }
+        if (!owners.requireShared(property.getOwnerId()).isActive()) {
+            throw new DomainException(HttpStatus.CONFLICT, "PARENT_INACTIVE", "Chủ nhà của cơ sở đang ngừng dùng");
+        }
+        property.reactivate();
+        repository.flush();
+        publish(property);
+        return property;
+    }
+
     @Transactional(readOnly = true)
     public Property get(UUID id) {
         return repository.findById(id).orElseThrow(PropertyService::notFound);
@@ -119,6 +139,19 @@ public class PropertyService {
         Property property = repository.findSharedById(id).orElseThrow(PropertyService::notFound);
         if (!property.isActive()) {
             throw new DomainException(HttpStatus.CONFLICT, "PROPERTY_INACTIVE", "Cơ sở đã ngừng dùng");
+        }
+        return property;
+    }
+
+    /**
+     * Cơ sở của một phòng sắp được dùng lại phải còn dùng: 409 {@code PARENT_INACTIVE}. Giữ khóa chia sẻ trên dòng cơ sở
+     * đến hết giao dịch của bên gọi (cùng khóa với {@link #requireActive}), để việc ngừng dùng cơ sở song song phải chờ.
+     */
+    @Transactional
+    public Property requireParentActive(UUID id) {
+        Property property = repository.findSharedById(id).orElseThrow(PropertyService::notFound);
+        if (!property.isActive()) {
+            throw new DomainException(HttpStatus.CONFLICT, "PARENT_INACTIVE", "Cơ sở của phòng đang ngừng dùng");
         }
         return property;
     }

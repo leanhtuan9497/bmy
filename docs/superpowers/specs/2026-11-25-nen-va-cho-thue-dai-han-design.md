@@ -191,6 +191,8 @@ Các sự kiện chính của phần 1:
 
 Villa là một đơn vị cho thuê duy nhất **(đã chốt: cho thuê nguyên căn)**. Chủ nhà gắn ở cấp cơ sở; mọi phòng trong một cơ sở thuộc cùng một chủ **(đề xuất)**.
 
+**Dùng lại (Q-46, 2026-11-29):** chủ nhà, cơ sở và phòng đã ngừng dùng được bật lại, chỉ quản trị làm được, và phát sự kiện như mọi lần sửa; vẫn không có xóa. Dùng lại cơ sở đòi chủ nhà đang dùng; dùng lại phòng đòi cơ sở đang dùng; không dùng lại dây chuyền (dùng lại cơ sở không bật lại phòng của nó). Phòng villa vẫn chịu quy tắc một đơn vị đang dùng.
+
 ### 7.2 Cho thuê
 
 - **Khách thuê:** họ tên, điện thoại, email, số giấy tờ, ảnh giấy tờ, ngày sinh, quốc tịch.

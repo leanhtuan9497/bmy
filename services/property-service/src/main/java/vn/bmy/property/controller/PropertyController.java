@@ -62,4 +62,10 @@ public class PropertyController {
     public PropertyResponse deactivate(@PathVariable UUID id) {
         return PropertyResponse.of(service.deactivate(id));
     }
+
+    @PostMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public PropertyResponse reactivate(@PathVariable UUID id) {
+        return PropertyResponse.of(service.reactivate(id));
+    }
 }

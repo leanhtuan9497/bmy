@@ -91,6 +91,26 @@ public class UnitService {
         return UnitResponse.of(unit, property.getOwnerId());
     }
 
+    /**
+     * Dùng lại phòng (Q-46). Đang dùng rồi thì không làm gì. Cơ sở phải còn dùng ({@link PropertyService#requireParentActive},
+     * khóa chia sẻ dòng cơ sở như tạo phòng). Villa đã có đơn vị khác đang dùng: chỉ mục duy nhất chặn, đổi thành 409.
+     */
+    @Transactional
+    public UnitResponse reactivate(UUID id) {
+        Unit unit = find(id);
+        Property property = properties.requireParentActive(unit.getPropertyId());
+        if (!unit.isActive()) {
+            unit.reactivate();
+            try {
+                repository.flush();
+            } catch (DataIntegrityViolationException e) {
+                throw translate(e);
+            }
+            publish(unit, property);
+        }
+        return UnitResponse.of(unit, property.getOwnerId());
+    }
+
     @Transactional(readOnly = true)
     public UnitResponse get(UUID id) {
         Unit unit = find(id);

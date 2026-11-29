@@ -111,6 +111,24 @@ class ReactivateApiTest extends IntegrationTestBase {
         assertThat(drain()).isEmpty();
     }
 
+    @Test void reactivateActivePropertyIs200WithoutEvent() throws Exception {
+        UUID property = createProperty(createOwner(), "APARTMENT_BUILDING");
+        drain();
+        mvc.perform(post("/v1/properties/" + property + "/reactivate").with(TestJwt.withRoles("ADMIN")))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        assertThat(versionOf("property", property)).isZero();
+        assertThat(drain()).isEmpty();
+    }
+
+    @Test void reactivateActiveUnitIs200WithoutEvent() throws Exception {
+        UUID unit = createUnit(createProperty(createOwner(), "APARTMENT_BUILDING"), "P.101", "ROOM");
+        drain();
+        mvc.perform(post("/v1/units/" + unit + "/reactivate").with(TestJwt.withRoles("ADMIN")))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        assertThat(versionOf("unit", unit)).isZero();
+        assertThat(drain()).isEmpty();
+    }
+
     @Test void reactivatePropertyUnderInactiveOwnerIs409() throws Exception {
         UUID owner = createOwner();
         UUID property = createProperty(owner, "APARTMENT_BUILDING");

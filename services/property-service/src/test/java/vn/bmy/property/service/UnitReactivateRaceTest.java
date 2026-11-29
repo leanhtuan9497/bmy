@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -140,6 +141,46 @@ class UnitReactivateRaceTest extends IntegrationTestBase {
                 select count(*) from unit u join property p on p.id = u.property_id
                 where u.active and not p.active""", Long.class);
         assertThat(orphans).isZero();
+    }
+
+    /**
+     * Hai lần dùng lại cùng một phòng: lần đầu dừng sau khi giữ khóa chia sẻ trên cơ sở; lần sau chạy hết và xác nhận.
+     * Lần đầu chạy tiếp phải đọc lại phòng dưới khóa dòng, thấy phòng đã dùng lại và trả 200 không ghi, không sự kiện
+     * (như khi gọi lại lúc phòng đang dùng), thay vì 409 {@code CONCURRENT_UPDATE} vì bản phòng đã cũ.
+     */
+    @Test void concurrentReactivationOfSameUnitIsBoth200WithOneEvent() throws Exception {
+        String property = createProperty(createOwner(), "APARTMENT_BUILDING");
+        String unit = createUnit(property, "P.101", "ROOM");
+        assertThat(perform(post("/v1/units/" + unit + "/deactivate")).getStatus()).isEqualTo(200);
+        jdbc.update("delete from outbox_event");
+
+        CountDownLatch firstPaused = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        PropertyService spy = AopTestUtils.getUltimateTargetObject(properties);
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            if (calls.incrementAndGet() == 1) {
+                firstPaused.countDown();
+                assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+            }
+            return result;
+        }).when(spy).requireParentActive(any(UUID.class));
+
+        CompletableFuture<MockHttpServletResponse> first =
+                CompletableFuture.supplyAsync(() -> perform(post("/v1/units/" + unit + "/reactivate")));
+        assertThat(firstPaused.await(30, TimeUnit.SECONDS)).isTrue();
+        MockHttpServletResponse second = CompletableFuture
+                .supplyAsync(() -> perform(post("/v1/units/" + unit + "/reactivate"))).get(30, TimeUnit.SECONDS);
+        release.countDown();
+        MockHttpServletResponse firstResponse = first.get(30, TimeUnit.SECONDS);
+
+        assertThat(second.getStatus()).isEqualTo(200);
+        assertThat(firstResponse.getStatus()).as(firstResponse.getContentAsString()).isEqualTo(200);
+        assertThat((Boolean) JsonPath.read(firstResponse.getContentAsString(), "$.active")).isTrue();
+        assertThat(jdbc.queryForObject("select version from unit where id = ?::uuid", Long.class, unit)).isEqualTo(2L);
+        assertThat(jdbc.queryForObject("select count(*) from outbox_event where routing_key = 'property.unit.upserted.v1'",
+                Long.class)).isEqualTo(1L);
     }
 
     private void awaitSomeoneWaitingForRowLock() throws InterruptedException {

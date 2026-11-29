@@ -94,11 +94,17 @@ public class UnitService {
     /**
      * Dùng lại phòng (Q-46). Đang dùng rồi thì không làm gì. Cơ sở phải còn dùng ({@link PropertyService#requireParentActive},
      * khóa chia sẻ dòng cơ sở như tạo phòng). Villa đã có đơn vị khác đang dùng: chỉ mục duy nhất chặn, đổi thành 409.
+     *
+     * <p>Sau khóa cơ sở, đọc lại phòng dưới khóa dòng ({@code select ... for update}): hai lần dùng lại cùng một phòng
+     * song song thì lần sau chờ lần trước xác nhận, thấy phòng đã dùng và trả 200 không ghi, không sự kiện. Thứ tự khóa
+     * cơ sở rồi phòng trùng với đổi chủ cơ sở ({@code PropertyService.update}: cơ sở, chủ nhà, rồi các phòng), nên không
+     * tạo vòng chờ. Phòng không đổi cơ sở, nên đọc {@code propertyId} trước khi khóa là đúng.
      */
     @Transactional
     public UnitResponse reactivate(UUID id) {
         Unit unit = find(id);
         Property property = properties.requireParentActive(unit.getPropertyId());
+        entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
         if (!unit.isActive()) {
             unit.reactivate();
             try {

@@ -93,16 +93,16 @@ public class OwnerService {
                 : repository.findTop200ByActiveOrderByNameAsc(active);
     }
 
-    /**
-     * Chủ nhà phải tồn tại và còn dùng: 404 {@code OWNER_NOT_FOUND} hoặc 409 {@code OWNER_INACTIVE}. Giữ khóa chia sẻ
-     * trên dòng chủ nhà đến hết giao dịch của bên gọi, để việc ngừng dùng chủ nhà song song phải chờ.
-     */
     /** Chủ nhà phải tồn tại; giữ khóa chia sẻ như {@link #requireActive} nhưng không đòi còn dùng (người gọi tự xét). */
     @Transactional
     public Owner requireShared(UUID ownerId) {
         return repository.findSharedById(ownerId).orElseThrow(OwnerService::notFound);
     }
 
+    /**
+     * Chủ nhà phải tồn tại và còn dùng: 404 {@code OWNER_NOT_FOUND} hoặc 409 {@code OWNER_INACTIVE}. Giữ khóa chia sẻ
+     * trên dòng chủ nhà đến hết giao dịch của bên gọi, để việc ngừng dùng chủ nhà song song phải chờ.
+     */
     @Transactional
     public Owner requireActive(UUID ownerId) {
         Owner owner = repository.findSharedById(ownerId).orElseThrow(OwnerService::notFound);

@@ -279,7 +279,47 @@ class ContractChangeApiTest extends IntegrationTestBase {
         createActive("2027-04-01", null);
     }
 
+    /** Hợp đồng hết hạn 30/11 gia hạn tới một ngày vẫn trước hôm nay (04/12) thì phòng vẫn bị chặn: từ chối. */
+    @Test void extendOfExpiredContractMustReachToday() throws Exception {
+        UUID id = createActive("2026-11-01", "2026-12-31");
+        jdbc.update("update contract set end_date = '2026-11-30' where id = ?", id);
+        jdbc.update("update occupancy set during = daterange('2026-11-01', '2026-12-01') where source_id = ?", id);
+        drain();
+
+        extend(id, "2026-12-02")
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("END_DATE_TOO_EARLY"))
+           .andExpect(jsonPath("$.detail").value(containsString("04/12/2026")));
+        assertThat(endDate(id)).isEqualTo("2026-11-30");
+        assertThat(contractVersion(id)).isEqualTo(1);
+        assertThat(during(id)).isEqualTo("[2026-11-01,2026-12-01)");
+        assertThat(drain()).isEmpty();
+
+        // Gia hạn tới đúng hôm nay được.
+        extend(id, "2026-12-04").andExpect(status().isOk()).andExpect(jsonPath("$.endDate").value("2026-12-04"));
+        assertThat(during(id)).isEqualTo("[2026-11-01,2026-12-05)");
+        assertThat(drain()).hasSize(1);
+    }
+
     // ---- Rút ngắn ----
+
+    /** Hợp đồng đã qua ngày kết thúc không rút ngắn được: một thông báo rõ, không chỉ qua lại sang gia hạn. */
+    @Test void shortenOfExpiredContractIs409WithOneMessage() throws Exception {
+        UUID id = createActive("2026-11-01", "2026-12-31");
+        jdbc.update("update contract set end_date = '2026-12-03' where id = ?", id);
+        jdbc.update("update occupancy set during = daterange('2026-11-01', '2026-12-04') where source_id = ?", id);
+        drain();
+
+        for (String newEnd : List.of("2026-12-01", "2026-12-10")) {
+            shorten(id, newEnd)
+               .andExpect(status().isConflict())
+               .andExpect(jsonPath("$.code").value("END_DATE_TOO_EARLY"))
+               .andExpect(jsonPath("$.detail").value("Hợp đồng đã qua ngày kết thúc: gia hạn hoặc báo trả phòng."));
+        }
+        assertThat(endDate(id)).isEqualTo("2026-12-03");
+        assertThat(contractVersion(id)).isEqualTo(1);
+        assertThat(drain()).isEmpty();
+    }
 
     @Test void shortenBeforeTodayIs409() throws Exception {
         // Trả sau, chưa kỳ nào chốt: hóa đơn đầu chỉ có cọc, chưa tính tiền thuê ngày nào; giới hạn là hôm nay.

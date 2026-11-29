@@ -52,7 +52,7 @@ import vn.bmy.leasing.entity.PropertySettings;
 import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ResidenceStatus;
 import vn.bmy.leasing.entity.Tenant;
-import vn.bmy.leasing.exception.Constraints;
+import vn.bmy.leasing.exception.OccupancyOverlap;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.FeeItemRepository;
 import vn.bmy.leasing.repository.OccupancyRepository;
@@ -168,7 +168,9 @@ public class ContractService {
      * Gia hạn (8.4, Q-26): lùi ngày kết thúc và dòng lịch trong một giao dịch; {@code newEndDate} null là thành không
      * thời hạn. Chỉ {@code ACTIVE}, kể cả hợp đồng đã qua ngày kết thúc mà chưa xử lý (Q-25: gia hạn là cách xử lý nó).
      * Hợp đồng không thời hạn: 409 {@code CONTRACT_OPEN_ENDED}. Ngày mới trước ngày cũ: 400 {@code VALIDATION_FAILED}.
-     * Chồng lịch phòng: 409 {@code OCCUPANCY_OVERLAP}, không ghi gì.
+     * Ngày mới trước hôm nay (hợp đồng đã hết hạn mà gia hạn chưa tới hôm nay, phòng vẫn bị chặn): 409
+     * {@code END_DATE_TOO_EARLY} nêu hôm nay; gia hạn tới đúng hôm nay được. Chồng lịch phòng: 409
+     * {@code OCCUPANCY_OVERLAP}, không ghi gì.
      */
     @Transactional
     public Contract extend(UUID id, LocalDate newEndDate, long version) {
@@ -179,12 +181,17 @@ public class ContractService {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_OPEN_ENDED",
                     "Hợp đồng không thời hạn, không cần gia hạn");
         }
-        if (newEndDate != null && !newEndDate.isAfter(current)) {
-            if (newEndDate.equals(current)) {
-                return contract;
-            }
+        if (newEndDate != null && newEndDate.isBefore(current)) {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
                     "Ngày kết thúc mới phải sau " + DATE.format(current) + ". Kết thúc sớm hơn thì rút ngắn.");
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (newEndDate != null && newEndDate.isBefore(today)) {
+            throw new DomainException(HttpStatus.CONFLICT, "END_DATE_TOO_EARLY",
+                    "Ngày kết thúc mới không được trước hôm nay (" + DATE.format(today) + ").");
+        }
+        if (newEndDate != null && newEndDate.equals(current)) {
+            return contract;
         }
         return moveEndDate(contract, newEndDate);
     }
@@ -192,13 +199,20 @@ public class ContractService {
     /**
      * Rút ngắn (8.4, Q-26), kể cả hợp đồng không thời hạn rút về có thời hạn. Chỉ {@code ACTIVE}. Ngày mới không sớm hơn
      * hôm nay, ngày bắt đầu và T (ngày cuối cùng đã tính tiền thuê), sai: 409 {@code END_DATE_TOO_EARLY} nêu ngày sớm
-     * nhất. Ngày mới sau ngày cũ: 400 {@code VALIDATION_FAILED}.
+     * nhất. Ngày mới sau ngày cũ: 400 {@code VALIDATION_FAILED}. Hợp đồng đã qua ngày kết thúc (ngày kết thúc trước hôm
+     * nay) thì không rút ngắn được, ngày mới là gì cũng vậy: 409 {@code END_DATE_TOO_EARLY}, chỉ sang gia hạn hoặc báo
+     * trả phòng.
      */
     @Transactional
     public Contract shorten(UUID id, LocalDate newEndDate, long version) {
         Contract contract = lockForChange(id, version);
         requireActive(contract);
         LocalDate current = contract.getEndDate();
+        LocalDate today = LocalDate.now(clock);
+        if (current != null && current.isBefore(today)) {
+            throw new DomainException(HttpStatus.CONFLICT, "END_DATE_TOO_EARLY",
+                    "Hợp đồng đã qua ngày kết thúc: gia hạn hoặc báo trả phòng.");
+        }
         if (current != null && !newEndDate.isBefore(current)) {
             if (newEndDate.equals(current)) {
                 return contract;
@@ -206,7 +220,7 @@ public class ContractService {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
                     "Ngày kết thúc mới phải trước " + DATE.format(current) + ". Kết thúc muộn hơn thì gia hạn.");
         }
-        LocalDate earliest = later(LocalDate.now(clock), contract.getStartDate());
+        LocalDate earliest = later(today, contract.getStartDate());
         LocalDate rentThrough = receivables.rentCalculatedThrough(contract.getId());
         if (rentThrough != null) {
             earliest = later(earliest, rentThrough);
@@ -584,11 +598,7 @@ public class ContractService {
         try {
             repository.flush();
         } catch (DataIntegrityViolationException e) {
-            if (Constraints.is(e, "occupancy_no_overlap")) {
-                throw new DomainException(HttpStatus.CONFLICT, "OCCUPANCY_OVERLAP",
-                        "Phòng đã có hợp đồng khác trong khoảng ngày này");
-            }
-            throw e;
+            throw OccupancyOverlap.translate(e);
         }
         events.publish(contract);
         return contract;

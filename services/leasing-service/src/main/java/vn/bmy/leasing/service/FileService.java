@@ -74,11 +74,13 @@ public class FileService {
 
     /**
      * Giao diện báo đã tải xong. Không có tệp: 409 {@code FILE_NOT_UPLOADED}. Khác kích thước hay kiểu: xóa tệp, giữ
-     * bản ghi PENDING, 409 {@code FILE_MISMATCH}. Khớp: gắn (ATTACHED). Đã ATTACHED: trả nguyên, không đổi gì.
+     * bản ghi PENDING, 409 {@code FILE_MISMATCH}. Khớp: gắn (ATTACHED). Đã ATTACHED: trả nguyên, không đổi gì. Khóa dòng
+     * tệp tới hết giao dịch, để chạy lần lượt với {@link PendingFileCleanup}: tệp đã gắn không bị dọn, tệp đã bị dọn thì
+     * 404 {@code FILE_NOT_FOUND}.
      */
     @Transactional
     public StoredFile complete(UUID fileId) {
-        StoredFile file = find(fileId);
+        StoredFile file = findForUpdate(fileId);
         if (file.getStatus() == FileStatus.ATTACHED) {
             return file;
         }
@@ -109,10 +111,13 @@ public class FileService {
         return properties.downloadTtl();
     }
 
-    /** Xóa bản ghi rồi xóa tệp trên kho; kho lỗi thì cả hai cùng quay lại (bản ghi còn nguyên). */
+    /**
+     * Xóa bản ghi rồi xóa tệp trên kho; kho lỗi thì cả hai cùng quay lại (bản ghi còn nguyên). Khóa dòng tệp như
+     * {@link #complete}, nên chạy lần lượt với lượt dọn tệp chờ.
+     */
     @Transactional
     public void delete(UUID fileId) {
-        StoredFile file = find(fileId);
+        StoredFile file = findForUpdate(fileId);
         repository.delete(file);
         repository.flush();
         storage.delete(file.getObjectKey());
@@ -138,8 +143,16 @@ public class FileService {
     }
 
     private StoredFile find(UUID fileId) {
-        return repository.findById(fileId).orElseThrow(
-                () -> new DomainException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "Không tìm thấy tệp"));
+        return repository.findById(fileId).orElseThrow(FileService::fileNotFound);
+    }
+
+    /** Như {@link #find}, và khóa dòng ({@code for update}) tới hết giao dịch. */
+    private StoredFile findForUpdate(UUID fileId) {
+        return repository.findForUpdate(fileId).orElseThrow(FileService::fileNotFound);
+    }
+
+    private static DomainException fileNotFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "Không tìm thấy tệp");
     }
 
     /** Tệp đã tải xong của hợp đồng (mọi trạng thái hợp đồng); không có hợp đồng: 404 {@code CONTRACT_NOT_FOUND}. */

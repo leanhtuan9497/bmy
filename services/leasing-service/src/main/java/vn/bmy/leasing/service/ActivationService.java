@@ -21,7 +21,7 @@ import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.entity.ReceivableLine;
 import vn.bmy.leasing.entity.Tenant;
-import vn.bmy.leasing.exception.Constraints;
+import vn.bmy.leasing.exception.OccupancyOverlap;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.OccupancyRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
@@ -141,11 +141,7 @@ public class ActivationService {
         try {
             occupancies.saveAndFlush(Occupancy.forContract(contract));
         } catch (DataIntegrityViolationException e) {
-            if (Constraints.is(e, "occupancy_no_overlap")) {
-                throw new DomainException(HttpStatus.CONFLICT, "OCCUPANCY_OVERLAP",
-                        "Phòng đã có hợp đồng khác trong khoảng ngày này");
-            }
-            throw e;
+            throw OccupancyOverlap.translate(e);
         }
     }
 }

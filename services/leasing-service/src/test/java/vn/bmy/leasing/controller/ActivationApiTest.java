@@ -192,6 +192,8 @@ class ActivationApiTest extends IntegrationTestBase {
         JsonNode contract = events.get(0);
         assertThat(contract.get("aggregateVersion").asLong()).isEqualTo(1);
         assertThat(contract.at("/payload/status").asString()).isEqualTo("ACTIVE");
+        assertThat(contract.at("/payload/ownerId").asString()).isEqualTo(ownerId.toString());
+        assertThat(contract.at("/payload/propertyId").asString()).isEqualTo(propertyId.toString());
 
         JsonNode receivable = events.get(1);
         UUID receivableId = jdbc.queryForObject("select id from receivable where contract_id = ?", UUID.class, id);
@@ -306,9 +308,14 @@ class ActivationApiTest extends IntegrationTestBase {
         UUID id = createDraft("2026-12-10", null, 7_000_000);
         UUID newOwner = UUID.randomUUID();
         jdbc.update("update unit_copy set owner_id = ? where id = ?", newOwner, unitId);
+        drain();
         activate(id).andExpect(status().isOk()).andExpect(jsonPath("$.ownerId").value(newOwner.toString()));
         assertThat(jdbc.queryForObject("select owner_id from contract where id = ?", UUID.class, id))
                 .isEqualTo(newOwner);
+        JsonNode upserted = drain().get(0);
+        assertThat(upserted.get("type").asString()).isEqualTo(RoutingKeys.CONTRACT_UPSERTED);
+        assertThat(upserted.at("/payload/ownerId").asString()).isEqualTo(newOwner.toString());
+        assertThat(upserted.at("/payload/propertyId").asString()).isEqualTo(propertyId.toString());
     }
 
     @Test void activateTwiceIs409NotDraft() throws Exception {

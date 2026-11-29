@@ -1,6 +1,8 @@
 package vn.bmy.leasing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -28,6 +31,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.jayway.jsonpath.JsonPath;
@@ -36,6 +40,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 
 import vn.bmy.common.files.FileStorage;
 import vn.bmy.common.test.TestJwt;
+import vn.bmy.leasing.repository.StoredFileRepository;
 import vn.bmy.leasing.service.PendingFileCleanup;
 
 @AutoConfigureMockMvc
@@ -45,6 +50,7 @@ class FileApiTest extends LeasingFilesTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired FileStorage storage;
     @Autowired PendingFileCleanup cleanup;
+    @MockitoSpyBean StoredFileRepository fileRecords;
 
     static final HttpClient HTTP = HttpClient.newHttpClient();
     UUID tenantId;
@@ -269,6 +275,27 @@ class FileApiTest extends LeasingFilesTestBase {
         assertThat(storage.stat(keyOf(fresh))).isPresent();
         assertThat(statusOf(attached)).isEqualTo("ATTACHED");
         assertThat(storage.stat(keyOf(attached))).isPresent();
+    }
+
+    /**
+     * Lượt dọn đã đọc danh sách tệp chờ quá hạn, rồi tệp đó được báo xong trước khi lượt dọn tới nó: tệp đã gắn
+     * phải còn nguyên cả bản ghi lẫn tệp trên kho.
+     */
+    @Test void cleanupSkipsFileAttachedAfterItsListWasRead() throws Exception {
+        String fileId = pendingWithObject();
+        String key = keyOf(fileId);
+        backdate(fileId, 25);
+        // Bản ghi là proxy JDK nên không gọi được "phương thức thật": danh sách cũ đọc bằng findAllById.
+        doAnswer(invocation -> {
+            var stale = fileRecords.findAllById(List.of(UUID.fromString(fileId)));
+            complete(fileId);
+            return stale;
+        }).when(fileRecords).findByStatusAndCreatedAtBefore(any(), any());
+
+        assertThat(cleanup.runOnce(Instant.now())).isZero();
+
+        assertThat(statusOf(fileId)).isEqualTo("ATTACHED");
+        assertThat(storage.stat(key)).isPresent();
     }
 
     @Test void objectKeyHasNoPersonalData() throws Exception {

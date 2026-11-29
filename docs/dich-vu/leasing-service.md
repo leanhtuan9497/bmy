@@ -40,7 +40,9 @@ Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 5
 ./mvnw -q -pl services/leasing-service -am verify
 ```
 
-Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (12), `UnitCopyTest` (9) và `PropertyCopyListenerBindingsTest` (1) (xem "Bản sao"), cùng chạy trên `IntegrationTestBase`. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
+Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (12), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), cùng chạy trên `IntegrationTestBase`.
+
+`CopyEndToEndTest` kiểm đầu cuối các bảo đảm của bên nhận: sự kiện gửi lại (cùng `eventId`) sau khi dịch vụ khởi động lại chỉ xử lý một lần; sai thứ tự giữ bản mới; phát lại cũ hơn bản sao giữ bản sao; phát lại bằng bản sao vô hại; hàng đợi bị xóa lúc dịch vụ dừng (tin lúc đó mất) được khai lại khi khởi động và dữ liệu về lại nhờ phát lại; tin hỏng sang hàng đợi lỗi, tin sau vẫn được ghi, gauge `bmy.consumer.dlq.depth` = 1. "Khởi động lại" mô hình bằng `RabbitListenerEndpointRegistry.stop()`/`start()` và `RabbitAdmin.initialize()` (việc RabbitAdmin làm khi mở kết nối), không dừng container dùng chung; `@AfterEach` luôn khai lại hàng đợi và chạy lại listener. Viết test mới cần dừng listener hay xóa hàng đợi thì giữ cách dọn đó: ngữ cảnh dùng chung với các lớp test khác. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
 
 ## Cấu trúc mã
 
@@ -90,7 +92,8 @@ Bốn bảng, mỗi bảng có bốn cột kiểm toán (người ghi luôn là 
 
 | Tình huống | Xử lý |
 |---|---|
-| Sự kiện trùng (cùng `eventId`) | `runOnce` thấy dấu trong `processed_event`, không làm gì |
+| Sự kiện trùng (cùng `eventId`) | `runOnce` thấy dấu trong `processed_event`, không làm gì (cả sau khi dịch vụ khởi động lại: dấu nằm trong database) |
+| Hàng đợi `leasing.property-copy` bị xóa | khai lại khi dịch vụ khởi động (và khi listener kết nối lại: container của Spring AMQP tự gọi `RabbitAdmin.initialize()` khi thấy thiếu hàng đợi); tin gửi lúc không có hàng đợi đã mất, nạp lại bằng "phát lại toàn bộ" của property-service |
 | Tin cũ hơn bản đang giữ (`aggregateVersion` nhỏ hơn) | không ghi (số dòng của câu upsert là 0) |
 | Cùng số phiên bản (phát lại, hay sự kiện khác cùng số) | ghi đè |
 | Tin của con đến trước tin của cha | ghi bình thường; `ownerName` của cơ sở, `propertyName`/`ownerName` của phòng là `null` tới khi cha về (nối trái lúc đọc, không cần phát lại tin của con) |

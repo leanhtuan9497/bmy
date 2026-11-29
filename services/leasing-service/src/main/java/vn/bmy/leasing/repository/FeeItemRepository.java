@@ -1,5 +1,6 @@
 package vn.bmy.leasing.repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,7 +14,12 @@ public interface FeeItemRepository extends JpaRepository<FeeItem, UUID> {
 
     List<FeeItem> findByPropertyIdOrderByNameAscIdAsc(UUID propertyId);
 
-    List<FeeItem> findByPropertyIdAndEndedOnIsNullOrderByNameAscIdAsc(UUID propertyId);
+    /** Khoản chưa ngừng hoặc ngừng từ ngày sau {@code today}. */
+    @Query("""
+            select f from FeeItem f
+            where f.propertyId = :propertyId and (f.endedOn is null or f.endedOn > :today)
+            order by f.name, f.id""")
+    List<FeeItem> findActiveOn(@Param("propertyId") UUID propertyId, @Param("today") LocalDate today);
 
     /** Có khoản chưa ngừng cùng tên (không phân biệt hoa thường) trong cơ sở, trừ khoản {@code excludeId}. */
     @Query("""

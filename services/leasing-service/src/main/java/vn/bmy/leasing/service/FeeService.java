@@ -1,5 +1,6 @@
 package vn.bmy.leasing.service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import vn.bmy.leasing.entity.FeeItem;
 import vn.bmy.leasing.entity.FeeKind;
 import vn.bmy.leasing.entity.FeeRate;
 import vn.bmy.leasing.entity.FeeTier;
+import vn.bmy.leasing.exception.Constraints;
 import vn.bmy.leasing.repository.FeeItemRepository;
 import vn.bmy.leasing.repository.FeeRateRepository;
 
@@ -33,19 +35,25 @@ public class FeeService {
     private final FeeItemRepository items;
     private final FeeRateRepository rates;
     private final PropertyCopyService properties;
+    private final Clock clock;
 
-    public FeeService(FeeItemRepository items, FeeRateRepository rates, PropertyCopyService properties) {
+    public FeeService(FeeItemRepository items, FeeRateRepository rates, PropertyCopyService properties,
+            Clock clock) {
         this.items = items;
         this.rates = rates;
         this.properties = properties;
+        this.clock = clock;
     }
 
-    /** Các khoản phí của cơ sở theo tên; khoản đã ngừng chỉ hiện khi {@code includeEnded}. */
+    /**
+     * Các khoản phí của cơ sở theo tên. Khoản đã ngừng ({@code ended_on} không sau hôm nay, giờ Việt Nam) chỉ hiện khi
+     * {@code includeEnded}; khoản sẽ ngừng vào ngày sau vẫn hiện như đang áp dụng (R7, Q-17).
+     */
     @Transactional(readOnly = true)
     public List<FeeItem> list(UUID propertyId, boolean includeEnded) {
         properties.requireProperty(propertyId);
         return includeEnded ? items.findByPropertyIdOrderByNameAscIdAsc(propertyId)
-                : items.findByPropertyIdAndEndedOnIsNullOrderByNameAscIdAsc(propertyId);
+                : items.findActiveOn(propertyId, LocalDate.now(clock));
     }
 
     /** Mọi đơn giá của các khoản phí, nhóm theo khoản, mỗi nhóm theo ngày hiệu lực tăng dần. */
@@ -119,7 +127,7 @@ public class FeeService {
         try {
             return rates.saveAndFlush(newRate(id, request));
         } catch (DataIntegrityViolationException e) {
-            throw dateDuplicate();
+            throw Constraints.is(e, "fee_rate_date_uq") ? dateDuplicate() : e;
         }
     }
 
@@ -149,7 +157,7 @@ public class FeeService {
         try {
             items.saveAndFlush(item);
         } catch (DataIntegrityViolationException e) {
-            throw nameDuplicate();
+            throw Constraints.is(e, "fee_item_name_uq") ? nameDuplicate() : e;
         }
     }
 
@@ -157,7 +165,7 @@ public class FeeService {
         try {
             items.flush();
         } catch (DataIntegrityViolationException e) {
-            throw nameDuplicate();
+            throw Constraints.is(e, "fee_item_name_uq") ? nameDuplicate() : e;
         }
     }
 

@@ -576,7 +576,8 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 - `version` của `PUT settings` bỏ trống khi cơ sở chưa có dòng (đang dùng mặc định), bắt buộc khi đã có; so sánh rõ ràng như `TenantService` (Q-41). `GET` cũng 404 khi cơ sở chưa có trong bản sao.
 - Tổ hợp lịch sai bắt từ `IllegalArgumentException` của `PaymentSchedule` thành 400 `SCHEDULE_INVALID` ở `PaymentScheduleRequest.toSchedule()`, dùng lại được cho hợp đồng.
 - `FeeRate` dùng `@GeneratedValue` (id rỗng khi mới) vì không có `@Version`: nếu gán id trước thì Spring Data coi là bản cũ và `@CreatedDate` không được điền.
-- `ended_on` khác null (kể cả ngày tương lai) coi là đã ngừng ở danh sách và ràng buộc tên; việc chọn khoản theo ngày ngừng khi lập hóa đơn thuộc việc sau.
+- (Sửa vòng 1, R7) Danh sách mặc định ẩn khoản có `ended_on` không sau hôm nay (giờ Việt Nam); khoản sẽ ngừng ngày sau vẫn hiện kèm `endedOn`. Khoản đã có `ended_on` vẫn không sửa được (`FEE_ENDED`) và chỉ mục tên vẫn `where ended_on is null`.
+- (Sửa vòng 1) Vi phạm ràng buộc được nhận theo tên qua `vn.bmy.leasing.exception.Constraints` (`nameOf`, `is`); chỉ ba tên đã biết đổi thành mã nghiệp vụ, còn lại ném lại. `ConstraintsTest` 3 test.
 - Thêm mã lỗi `FEE_RATE_INVALID` và `FEE_KIND_INVALID` (400) ngoài danh sách của brief.
 **Khác với kế hoạch:** migration là V4 chứ không phải V3 (R1); thêm hai mã lỗi trên; thêm test `putWithoutChangesKeepsVersion`, `meterTypeRequiredOnlyForMeteredKinds`, `unknownPropertyOrFeeIs404`.
 **Còn treo:** không.

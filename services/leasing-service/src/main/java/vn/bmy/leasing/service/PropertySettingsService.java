@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.dto.PropertySettingsRequest;
+import vn.bmy.leasing.exception.Constraints;
 import vn.bmy.leasing.entity.PaymentSchedule;
 import vn.bmy.leasing.entity.PropertySettings;
 import vn.bmy.leasing.repository.PropertySettingsRepository;
@@ -62,6 +63,9 @@ public class PropertySettingsService {
         try {
             return repository.saveAndFlush(settings);
         } catch (DataIntegrityViolationException e) {
+            if (!Constraints.is(e, "property_settings_pkey")) {
+                throw e;
+            }
             // hai người tạo cùng lúc: người đến sau phải tải lại
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());

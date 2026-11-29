@@ -192,7 +192,7 @@ class FeeApiTest extends IntegrationTestBase {
     @Test void endedFeeIsHiddenUnlessIncludedAndCannotBeChanged() throws Exception {
         UUID id = createId(electricity("2026-01-01", TIERS));
         mvc.perform(post("/v1/fees/" + id + "/end").with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON)
-                .content("{\"endedOn\":\"2026-11-30\",\"version\":0}")).andExpect(status().isOk());
+                .content("{\"endedOn\":\"2026-11-24\",\"version\":0}")).andExpect(status().isOk());
         mvc.perform(get(feesUrl()).with(TestJwt.withRoles("ADMIN")))
            .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(feesUrl()).param("includeEnded", "true").with(TestJwt.withRoles("ADMIN")))
@@ -205,6 +205,30 @@ class FeeApiTest extends IntegrationTestBase {
            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FEE_ENDED"));
         mvc.perform(post("/v1/fees/" + id + "/end").with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON)
                 .content("{\"endedOn\":\"2026-12-31\",\"version\":1}"))
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FEE_ENDED"));
+    }
+
+    /** R7: hôm nay là 25/11/2026; ngừng từ hôm nay hoặc trước đó thì ẩn, ngừng từ ngày sau thì còn hiện. */
+    @Test void feeEndingInTheFutureStaysListedUntilThatDate() throws Exception {
+        String[] ends = {"2026-11-24", "2026-11-25", "2026-11-26"};
+        String[] names = {"Hôm qua", "Hôm nay", "Ngày mai"};
+        for (int i = 0; i < 3; i++) {
+            UUID id = createId("{\"name\":\"" + names[i] + "\",\"kind\":\"FIXED\","
+                    + "\"rate\":{\"effectiveFrom\":\"2026-01-01\",\"unitPriceVnd\":1000}}");
+            mvc.perform(post("/v1/fees/" + id + "/end").with(TestJwt.withRoles("ADMIN"))
+                    .contentType(APPLICATION_JSON).content("{\"endedOn\":\"" + ends[i] + "\",\"version\":0}"))
+               .andExpect(status().isOk());
+        }
+        mvc.perform(get(feesUrl()).with(TestJwt.withRoles("ADMIN")))
+           .andExpect(jsonPath("$.length()").value(1))
+           .andExpect(jsonPath("$[0].name").value("Ngày mai"))
+           .andExpect(jsonPath("$[0].endedOn").value("2026-11-26"));
+        mvc.perform(get(feesUrl()).param("includeEnded", "true").with(TestJwt.withRoles("ADMIN")))
+           .andExpect(jsonPath("$.length()").value(3));
+        UUID future = UUID.fromString(JsonPath.read(mvc.perform(get(feesUrl()).with(TestJwt.withRoles("ADMIN")))
+                .andReturn().getResponse().getContentAsString(), "$[0].id"));
+        mvc.perform(put("/v1/fees/" + future).with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON)
+                .content("{\"name\":\"Đổi tên\",\"defaultQuantity\":1,\"version\":1}"))
            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FEE_ENDED"));
     }
 

@@ -568,3 +568,15 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 - Chủ thể `CONTRACT` chưa hỗ trợ (`IllegalArgumentException` ở `requireOwner`, chỗ mở rộng cho việc 11); chưa có đường nào đi tới nhánh đó.
 **Khác với kế hoạch:** thêm `FileResponse` (kết quả báo xong), `attachedCounts` (đếm gộp cho danh sách khách), test `completeWithMismatchedSizeDeletesObjectAndKeepsPending`, `completeTwiceChangesNothing`, `pendingPhotoIsNotCountedOnTenant`, `onlyAdminAndStaffMayUseFileEndpoints`, `unknownFileIs404`.
 **Còn treo:** kiểm `FILE_LIMIT_REACHED` không chống được hai yêu cầu đồng thời cùng vượt 6 (không khóa dòng); mức rủi ro thấp (nhân viên thao tác tay), ghi nhận.
+
+## Kế hoạch 2b, việc 6: cài đặt cơ sở và cấu hình phí (2026-11-29)
+**Đã làm:** `V4__settings_fee.sql` (R1: V2, V3 đã có) với `property_settings`, `fee_item`, `fee_rate` (chưa có `contract_fee_override_id`, R3; `fee_item_id` đang `not null`, việc 7 nới). `PaymentScheduleColumns` (`@Embeddable` bốn cột lịch, dùng lại ở việc 7), `PropertySettings`, `FeeItem`, `FeeRate`, `FeeTier`, `FeeKind`, `MeterType`, ba repository, `PropertySettingsService`, `FeeService`, hai controller, chín DTO, bean `Clock` giờ Việt Nam (`ClockConfig`), `PropertyCopyService.requireProperty`. Tài liệu: `leasing-service.md` (mục mới, và sửa câu "không có phần JPA"), `man-hinh/11-settings.md` (mục "Trạng thái API").
+**Cách chạy và kiểm:** test viết trước, đỏ ở biên dịch (chưa có `FeeRate`, `FeeService`). `PropertySettingsApiTest` 8 và `FeeApiTest` 10 test xanh; đồng hồ cố định 25/11/2026 trong `FeeApiTest`. `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 92 test xanh (74 cũ).
+**Quyết định:**
+- `version` của `PUT settings` bỏ trống khi cơ sở chưa có dòng (đang dùng mặc định), bắt buộc khi đã có; so sánh rõ ràng như `TenantService` (Q-41). `GET` cũng 404 khi cơ sở chưa có trong bản sao.
+- Tổ hợp lịch sai bắt từ `IllegalArgumentException` của `PaymentSchedule` thành 400 `SCHEDULE_INVALID` ở `PaymentScheduleRequest.toSchedule()`, dùng lại được cho hợp đồng.
+- `FeeRate` dùng `@GeneratedValue` (id rỗng khi mới) vì không có `@Version`: nếu gán id trước thì Spring Data coi là bản cũ và `@CreatedDate` không được điền.
+- `ended_on` khác null (kể cả ngày tương lai) coi là đã ngừng ở danh sách và ràng buộc tên; việc chọn khoản theo ngày ngừng khi lập hóa đơn thuộc việc sau.
+- Thêm mã lỗi `FEE_RATE_INVALID` và `FEE_KIND_INVALID` (400) ngoài danh sách của brief.
+**Khác với kế hoạch:** migration là V4 chứ không phải V3 (R1); thêm hai mã lỗi trên; thêm test `putWithoutChangesKeepsVersion`, `meterTypeRequiredOnlyForMeteredKinds`, `unknownPropertyOrFeeIs404`.
+**Còn treo:** không.

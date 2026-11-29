@@ -71,6 +71,10 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 - Mọi khoản thu về một tài khoản của chủ dự án. Dữ liệu cho phép mỗi cơ sở trỏ về một tài khoản riêng, nhưng phần 1 chỉ cấu hình và đối soát một tài khoản (mục 8.3).
 - Phí, ngày đọc đồng hồ và lịch đóng tiền mặc định, lịch nhắc, mẫu hợp đồng, tài khoản nhận tiền đều là "cấu hình": chỉ quản trị sửa (mục 6.6).
 
+## Trạng thái API (kế hoạch 2b, việc 6)
+
+Đã có phía Cho thuê: cài đặt cơ sở (`GET`, `PUT /v1/properties/{id}/settings`) gồm ngày đọc đồng hồ 1–28 và lịch đóng tiền mặc định. Lịch lưu **ngày phát hành** (1–28, Q-02), không lưu "số ngày trước hạn"; chỉ nhận bốn tổ hợp (hai kiểu lịch nhân với trả trước hoặc trả sau, Q-01), tổ hợp sai trả 400 `SCHEDULE_INVALID`. Cơ sở chưa lưu cài đặt thì trả mặc định (đọc ngày 25, ngày cố định ngày 5, trả trước, phát hành 26) với `isDefault: true`. Cấu hình phí: khoản phí và đơn giá có ngày hiệu lực (`/v1/properties/{id}/fees`, `/v1/fees/{id}`), bỏ một khoản là "ngừng áp dụng từ ngày" (Q-17). Chỉ ADMIN sửa, STAFF chỉ xem (Q-39). Chi tiết: `docs/dich-vu/leasing-service.md`, mục "Cài đặt cơ sở và cấu hình phí". Chưa có: lịch nhắc, mẫu văn bản, tài khoản nhận tiền; giao diện.
+
 ## Trạng thái lỗi và trống
 
 - Cơ sở chưa có khoản phí nào: hiện lời báo trống và nút "Thêm khoản phí". Villa trong dữ liệu mẫu rơi vào trường hợp này, vì hóa đơn chỉ có tiền thuê.

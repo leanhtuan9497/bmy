@@ -19,7 +19,7 @@ Trong Compose: `docker compose -f infra/docker-compose.yml up -d --build --wait`
 
 ## Cấu hình (`application.yml`)
 
-Giống `property-service`, trừ tên, cổng, database và không có phần JPA.
+Giống `property-service`, trừ tên, cổng và database; có phần JPA (từ kế hoạch 2b, việc 4) và khối `bmy.files` (việc 5).
 
 | Thuộc tính | Giá trị |
 |---|---|
@@ -54,9 +54,9 @@ Chia gói theo tầng, như `property-service`. Chỉ tạo gói khi có lớp.
 |---|---|---|
 | `vn.bmy.leasing` | `LeasingServiceApplication` | |
 | `listener` | `PropertyCopyListener` | bên nhận sự kiện của Tài chính... |
-| `config` | `MessagingConfig` | |
-| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `RentCalendar`, `RentMonth`, `Proration`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`, `TenantService`, `TenantRepository`, `TenantController`, `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`, `FileService`, `PendingFileCleanup`, `StoredFileRepository`, `FileController`, `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
-| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType` | thực thể (2b trở đi) |
+| `config` | `MessagingConfig`, `ClockConfig` (bean `Clock` giờ Việt Nam; test thay bằng đồng hồ cố định) | |
+| `service`, `repository`, `controller`, `dto` | `PropertyCopyService`, `RentCalendar`, `RentMonth`, `Proration`, `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `PropertyCopyController`, `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`, `TenantService`, `TenantRepository`, `TenantController`, `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`, `FileService`, `PendingFileCleanup`, `StoredFileRepository`, `FileController`, `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse`, `PropertySettingsService`, `FeeService`, `PropertySettingsRepository`, `FeeItemRepository`, `FeeRateRepository`, `PropertySettingsController`, `FeeController`, `PaymentScheduleRequest`, `PaymentScheduleResponse`, `PropertySettingsRequest`, `PropertySettingsResponse`, `FeeCreateRequest`, `FeeUpdateRequest`, `FeeEndRequest`, `FeeRateRequest`, `FeeResponse`, `FeeRateResponse` | nghiệp vụ, truy cập dữ liệu, API (2b trở đi) |
+| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType`, `PaymentScheduleColumns` (bốn cột lịch, `@Embeddable` dùng chung), `PropertySettings`, `FeeItem`, `FeeRate`, `FeeTier`, `FeeKind`, `MeterType` | thực thể (2b trở đi) |
 | `exception` | | lỗi riêng (2b trở đi) |
 
 Có `spring-boot-starter-data-jpa` (từ 2b việc 4; `ddl-auto: validate` chỉ kiểm các thực thể đã ánh xạ, `open-in-view: false`) và trình điều khiển PostgreSQL ở phạm vi `compile`. Bản sao dữ liệu của Tài sản vẫn dùng `JdbcTemplate`; thực thể mới dùng JPA, kế thừa `Auditable`, khóa lạc quan `@Version`.
@@ -168,6 +168,32 @@ Mã lỗi: `TENANT_NOT_FOUND` (404), `FILE_NOT_FOUND` (404), `FILE_NOT_UPLOADED`
 **Điểm mở rộng:** `FileService.requestUpload` đã nhận `ownerType`, `kind`, `label`; hiện chỉ có đường cho `TENANT`/`id-photo`. Việc 11 thêm nhánh `CONTRACT` ở `FileService.requireOwner` (kiểm hợp đồng tồn tại) và đường tệp hợp đồng.
 
 **Test:** `FileApiTest` (16 test, MinIO thật qua `LeasingFilesTestBase`: một container tĩnh cho cả JVM, `@DynamicPropertySource` đặt `bmy.files.*`; lớp này có Spring context riêng, không tắt `spring.test.context.cache.pause`).
+
+## Cài đặt cơ sở và cấu hình phí (kế hoạch 2b, việc 6)
+
+Migration `V4__settings_fee.sql` (V2, V3 đã dùng cho khách và tệp).
+
+| Bảng | Cột chính | Ràng buộc |
+|---|---|---|
+| `property_settings` | `property_id` (khóa, không khóa ngoại sang `property_copy`), `reading_day`, `schedule_kind`, `due_day`, `rent_timing`, `issue_day`, `version`, kiểm toán | `reading_day` và `issue_day` 1–28; `property_settings_schedule_ck`: `FIXED_DAY` đi với `due_day` 0–28, `START_DAY` với `due_day` null, `rent_timing` là `PREPAID`/`POSTPAID` |
+| `fee_item` | `id`, `property_id`, `name`, `kind`, `meter_type`, `default_quantity`, `ended_on`, `version`, kiểm toán | `fee_item_name_uq`: duy nhất `(property_id, lower(name))` trong khoản chưa ngừng (`ended_on` null); hai kiểu theo đồng hồ bắt buộc có `meter_type`, kiểu khác thì null |
+| `fee_rate` | `id`, `fee_item_id`, `effective_from`, `unit_price_vnd`, `tiers` (jsonb: `[{"upTo":100,"priceVnd":2000},...,{"upTo":null,"priceVnd":3000}]`), kiểm toán | duy nhất `(fee_item_id, effective_from)`; đúng một trong `unit_price_vnd`, `tiers` có giá trị |
+
+`fee_rate.fee_item_id` đang `not null`; việc 7 (giá ghi đè của hợp đồng) thêm `contract_fee_override_id` và nới cột trong migration riêng. Bốn cột lịch của `property_settings` ánh xạ qua `PaymentScheduleColumns` (`@Embeddable`), việc 7 dùng lại cho hợp đồng. Đơn giá không sửa, chỉ thêm bản mới.
+
+| Đường | Quyền | Thân, kết quả |
+|---|---|---|
+| `GET /v1/properties/{id}/settings` | ADMIN, STAFF | `{propertyId, readingDay, schedule:{kind, dueDay, timing, issueDay}, isDefault, version}`; chưa có dòng: mặc định (đọc ngày 25, `PaymentSchedule.DEFAULT`), `isDefault: true`, `version` null, không ghi |
+| `PUT /v1/properties/{id}/settings` | ADMIN | `{readingDay*, schedule*, version}`; `version` bỏ trống khi chưa có dòng, bắt buộc khi đã có (thiếu: 400; lệch: 409 `CONCURRENT_UPDATE`); không đổi gì thì không ghi |
+| `GET /v1/properties/{id}/fees?includeEnded=` | ADMIN, STAFF | danh sách `{id, propertyId, name, kind, meterType, defaultQuantity, endedOn, version, currentRate, rates}` theo tên; `currentRate` là giá hiệu lực hôm nay (giờ Việt Nam, bean `Clock`), null nếu chưa có; `rates` cũ đến mới |
+| `POST /v1/properties/{id}/fees` | ADMIN | `{name*, kind*, meterType, defaultQuantity, rate*:{effectiveFrom*, unitPriceVnd \| tiers}}` → 201 |
+| `PUT /v1/fees/{id}` | ADMIN | `{name*, defaultQuantity*, version*}`; không đổi `kind`; số lượng chỉ đổi với `FIXED` (Q-15) |
+| `POST /v1/fees/{id}/rates` | ADMIN | `{effectiveFrom*, unitPriceVnd \| tiers}` → 201 |
+| `POST /v1/fees/{id}/end` | ADMIN | `{endedOn*, version*}` (Q-17) |
+
+Cơ sở phải có trong `property_copy` (404 `PROPERTY_NOT_FOUND`, kể cả `GET`). `FeeService.rateAt(feeItemId, d)`: đơn giá có `effective_from` lớn nhất không sau `d`, rỗng nếu chưa có (Q-17). Khoản có `ended_on` (kể cả ngày ở tương lai) coi là đã ngừng: ẩn khỏi danh sách mặc định, không sửa được, không tính vào tên trùng. Kiểu bậc thang cần `tiers` (ít nhất một bậc, `upTo` dương tăng dần, chỉ bậc cuối `upTo` null, giá mỗi bậc > 0); kiểu khác cần `unitPriceVnd` ≥ 0 và không có `tiers`.
+
+Mã lỗi: `PROPERTY_NOT_FOUND` (404), `FEE_NOT_FOUND` (404), `FEE_NAME_DUPLICATE` (409), `FEE_RATE_DATE_DUPLICATE` (409), `FEE_ENDED` (409), `CONCURRENT_UPDATE` (409), `SCHEDULE_INVALID` (400, kèm các tổ hợp được phép), `FEE_RATE_INVALID` (400), `FEE_KIND_INVALID` (400, thiếu hoặc thừa `meterType` so với `kind`), `VALIDATION_FAILED` (400, ví dụ `readingDay` ngoài 1–28).
 
 ## Lịch đóng tiền (kế hoạch 2b, việc 3)
 

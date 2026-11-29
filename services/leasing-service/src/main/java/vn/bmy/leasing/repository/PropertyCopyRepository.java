@@ -33,6 +33,11 @@ public class PropertyCopyRepository {
                 property.active(), version, CurrentUser.SYSTEM, CurrentUser.SYSTEM) > 0;
     }
 
+    public boolean exists(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from property_copy where id = ?)",
+                Boolean.class, id));
+    }
+
     /** Nối trái bản sao chủ nhà: chủ nhà chưa về thì {@code ownerName} là null. */
     public Optional<PropertyCopyResponse> findById(UUID id) {
         return jdbc.query("""

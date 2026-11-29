@@ -165,7 +165,7 @@ Mã lỗi: `TENANT_NOT_FOUND` (404), `FILE_NOT_FOUND` (404), `FILE_NOT_UPLOADED`
 
 **`PendingFileCleanup`:** `@Scheduled` theo `bmy.leasing.pending-file-cleanup-cron` (mặc định `0 15 4 * * *`, giờ `Asia/Ho_Chi_Minh`) xóa bản ghi `PENDING` có `created_at` quá 24 giờ cùng tệp trên kho (xóa tệp trước; kho lỗi ở tệp nào thì giữ bản ghi đó cho lượt sau, ghi `WARN` qua `SafeExceptions`). `runOnce(Instant now)` trả số bản ghi đã xóa; bản ghi `ATTACHED` không bao giờ bị dọn.
 
-**Điểm mở rộng:** `FileService.requestUpload` đã nhận `ownerType`, `kind`, `label`; hiện chỉ có đường cho `TENANT`/`id-photo`. Việc 11 thêm nhánh `CONTRACT` ở `FileService.requireOwner` (kiểm hợp đồng tồn tại) và đường tệp hợp đồng.
+**Điểm mở rộng:** `FileService.requestUpload` nhận `ownerType`, `kind`, `label`; hai chủ thể có đường: `TENANT`/`id-photo` (ở trên) và `CONTRACT`/`contract-file` (mục "Tệp đính kèm của hợp đồng và lịch phòng").
 
 **Test:** `FileApiTest` (16 test, MinIO thật qua `LeasingFilesTestBase`: một container tĩnh cho cả JVM, `@DynamicPropertySource` đặt `bmy.files.*`; lớp này có Spring context riêng, không tắt `spring.test.context.cache.pause`).
 
@@ -449,6 +449,38 @@ Thứ tự kiểm chung: không có hợp đồng 404 `CONTRACT_NOT_FOUND`; phi�
 Mã lỗi mới: `CONTRACT_NOT_ACTIVE` (409), `CONTRACT_OPEN_ENDED` (409), `END_DATE_TOO_EARLY` (409), `RENT_PERIOD_OUT_OF_RANGE` (400), `RENT_PERIOD_NOT_MONTH_START` (400), `RENT_PERIOD_DATE_DUPLICATE` (409); dùng lại `CONTRACT_NOT_FOUND`, `CONCURRENT_UPDATE`, `OCCUPANCY_OVERLAP`, `FEE_RATE_DATE_DUPLICATE`, `SCHEDULE_INVALID`, `FEE_NOT_IN_PROPERTY`, `FEE_OVERRIDE_INVALID`, `FEE_RATE_INVALID`, `VALIDATION_FAILED`.
 
 **Test:** `ContractChangeApiTest` (20, đồng hồ cố định 04/12/2026): gia hạn (ngày kết thúc, dòng lịch, sự kiện; thành không thời hạn), gia hạn chồng hợp đồng sau (409, không đổi gì, không sự kiện), quy tắc gia hạn (không thời hạn, ngày lùi, phiên bản cũ, quyền), gia hạn hợp đồng đã hết hạn chưa xử lý, rút ngắn trước hôm nay và trước T (`detail` nêu 04/12/2026, 31/12/2026), rút ngắn mở lịch cho hợp đồng khác, ngày áp dụng giá (15/01 → 400, 01/01 → 201; `START_DAY` từ 16: 16/01 được, 01/01 không), quy tắc ngày giá (ngoài thời hạn, trùng), quyền giai đoạn giá, lịch và phí (403 với STAFF), `affectedReceivables` (không tính lại), đổi lịch mà bản tính đầu giữ lịch cũ, ghi đè phí giữ đơn giá cũ, tạm trú (ngày bắt buộc, không ở tương lai; có trong sự kiện), sáu thao tác lần lượt (phiên bản 2…7, sáu sự kiện), yêu cầu không đổi gì, nháp và hợp đồng đã hủy (409 `CONTRACT_NOT_ACTIVE` cho cả bảy đường), không có hợp đồng 404. `TenantContractEventsTest` (3): khách có một nháp, một hợp đồng `ACTIVE`, một hợp đồng đã hủy, đổi điện thoại → hai sự kiện mang số mới, mỗi hợp đồng tăng đúng 1, hợp đồng đã hủy không đổi; chỉ đổi ngày sinh → không sự kiện; sự kiện không có số giấy tờ, ngày sinh, quốc tịch.
+
+## Tệp đính kèm của hợp đồng và lịch phòng (kế hoạch 2b, việc 11)
+
+Q-49, Q-43; bản thiết kế 7.2 ("Lịch chiếm chỗ"). Không có bảng hay migration mới. Sinh tệp từ mẫu hợp đồng để kế hoạch 2e.
+
+### Tệp đính kèm (Q-49)
+
+Dùng lại `FileService` và đường `/v1/files/{id}/complete`, `/download-url`, `DELETE` của mục "Tệp". Loại tệp `contract-file` (PDF, DOCX, tối đa 20 MB; cấu hình `bmy.files.kinds`), khóa kho `leasing/contract-file/<uuid>`.
+
+| Đường | Quyền | Kết quả |
+|---|---|---|
+| `POST /v1/contracts/{id}/attachments` | ADMIN, STAFF | thân `{label*, contentType*, sizeBytes*}`; `label` ∈ `SIGNED_CONTRACT`, `APPENDIX`, `OTHER` (khác: 400 `VALIDATION_FAILED`) → 201 `{fileId, url, headers, expiresAt}` như tệp của khách |
+| `GET /v1/contracts/{id}/attachments` | ADMIN, STAFF | `[{fileId, label, contentType, sizeBytes, attachedAt, attachedBy}]`, chỉ tệp `ATTACHED`, theo thứ tự đính kèm |
+
+Quy tắc: đính được ở mọi trạng thái hợp đồng trừ `CANCELLED` (409 `CONTRACT_CANCELLED`); không có hợp đồng: 404 `CONTRACT_NOT_FOUND` (cả khi xem danh sách; hợp đồng đã hủy vẫn xem được danh sách). Không giới hạn số tệp mỗi hợp đồng. `attachedBy` là `created_by` của bản ghi tệp, tức người xin đường tải lên. Kiểu không phải PDF/DOCX: 400 `FILE_TYPE_NOT_ALLOWED` (từ `UploadPolicy`, kiểm trước khi tạo bản ghi). `FileService.requireOwner` có nhánh `CONTRACT` kiểm hợp đồng tồn tại và chưa hủy; `FileService.attachedOfContract` trả danh sách. Tệp `PENDING` không hiện trong danh sách và bị `PendingFileCleanup` dọn sau 24 giờ như mọi tệp.
+
+### Lịch phòng chỉ đọc (`OccupancyController`, `OccupancyService`, `OccupancyQueryRepository`)
+
+Chỉ đọc từ bảng `occupancy` (xem mục "Kích hoạt"): chỉ hợp đồng đã kích hoạt có dòng, nháp không chiếm chỗ. Truy vấn dùng toán tử khoảng của PostgreSQL (`during && daterange(từ, đến + 1)`), không tải cả bảng. Mọi ngày trong yêu cầu và phản hồi là ngày **bao gồm cả hai đầu** (`to` của dòng lịch = cận trên lưu trừ một ngày; không thời hạn, tức cận trên `infinity`, thì `to` là `null`). Lưu ý: ở PostgreSQL, `daterange` với `infinity` là cận hữu hạn nên `upper_inf` là `false`; mã so `upper(during) = 'infinity'`.
+
+| Đường | Quyền | Kết quả |
+|---|---|---|
+| `GET /v1/units/{id}/occupancy?from=&to=` | ADMIN, STAFF | `[{sourceType, contractId, from, to, tenantName, status}]`, dòng chồng khoảng hỏi, theo ngày bắt đầu. `tenantName` chỉ là họ tên (không điện thoại, không giấy tờ) |
+| `GET /v1/properties/{id}/occupancy?from=&to=` | ADMIN, STAFF | `[{unitId, code, name, occupancy[...]}]` theo mã phòng; phòng không có dòng nào vẫn có mặt (`occupancy` rỗng); phòng ngừng dùng (`active = false`) bị bỏ |
+| `GET /v1/units/{id}/availability?from=&to=` | ADMIN, STAFF | `{available, conflicts[{from, to}], freeFrom}` |
+
+- `from` bắt buộc; `to` bắt buộc ở hai đường `occupancy`, tùy chọn ở `availability` (bỏ trống là hỏi không thời hạn). `from > to`: 400 `VALIDATION_FAILED`. Hai đường `occupancy`: `to` quá `from` cộng 24 tháng: 400 `RANGE_TOO_LONG` (đúng 24 tháng vẫn được); `availability` không giới hạn khoảng.
+- Phòng hoặc cơ sở không có trong bản sao: 404 `UNIT_NOT_FOUND`, `PROPERTY_NOT_FOUND`.
+- **`available`** là `conflicts` rỗng. **`conflicts`** là các dòng lịch chồng khoảng hỏi. Hai dòng liền kề không chồng: phòng bận đến 30/11 thì hỏi 01/12 trở đi là trống.
+- **`freeFrom`** là ngày đầu tiên không nhỏ hơn `from` mà không dòng lịch nào phủ (đi từ `from`, gặp dòng bắt đầu không sau con trỏ thì đẩy con trỏ tới ngày sau ngày cuối dòng đó); `null` khi một dòng không thời hạn phủ tới vô cùng. Ví dụ: bận đến 30/11, hỏi 20/11 đến 20/12 → `available false`, `freeFrom 2026-12-01`. Khi `from` đã trống thì `freeFrom = from`, dù sau đó còn dòng lịch khác (đó là việc của `conflicts`).
+
+**Test:** `ContractAttachmentApiTest` (4, MinIO thật qua `LeasingFilesTestBase`), `OccupancyApiTest` (7, đồng hồ cố định 15/08/2026).
 
 ## Đưa vào chạy trên cụm đã có dữ liệu
 

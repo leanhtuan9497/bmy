@@ -45,6 +45,8 @@ Cách đặt vị trí trên bản phác: mỗi thanh cho bằng số ngày tín
 
 Màn này chỉ xem. Tạo, gia hạn, kết thúc hợp đồng làm ở màn của hợp đồng.
 
+Nguồn dữ liệu (API đã có, kế hoạch 2b việc 11; chi tiết ở `docs/dich-vu/leasing-service.md`, mục "Tệp đính kèm của hợp đồng và lịch phòng"): `GET /v1/properties/{id}/occupancy?from=&to=` trả từng phòng đang dùng của cơ sở kèm các dòng lịch chồng khoảng xem (`from`, `to` bao gồm cả hai đầu, `to` trống là không thời hạn; kể cả phòng không có dòng nào; khoảng tối đa 24 tháng, quá thì 400 `RANGE_TOO_LONG`), mỗi dòng có `tenantName` và `status` của hợp đồng. Phòng ngừng dùng không có trong kết quả. Muốn một phòng riêng: `GET /v1/units/{id}/occupancy`.
+
 ## Quy tắc và kiểm tra
 
 - Lịch phòng dạng dòng thời gian, xem được 1, 3, 6 tháng; dùng chung cho booking ngắn hạn ở phần 2 (mục 11b, dòng 2).

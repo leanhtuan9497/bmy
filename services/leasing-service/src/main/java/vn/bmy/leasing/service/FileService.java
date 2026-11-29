@@ -19,9 +19,11 @@ import vn.bmy.common.files.FilesProperties;
 import vn.bmy.common.files.PresignedUpload;
 import vn.bmy.common.files.UploadPolicy;
 import vn.bmy.leasing.dto.UploadTicketResponse;
+import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.entity.FileStatus;
 import vn.bmy.leasing.entity.StoredFile;
+import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.StoredFileRepository;
 
 /** Tệp đính kèm: xin đường tải lên, báo xong, tải xuống, xóa. Mọi lời gọi kho đi qua {@link FileStorage}. */
@@ -29,6 +31,7 @@ import vn.bmy.leasing.repository.StoredFileRepository;
 public class FileService {
 
     public static final String KIND_ID_PHOTO = "id-photo";
+    public static final String KIND_CONTRACT_FILE = "contract-file";
 
     /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ tải xong. */
     static final int MAX_ID_PHOTOS = 6;
@@ -38,9 +41,11 @@ public class FileService {
     private final UploadPolicy policy;
     private final FilesProperties properties;
     private final TenantService tenants;
+    private final ContractRepository contracts;
 
     public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
-            FilesProperties properties, TenantService tenants) {
+            FilesProperties properties, TenantService tenants, ContractRepository contracts) {
+        this.contracts = contracts;
         this.repository = repository;
         this.storage = storage;
         this.policy = policy;
@@ -137,11 +142,32 @@ public class FileService {
                 () -> new DomainException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "Không tìm thấy tệp"));
     }
 
-    /** Chủ thể phải tồn tại. Chỗ mở rộng: việc 11 thêm nhánh CONTRACT (hợp đồng) khi có bảng hợp đồng. */
+    /** Tệp đã tải xong của hợp đồng (mọi trạng thái hợp đồng); không có hợp đồng: 404 {@code CONTRACT_NOT_FOUND}. */
+    @Transactional(readOnly = true)
+    public List<StoredFile> attachedOfContract(UUID contractId) {
+        findContractStatus(contractId);
+        return attachedOf(FileOwnerType.CONTRACT, contractId);
+    }
+
+    /**
+     * Chủ thể phải tồn tại. Hợp đồng: 404 {@code CONTRACT_NOT_FOUND} khi không có, 409 {@code CONTRACT_CANCELLED} khi
+     * đã hủy; mọi trạng thái khác đính tệp được (Q-49).
+     */
     private void requireOwner(FileOwnerType ownerType, UUID ownerId) {
         switch (ownerType) {
             case TENANT -> tenants.get(ownerId);
-            case CONTRACT -> throw new IllegalArgumentException("Chưa hỗ trợ tệp của hợp đồng (việc 11)");
+            case CONTRACT -> {
+                if (findContractStatus(ownerId) == ContractStatus.CANCELLED) {
+                    throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_CANCELLED",
+                            "Hợp đồng đã hủy, không đính thêm tệp");
+                }
+            }
         }
+    }
+
+    private ContractStatus findContractStatus(UUID contractId) {
+        return contracts.findById(contractId).orElseThrow(
+                () -> new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"))
+                .getStatus();
     }
 }

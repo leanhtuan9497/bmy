@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+import vn.bmy.leasing.dto.AttachmentRequest;
+import vn.bmy.leasing.dto.AttachmentResponse;
 import vn.bmy.leasing.dto.ContractActivateRequest;
 import vn.bmy.leasing.dto.ContractActivationResponse;
 import vn.bmy.leasing.dto.ContractCancelRequest;
@@ -36,9 +38,12 @@ import vn.bmy.leasing.dto.RentPeriodAddedResponse;
 import vn.bmy.leasing.dto.RentPeriodRequest;
 import vn.bmy.leasing.dto.ResidenceRequest;
 import vn.bmy.leasing.dto.ShortenRequest;
+import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.service.ActivationService;
 import vn.bmy.leasing.service.ContractService;
+import vn.bmy.leasing.service.FileService;
 import vn.bmy.leasing.service.FirstInvoice;
 import vn.bmy.leasing.service.FirstInvoicePreviewService;
 
@@ -55,12 +60,29 @@ public class ContractController {
     private final ContractService service;
     private final FirstInvoicePreviewService previews;
     private final ActivationService activations;
+    private final FileService files;
 
     public ContractController(ContractService service, FirstInvoicePreviewService previews,
-            ActivationService activations) {
+            ActivationService activations, FileService files) {
+        this.files = files;
         this.service = service;
         this.previews = previews;
         this.activations = activations;
+    }
+
+    /** Xin đường tải lên một tệp của hợp đồng (Q-49); báo xong và tải xuống qua {@code /v1/files/{id}/...}. */
+    @PostMapping("/{id}/attachments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public UploadTicketResponse requestAttachment(@PathVariable UUID id,
+            @Validated @RequestBody AttachmentRequest request) {
+        return files.requestUpload(FileOwnerType.CONTRACT, id, FileService.KIND_CONTRACT_FILE, request.label(),
+                request.contentType(), request.sizeBytes());
+    }
+
+    /** Tệp đã tải xong của hợp đồng, theo thứ tự đính kèm. */
+    @GetMapping("/{id}/attachments")
+    public List<AttachmentResponse> attachments(@PathVariable UUID id) {
+        return files.attachedOfContract(id).stream().map(AttachmentResponse::of).toList();
     }
 
     @PostMapping

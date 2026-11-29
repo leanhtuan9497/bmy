@@ -4,6 +4,24 @@ Giữ dữ liệu gốc về chủ nhà, cơ sở, phòng và danh mục đồ �
 
 Gói gốc `vn.bmy.property`, cổng 8101, database `property_db`. Đường dẫn dịch vụ phục vụ là `/v1/...`; qua gateway là `/api/property/v1/...`.
 
+## Cấu trúc mã
+
+Chia gói theo tầng (từ 2026-11-29; trước đó chia theo nghiệp vụ `owner`, `property`, `unit`, `admin`, `error`). Mã nguồn ở `services/property-service/src/main/java/vn/bmy/property/`:
+
+| Gói | Chứa |
+|---|---|
+| `vn.bmy.property` | `PropertyServiceApplication` |
+| `controller` | bộ điều khiển REST: `OwnerController`, `PropertyController`, `UnitController`, `RepublishController` |
+| `service` | dịch vụ nghiệp vụ (giao dịch, khóa, phát sự kiện): `OwnerService`, `PropertyService`, `UnitService`, `RepublishService` |
+| `repository` | kho Spring Data: `OwnerRepository`, `PropertyRepository`, `UnitRepository` |
+| `entity` | thực thể JPA và enum: `Owner`, `OwnerKind`, `Property`, `PropertyKind`, `Unit`, `UnitKind`, `UnitItem` |
+| `dto` | kiểu vào ra của API: `OwnerRequest`, `OwnerResponse`, `PropertyRequest`, `PropertyResponse`, `UnitRequest`, `UnitResponse` (kèm bản ghi lồng `UnitResponse.Item`), `UnitItemRequest` |
+| `exception` | `ConcurrencyHandler` (409 `CONCURRENT_UPDATE`) |
+
+Hướng phụ thuộc: `controller` → `service` → `repository`, `entity`; `dto` và `entity` dùng lẫn nhau (thực thể nhận `…Request` trong hàm dựng và `apply`, `…Response.of` dựng từ thực thể). Các hàm dựng phản hồi `OwnerResponse.of`, `PropertyResponse.of`, `UnitResponse.of`, `UnitResponse.items` là `public` vì được gọi từ `controller` và `service`.
+
+Test đặt cùng gói với lớp chính nó kiểm: test API (`OwnerApiTest`, `PropertyApiTest`, `UnitApiTest`, `RepublishApiTest`) ở `controller`; test cuộc đua và nhất quán ở mức dịch vụ (`OwnerConcurrencyTest`, `PropertyKindRaceTest`, `RepublishConsistencyTest`) ở `service`; `ContextLoadsTest` ở gói gốc. Lớp nền test (`IntegrationTestBase`, `TestJwt`, `TestQueue`) lấy từ `libs/common` (`vn.bmy.common.test`).
+
 ## Chạy dịch vụ
 
 Cần PostgreSQL và RabbitMQ (xem `ha-tang.md`) và Keycloak (hoặc hai địa chỉ giả để khởi động):

@@ -2,6 +2,18 @@
 
 Module `services/gateway`, gói `vn.bmy.gateway`. Spring Cloud Gateway 5.1 (bản WebFlux, chạy trên Netty), cổng **8080**. Không dùng `libs/common` (thư viện đó dành cho dịch vụ servlet); gateway có bộ ghi lỗi problem+json riêng, cùng dạng.
 
+## Cấu trúc mã
+
+Chia gói theo tầng (từ 2026-11-29; trước đó mọi lớp nằm chung `vn.bmy.gateway`). Mã nguồn ở `services/gateway/src/main/java/vn/bmy/gateway/`:
+
+| Gói | Chứa |
+|---|---|
+| `vn.bmy.gateway` | `GatewayApplication` (bật `GatewayProperties`) |
+| `config` | `RouteConfig` (dựng route), `SecurityConfig` (hai chuỗi bảo mật, CORS), `GatewayProperties` (`bmy.gateway.*`) |
+| `exception` | `UpstreamErrorHandler` (lỗi kết nối, 404, 500 thành problem+json), `ProblemWriter` (ghi thân problem+json, giữ các mã lỗi) |
+
+`ProblemWriter` cùng `write`, `UNAUTHENTICATED`, `FORBIDDEN` là `public` vì `SecurityConfig` ở gói `config` dùng; các mã còn lại chỉ `UpstreamErrorHandler` dùng nên giữ phạm vi gói. Gateway không có controller, service hay repository. Test (`Gateway*Test`, `TestTokens`) ở gói gốc `vn.bmy.gateway`.
+
 ## Làm gì, không làm gì
 
 Làm:

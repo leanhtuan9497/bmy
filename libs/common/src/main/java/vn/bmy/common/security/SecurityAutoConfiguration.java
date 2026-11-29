@@ -22,6 +22,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.util.StringUtils;
 
+import jakarta.servlet.DispatcherType;
 import vn.bmy.common.error.Problems;
 
 /**
@@ -68,6 +69,8 @@ public class SecurityAutoConfiguration {
         AccessDeniedHandler accessDeniedHandler = problemAccessDeniedHandler();
 
         http.authorizeHttpRequests(requests -> requests
+                        // Lượt chuyển /error của bộ chứa servlet không bị đòi đăng nhập lần nữa (lỗi đã được quyết ở lượt đầu).
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health/**", "/public/**").permitAll()
                         .anyRequest().authenticated())
                 .csrf(AbstractHttpConfigurer::disable)

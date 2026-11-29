@@ -16,7 +16,6 @@ Chia gói theo tầng (từ 2026-11-29; trước đó chia theo nghiệp vụ `o
 | `repository` | kho Spring Data: `OwnerRepository`, `PropertyRepository`, `UnitRepository` |
 | `entity` | thực thể JPA và enum: `Owner`, `OwnerKind`, `Property`, `PropertyKind`, `Unit`, `UnitKind`, `UnitItem` |
 | `dto` | kiểu vào ra của API: `OwnerRequest`, `OwnerResponse`, `PropertyRequest`, `PropertyResponse`, `UnitRequest`, `UnitResponse` (kèm bản ghi lồng `UnitResponse.Item`), `UnitItemRequest` |
-| `exception` | `ConcurrencyHandler` (409 `CONCURRENT_UPDATE`) |
 
 Hướng phụ thuộc: `controller` → `service` → `repository`, `entity`; `dto` và `entity` dùng lẫn nhau (thực thể nhận `…Request` trong hàm dựng và `apply`, `…Response.of` dựng từ thực thể). Các hàm dựng phản hồi `OwnerResponse.of`, `PropertyResponse.of`, `UnitResponse.of`, `UnitResponse.items` là `public` vì được gọi từ `controller` và `service`.
 
@@ -271,6 +270,6 @@ Thân tin lấy từ cột `jsonb` của bảng chờ gửi nên có khoảng tr
 
 ## Khóa lạc quan
 
-Cột `version` (`@Version`) của `owner`, `property`, `unit` tăng 1 mỗi lần ghi thật. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException` (qua repository) hoặc `jakarta.persistence.OptimisticLockException` (khi `EntityManager.lock` ép tăng gặp số cũ); `ConcurrencyHandler` đổi cả hai thành 409 `CONCURRENT_UPDATE`. Handler này đặt `@Order(HIGHEST_PRECEDENCE)` vì `ProblemHandler` của thư viện bắt mọi `Exception` thành 500.
+Cột `version` (`@Version`) của `owner`, `property`, `unit` tăng 1 mỗi lần ghi thật. Hai giao dịch cùng sửa một bản ghi: giao dịch sau không khớp `version` và nhận `OptimisticLockingFailureException` (qua repository) hoặc `jakarta.persistence.OptimisticLockException` (khi `EntityManager.lock` ép tăng gặp số cũ); `ConcurrencyHandler` và `JpaOptimisticLockHandler` của `libs/common` đổi cả hai thành 409 `CONCURRENT_UPDATE` (dịch vụ không còn handler riêng; xem `docs/dich-vu/libs-common.md`, mục "Định dạng lỗi").
 
 Ngừng dùng chủ nhà hay cơ sở dùng khóa dòng (`for update`), nên hai lần ngừng dùng song song không xung đột: lần sau chờ, thấy đã ngừng, trả 200 và không phát thêm sự kiện.

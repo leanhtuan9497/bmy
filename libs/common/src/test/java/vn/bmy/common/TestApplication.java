@@ -1,10 +1,12 @@
 package vn.bmy.common;
 
+import java.io.IOException;
 import java.util.Map;
 
 import org.springframework.amqp.core.Declarables;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.persistence.OptimisticLockException;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -88,6 +92,22 @@ public class TestApplication {
         @GetMapping("/v1/echo")
         int echoSize(@RequestParam @Min(1) int size) {
             return size;
+        }
+
+        @GetMapping("/v1/stale")
+        String stale() {
+            throw new OptimisticLockingFailureException("phiên bản cũ");
+        }
+
+        @GetMapping("/v1/stale-jpa")
+        String staleJpa() {
+            throw new OptimisticLockException("phiên bản cũ");
+        }
+
+        /** Đi qua lượt chuyển {@code /error} của bộ chứa servlet, không qua bộ xử lý ngoại lệ của MVC. */
+        @GetMapping("/public/send-error")
+        void sendError(@RequestParam int status, HttpServletResponse response) throws IOException {
+            response.sendError(status);
         }
     }
 }

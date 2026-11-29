@@ -318,7 +318,7 @@ public class Owner extends Auditable { ... }
 
 ## Định dạng lỗi (`vn.bmy.common.error`)
 
-Mọi lỗi trả về `application/problem+json` (RFC 9457) có trường `code` ổn định. `ProblemHandler` (`@RestControllerAdvice`, tự cấu hình bởi `ProblemAutoConfiguration`) lo lỗi trong bộ điều khiển; bộ lọc bảo mật lo 401, 403 trước khi tới bộ điều khiển.
+Mọi lỗi trả về `application/problem+json` (RFC 9457) có trường `code` ổn định. `ProblemHandler` (`@RestControllerAdvice`, tự cấu hình bởi `ProblemAutoConfiguration`) lo lỗi trong bộ điều khiển; bộ lọc bảo mật lo 401, 403 trước khi tới bộ điều khiển; `ProblemErrorController` lo lỗi đi qua đường `/error` của bộ chứa servlet.
 
 ```json
 {"title":"Conflict","status":409,"detail":"Chủ nhà còn cơ sở đang hoạt động","instance":"/v1/owners/…/deactivate","code":"HAS_ACTIVE_CHILDREN"}
@@ -341,6 +341,7 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 | `UNAUTHENTICATED` | 401 | thiếu mã đăng nhập; mã sai, hết hạn, sai issuer; hoặc khách chưa đăng nhập gọi phương thức có `@PreAuthorize` |
 | `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò |
 | `NOT_FOUND` | 404 | không có đường dẫn |
+| `CONCURRENT_UPDATE` | 409 | hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan, `@Version`); người đến sau nhận mã này, `detail` "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại." |
 | `METHOD_NOT_ALLOWED` | 405 | đường dẫn không nhận phương thức HTTP này |
 | `NOT_ACCEPTABLE` | 406 | không trả được kiểu nội dung trong `Accept` |
 | `PAYLOAD_TOO_LARGE` | 413 | thân yêu cầu quá lớn |
@@ -351,6 +352,17 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 
 - `errors[].field` là tên trường của thân (`name`) hoặc tên tham số (`size`); `errors[].message` là thông điệp của bộ kiểm tra (hiện theo ngôn ngữ mặc định của Hibernate Validator).
 - `instance` là đường dẫn của yêu cầu. Không có `type` (nghĩa là `about:blank`).
+
+### Xung đột ghi (409 `CONCURRENT_UPDATE`)
+
+`ConcurrencyHandler` đổi `OptimisticLockingFailureException` (lỗi qua repository Spring Data) thành 409 `CONCURRENT_UPDATE`; `JpaOptimisticLockHandler` làm cùng việc cho `jakarta.persistence.OptimisticLockException` (lỗi của `EntityManager` gọi trực tiếp, như `lock()` ép tăng phiên bản). Cả hai là `@RestControllerAdvice` với `@Order(HIGHEST_PRECEDENCE)`, vì `ProblemHandler` bắt mọi `Exception` thành 500. `instance` là đường dẫn yêu cầu. `JpaOptimisticLockHandler` chỉ đăng ký khi có lớp JPA (`@ConditionalOnClass`), vì JPA là phụ thuộc `optional` của thư viện. Dịch vụ không cần viết handler riêng.
+
+### Đường `/error`
+
+Lỗi không đi qua bộ xử lý ngoại lệ của Spring MVC mà do bộ chứa servlet chuyển sang `/error` (như `response.sendError(n)`, hay lỗi sinh ra trước khi tới DispatcherServlet) trước đây ra JSON mặc định của Spring Boot, không có `code`. `ProblemErrorController` (ánh xạ `${server.error.path:/error}`) đọc `jakarta.servlet.error.status_code` và `jakarta.servlet.error.request_uri`, trả problem+json với `code = Problems.codeFor(status)` (403 sinh ra theo cách này là `FORBIDDEN`, mã lạ là `HTTP_<số>`), `detail` tiếng Việt chung (4xx: "Yêu cầu không hợp lệ hoặc không thực hiện được."; 5xx: "Máy chủ tạm thời không xử lý được yêu cầu. Vui lòng thử lại sau."), `instance` là đường dẫn gốc (không phải `/error`). Thiếu thuộc tính trạng thái thì coi là 500. Có bean này thì `BasicErrorController` của Spring Boot lùi lại (`ProblemAutoConfiguration` chạy trước `ErrorMvcAutoConfiguration`).
+
+- Bean tên `problemErrorController`, đúng tên mặc định của `@Controller` được quét: ứng dụng có quét gói `vn.bmy.common` (như ứng dụng thử) vẫn chỉ có một bean. Dùng `@RequestMapping` thay `@Controller` thì Spring MVC không nhận lớp là bộ điều khiển (Spring Framework 7), nên phải là `@Controller`.
+- Chuỗi lọc bảo mật cho phép lượt chuyển `DispatcherType.ERROR` (`permitAll`, đứng đầu): không thì lượt `/error` bị đòi đăng nhập lần nữa và mọi lỗi của đường `/public/**` thành 401.
 
 ## Hỗ trợ kiểm thử (jar phân loại `tests`)
 
@@ -443,10 +455,12 @@ class OwnerApiTest extends IntegrationTestBase {
 - `InboxCleanupIntegrationTest` (1 test): chỉ xóa dấu quá 30 ngày.
 - `SecurityIntegrationTest` (14 test): 7 test của brief (401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json) và thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã.
 - `ProblemHandlerIntegrationTest` (8 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết.
+- `ConcurrencyHandlerIntegrationTest` (2 test): `OptimisticLockingFailureException` và `jakarta.persistence.OptimisticLockException` đều thành 409 `CONCURRENT_UPDATE` có `detail` và `instance`.
+- `ErrorPathIntegrationTest` (2 test, máy chủ thật `RANDOM_PORT`, `HttpClient`): `response.sendError(418)` thành problem+json `HTTP_418` với `instance` là đường dẫn gốc; 503 thành `SERVICE_UNAVAILABLE` có `detail` tiếng Việt.
 - `SecurityAutoConfigurationTest` (4 test, không container): khởi động với hai địa chỉ mà không gọi chúng; thiếu `issuer-uri` hay `jwk-set-uri` thì không khởi động, lỗi nêu tên biến; không bật trong ứng dụng phản ứng.
 - `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test).
 - `RealTokenIntegrationTest` (7 test): chuỗi xác thực thật, không qua `TestJwt`. Mã JWT ký RS256 bằng khóa RSA thử, gửi trong `Authorization: Bearer`; bộ khóa công khai phục vụ từ một `HttpServer` của JDK trên cổng ngẫu nhiên (`jwk-set-uri`), `issuer-uri` là chuỗi cố định không bao giờ được gọi. Kiểm: mã `ADMIN` sửa được cấu hình; mã `STAFF` bị 403 khi sửa, 200 khi đọc; `CurrentUser` đọc từ mã thật; `iss` khác → 401; hết hạn → 401; ký bằng khóa khác → 401; khóa được tải từ địa chỉ thử. Bỏ cách nối `JwtAuthenticationConverter` thì test `ADMIN` hỏng (403).
 - `AuditIntegrationTest` (3 test): tạo điền đủ bốn cột từ `sub`; không có người dùng thì `system`; sửa chỉ đổi `updated_*`. Thực thể thử `AuditedThing` (bảng `audited_thing` ở migration `V1` của ứng dụng thử).
-- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/boom`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`.
+- Các đường dẫn thử (`/v1/ping`, `/v1/config`, `/v1/boom`, `/v1/stale`, `/v1/stale-jpa`, `/public/send-error`, `/public/hello`...) nằm trong `TestApplication.TestEndpoints`.
 
 Cần Docker đang chạy.

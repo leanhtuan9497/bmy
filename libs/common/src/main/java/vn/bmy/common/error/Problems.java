@@ -37,6 +37,8 @@ public final class Problems {
     public static final String PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE";
     /** 415: kiểu nội dung của thân yêu cầu không được nhận (tiêu đề {@code Content-Type}). */
     public static final String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
+    /** 409: hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan); người đến sau nhận mã này. */
+    public static final String CONCURRENT_UPDATE = "CONCURRENT_UPDATE";
     /** 503: tạm thời không phục vụ được. */
     public static final String SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
     /** 500: lỗi không lường trước ở máy chủ; nguyên nhân chỉ ghi log. */
@@ -58,6 +60,11 @@ public final class Problems {
     public static ProblemDetail unauthenticated() {
         return of(HttpStatus.UNAUTHORIZED, UNAUTHENTICATED,
                 "Cần đăng nhập: thiếu mã đăng nhập, hoặc mã không hợp lệ hay đã hết hạn.");
+    }
+
+    /** 409 {@code CONCURRENT_UPDATE}. */
+    public static ProblemDetail concurrentUpdate() {
+        return of(HttpStatus.CONFLICT, CONCURRENT_UPDATE, "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại.");
     }
 
     /** 403 {@code FORBIDDEN}. */

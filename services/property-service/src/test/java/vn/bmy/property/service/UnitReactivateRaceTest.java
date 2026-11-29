@@ -145,8 +145,10 @@ class UnitReactivateRaceTest extends IntegrationTestBase {
 
     /**
      * Hai lần dùng lại cùng một phòng: lần đầu dừng sau khi giữ khóa chia sẻ trên cơ sở; lần sau chạy hết và xác nhận.
-     * Lần đầu chạy tiếp phải đọc lại phòng dưới khóa dòng, thấy phòng đã dùng lại và trả 200 không ghi, không sự kiện
-     * (như khi gọi lại lúc phòng đang dùng), thay vì 409 {@code CONCURRENT_UPDATE} vì bản phòng đã cũ.
+     * Lần đầu chạy tiếp, đọc lại phòng ({@code refresh} có khóa) sau khi lần sau đã xác nhận, nên thấy phòng đã dùng lại
+     * và trả 200 không ghi, không sự kiện (như khi gọi lại lúc phòng đang dùng). Thứ tự này do test ép nên kết quả cố
+     * định. Trong cuộc đua thật, Hibernate đọc phòng rồi mới khóa, nên bên thua cũng có thể nhận 409
+     * {@code CONCURRENT_UPDATE} (lần kia xác nhận giữa hai câu); điều luôn đúng là không bao giờ có hai sự kiện.
      */
     @Test void concurrentReactivationOfSameUnitIsBoth200WithOneEvent() throws Exception {
         String property = createProperty(createOwner(), "APARTMENT_BUILDING");

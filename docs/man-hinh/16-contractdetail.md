@@ -74,12 +74,13 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 - Rút ngắn sớm hơn ngày cho phép: API trả 409 `END_DATE_TOO_EARLY`, câu báo nêu ngày sớm nhất được phép; kết thúc sớm hơn nữa thì báo trả phòng.
 - Ngày áp dụng giá không phải ngày đầu tháng tiền thuê: API trả 400 `RENT_PERIOD_NOT_MONTH_START`, câu báo nêu hai ngày hợp lệ gần nhất; giao diện nên cho chọn một trong hai.
 - Người khác vừa sửa hợp đồng: mọi lệnh sửa gửi kèm số phiên bản đang xem, lệch thì 409 `CONCURRENT_UPDATE`; tải lại hợp đồng rồi làm lại (Q-41).
+- Hợp đồng đã qua ngày kết thúc mà chưa xử lý: gia hạn tới ngày trước hôm nay bị từ chối (409 `END_DATE_TOO_EARLY`, câu báo nêu hôm nay; gia hạn tới đúng hôm nay được); rút ngắn bị từ chối với câu "Hợp đồng đã qua ngày kết thúc: gia hạn hoặc báo trả phòng."
+- Tài chính hoặc Bảo trì không trả lời: phần của dịch vụ đó ghi "không tải được", các phần khác vẫn hiện (đề xuất).
+- Không đủ quyền: nhân viên (`STAFF`) thêm giai đoạn giá, sửa lịch đóng tiền hay ghi đè phí của hợp đồng đang chạy nhận 403 (Q-39); giao diện nên ẩn hoặc khóa các thao tác đó với nhân viên.
 
 ## Trạng thái API (kế hoạch 2b, việc 10)
 
 Đã có (`docs/dich-vu/leasing-service.md`, mục "Sửa hợp đồng đang chạy"): xem hợp đồng, gia hạn (`/extend`), rút ngắn (`/shorten`), thêm giai đoạn giá (`/rent-periods`, trả kèm `affectedReceivables`), sửa lịch đóng tiền (`/payment-schedule`), ghi đè phí (`/fee-overrides`), người ở cùng (`/occupants`), tạm trú (`/residence`). Chưa có: kiểm trước lịch phòng khi gia hạn (khối gia hạn chỉ biết kết quả lúc lưu), báo trả phòng, biên bản, tệp hợp đồng, phụ lục từ mẫu, cọc bổ sung, hóa đơn (Tài chính), đường link báo sự cố.
-- Tài chính hoặc Bảo trì không trả lời: phần của dịch vụ đó ghi "không tải được", các phần khác vẫn hiện (đề xuất).
-- Không đủ quyền: không áp dụng ở phần 1.
 
 ## Điểm còn mở
 

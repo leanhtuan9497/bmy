@@ -2,6 +2,6 @@
 org.springframework.boot.sql.init.dependency.DatabaseInitializerDetector=\
 vn.bmy.common.db.CommonMigrationAutoConfiguration$CommonMigrationDatabaseInitializerDetector
 
-# Mặc định log: tắt SqlExceptionHelper của Hibernate (không để lộ dữ liệu dòng trong log).
+# Mặc định log: tắt logger org.hibernate.orm.jdbc.error (SqlExceptionHelper của Hibernate ghi qua nó; không để lộ dữ liệu dòng trong log).
 org.springframework.boot.EnvironmentPostProcessor=\
 vn.bmy.common.logging.QuietSqlLoggingPostProcessor

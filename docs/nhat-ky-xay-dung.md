@@ -535,3 +535,13 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 **Quyết định:** không có.
 **Khác với kế hoạch:** không.
 **Còn treo:** không.
+
+## Kế hoạch 2b, việc 3: lịch đóng tiền, tháng tiền thuê và phép chia ngày (2026-11-29)
+**Đã làm:** leasing-service, Java thuần (không Spring, không database): gói `entity` có `PaymentSchedule` (record, hàm dựng kiểm tổ hợp; `DEFAULT` = ngày cố định, ngày 5, trả trước, phát hành 26; `suggestedIssueDay`), `ScheduleKind` (`FIXED_DAY`, `START_DAY`), `RentTiming` (`PREPAID`, `POSTPAID`); gói `service` có `RentMonth` (record, `days()`), `RentCalendar` (`monthContaining`, `next`, `dueDateFor`, `issueDateFor`, `periodMonthFor`) và `Proration` (`prorate`, `daysInclusive`). Theo Q-01…Q-04, Q-11. Tài liệu: `leasing-service.md` (mục "Lịch đóng tiền": bảng bốn tổ hợp, ba bước ánh xạ kèm ví dụ).
+**Cách chạy và kiểm:** test viết trước, đỏ (lỗi biên dịch: các lớp chưa có). Sau khi làm: `./mvnw -pl services/leasing-service -am verify -Dtest='RentCalendarTest,ProrationTest,PaymentScheduleTest' -Dsurefire.failIfNoSpecifiedTests=false`: `PaymentScheduleTest` 4, `ProrationTest` 6, `RentCalendarTest` 9 xanh. `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 49 test xanh. Mọi số trong test lấy từ ví dụ của tài liệu quyết định (P.401 4 967 742, P.304 3 250 000, tháng 2/2027 3 000 000, Q-23, Q-24, Q-29; ba ví dụ kỳ 11 của Q-04; hạn 05/03/2027 → 26/02; dãy bắt đầu 31/01/2027 của Q-03). `everyDayBelongsToExactlyOneRentMonth` quét 800 ngày cho bốn lịch (cả hai kiểu, cả trả trước và trả sau) × bốn ngày bắt đầu (29, 30, 31/01/2027 và 31/12/2027, qua tháng 2 năm nhuận 2028): mỗi ngày ở đúng một tháng tiền thuê, các tháng nối liền, hạn đóng rơi vào các tháng dương lịch liên tiếp.
+**Quyết định:**
+- `prorate` tính `(monthly × days × 2 + dim) ÷ (2 × dim)` bằng `Math.multiplyExact`/`addExact`; tràn `long` thì tính lại bằng `BigInteger` (kết quả vẫn phải vừa `long`). Test của brief (900 tỷ × 30 ÷ 31) không tràn, nên thêm `fallsBackToExactArithmeticWhenLongWouldOverflow` để nhánh `BigInteger` có test.
+- `prorate` cũng từ chối `daysInMonth` < 1 và tiền âm; `daysInclusive` từ chối `to` trước `from`; `periodMonthFor` từ chối ngày đọc ngoài 1–28 (Q-10). `dueDay = 0` có hằng `PaymentSchedule.END_OF_MONTH`.
+- `RentMonth.index` = 0 cho tháng chứa ngày bắt đầu (cả hai kiểu lịch), âm với ngày trước đó; `next` dựng lại từ `index + 1` nên `START_DAY` luôn tính từ ngày bắt đầu gốc.
+**Khác với kế hoạch:** thêm test ngoài brief: `PaymentScheduleTest.defaultIsFixedDay5PrepaidIssue26`, `acceptsValidCombinations`; `ProrationTest.fallsBackToExactArithmeticWhenLongWouldOverflow`, `daysInclusiveCountsBothEnds`; `RentCalendarTest.startDayPostpaidDueIsStartOfNextRentMonth`.
+**Còn treo:** không.

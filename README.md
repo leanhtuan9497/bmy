@@ -1,6 +1,6 @@
 # BMY: hệ thống quản lý cho thuê lưu trú
 
-Hệ thống tự xây để vận hành nhà cho thuê (apartment cho thuê dài hạn, villa cho thuê nguyên căn). Backend Java, các dịch vụ trao đổi sự kiện qua RabbitMQ; đi vào qua một gateway. Hiện có: thư viện chung, `property-service` (chủ nhà, cơ sở, phòng, đồ đạc) và `gateway`.
+Hệ thống tự xây để vận hành nhà cho thuê (apartment cho thuê dài hạn, villa cho thuê nguyên căn). Backend Java, các dịch vụ trao đổi sự kiện qua RabbitMQ; đi vào qua một gateway. Hiện có: thư viện chung, `property-service` (chủ nhà, cơ sở, phòng, đồ đạc), khung `leasing-service` (chưa có nghiệp vụ) và `gateway`.
 
 ## Phiên bản
 
@@ -30,7 +30,7 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 ## Yêu cầu máy
 
 - Docker Desktop (hoặc Docker Engine) có Compose 2.20 trở lên. Đã chạy với Docker 29.8, Compose 5.5.
-- Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, hai dịch vụ) có tổng giới hạn 4,5 GB (4 608 MiB); cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
+- Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, ba dịch vụ) có tổng giới hạn 5 GB (5 120 MiB); cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
 - JDK 25 để dựng và chạy test ngoài Docker (`JAVA_HOME` trỏ tới JDK 25). Không cần cài Maven.
 - Bash và curl để chạy `infra/smoke.sh` (trên Windows: Git Bash).
 
@@ -74,7 +74,7 @@ Mọi cổng chỉ mở trên `127.0.0.1`.
 | 9090 | Prometheus | số đo |
 | 4318 | bộ thu OpenTelemetry | OTLP qua HTTP, cho dịch vụ chạy từ IDE |
 
-`property-service` (8101) không mở ra máy khi chạy trong Docker; gọi qua gateway.
+`property-service` (8101) và `leasing-service` (8102) không mở ra máy khi chạy trong Docker; gọi qua gateway.
 
 ## Lấy mã đăng nhập thử
 
@@ -98,6 +98,6 @@ Mã hết hạn sau 5 phút.
 | `CLAUDE.md` | tóm tắt dự án, quyết định đã chốt, quy ước |
 | `docs/superpowers/specs/` | bản thiết kế (nguồn sự thật) |
 | `docs/superpowers/plans/` | kế hoạch xây từng phần |
-| `docs/dich-vu/` | tài liệu từng phần đã xây: `ha-tang.md` (Docker Compose, theo dõi, kiểm tra từ đầu đến cuối), `libs-events.md`, `libs-common.md`, `property-service.md`, `gateway.md` |
+| `docs/dich-vu/` | tài liệu từng phần đã xây: `ha-tang.md` (Docker Compose, theo dõi, kiểm tra từ đầu đến cuối), `libs-events.md`, `libs-common.md`, `property-service.md`, `gateway.md`, `leasing-service.md` |
 | `docs/nhat-ky-xay-dung.md` | nhật ký xây dựng: đã làm gì, quyết định, việc còn treo |
 | `docs/research/`, `docs/architecture/`, `docs/ui-mockups/` | nghiên cứu, sơ đồ kiến trúc, giao diện phác |

@@ -41,6 +41,40 @@ services:
       retries: 12
       start_period: 60s
 
+  leasing-service:
+    build:
+      context: ..
+      dockerfile: services/leasing-service/Dockerfile
+    image: bmy/leasing-service:dev
+    mem_limit: 512m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/leasing_db
+      LEASING_DB_PASSWORD: ${LEASING_DB_PASSWORD:?}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      BMY_ISSUER_URI: http://localhost:8081/realms/bmy
+      BMY_JWK_SET_URI: http://keycloak:8080/realms/bmy/protocol/openid-connect/certs
+      BMY_OTLP_ENABLED: "true"
+      BMY_OTLP_URL: http://otel-collector:4318
+    # Không mở cổng ra máy: mọi lời gọi đi qua gateway.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8102/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
   gateway:
     build:
       context: ..
@@ -61,6 +95,7 @@ services:
       BMY_ISSUER_URI: http://localhost:8081/realms/bmy
       BMY_JWK_SET_URI: http://keycloak:8080/realms/bmy/protocol/openid-connect/certs
       BMY_PROPERTY_URL: http://property-service:8101
+      BMY_LEASING_URL: http://leasing-service:8102
       BMY_WEB_ORIGIN: ${BMY_WEB_ORIGIN:-http://localhost:5173}
       BMY_OTLP_ENABLED: "true"
       BMY_OTLP_URL: http://otel-collector:4318

@@ -51,7 +51,7 @@ Bảng dịch vụ nằm trong `application.yml`, khóa `bmy.gateway.services`; 
 | Tên | Biến môi trường | Bắt buộc |
 |---|---|---|
 | `property` | `BMY_PROPERTY_URL` | có |
-| `leasing` | `BMY_LEASING_URL` | không |
+| `leasing` | `BMY_LEASING_URL` | không (Compose đặt `http://leasing-service:8102`) |
 | `finance` | `BMY_FINANCE_URL` | không |
 | `notification` | `BMY_NOTIFICATION_URL` | không |
 | `maintenance` | `BMY_MAINTENANCE_URL` | không |
@@ -130,6 +130,7 @@ Chỉ mở `health` (`/actuator/health`, không cần mã). Các đường khác
 export BMY_ISSUER_URI=http://localhost:8081/realms/bmy
 export BMY_JWK_SET_URI=http://localhost:8081/realms/bmy/protocol/openid-connect/certs
 export BMY_PROPERTY_URL=http://localhost:8101
+export BMY_LEASING_URL=http://localhost:8102   # tùy chọn, khi chạy leasing-service từ IDE
 export BMY_WEB_ORIGIN=http://localhost:5173
 ./mvnw -pl services/gateway spring-boot:run
 ```

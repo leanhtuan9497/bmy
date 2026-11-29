@@ -81,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
-          for svc in property-service gateway; do
+          for svc in property-service leasing-service gateway; do
             image="ghcr.io/${owner}/bmy-${svc}"
             docker build -f "services/${svc}/Dockerfile" -t "${image}:${SHA}" -t "${image}:main" .
             docker push "${image}:${SHA}"

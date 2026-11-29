@@ -5,7 +5,7 @@ Docker Compose cho máy phát triển và CI. Không dùng cho máy chủ thật
 | Tệp | Có gì |
 |---|---|
 | `infra/docker-compose.infra.yml` | hạ tầng: PostgreSQL, RabbitMQ, Keycloak, MinIO và bộ theo dõi (bộ thu OpenTelemetry, Tempo, Prometheus, Grafana) |
-| `infra/docker-compose.yml` | cả cụm: `include` tệp hạ tầng, thêm `property-service` và `gateway` |
+| `infra/docker-compose.yml` | cả cụm: `include` tệp hạ tầng, thêm `property-service`, `leasing-service` và `gateway` |
 
 Cả hai tệp cùng tên dự án `bmy`, nên dùng chung container và volume.
 
@@ -24,11 +24,12 @@ Mọi cổng chỉ mở trên `127.0.0.1`, không mở ra mạng ngoài.
 | prometheus | `prom/prometheus:v3.16.0` | 9090 | 256m | Nhận số đo qua OTLP (`--web.enable-otlp-receiver`), giữ 7 ngày. |
 | grafana | `grafana/grafana:13.3.2` | 3000 | 384m | Nguồn dữ liệu Tempo và Prometheus cài sẵn (`infra/grafana/datasources.yaml`). Vào thẳng không đăng nhập (chỉ máy phát triển). |
 | property-service | dựng từ `services/property-service/Dockerfile` | không mở | 512m | Gọi qua gateway. |
+| leasing-service | dựng từ `services/leasing-service/Dockerfile` | không mở | 512m | Gọi qua gateway. Cổng trong mạng Docker: 8102. |
 | gateway | dựng từ `services/gateway/Dockerfile` | 8080 | 512m | Cổng vào duy nhất của API. |
 
 Mỗi dịch vụ có `mem_limit` và `TZ=Asia/Ho_Chi_Minh`. Có `healthcheck` trừ bộ thu và Tempo (ảnh không có shell để chạy lệnh kiểm).
 
-Tổng giới hạn bộ nhớ hiện tại là 4,5 GB (4 608 MiB: hạ tầng 3 584 MiB, hai dịch vụ 1 024 MiB; cộng từ `mem_limit` của hai tệp Compose). Khi đủ năm dịch vụ (mỗi dịch vụ 512m) khoảng 6,5 GB, trong khoảng 6 đến 7,5 GB mà thiết kế ước (mục 6.8). Đo lúc vừa chạy smoke: Keycloak ~650 MB, property-service ~310 MB, gateway ~230 MB, Grafana ~235 MB, các thành phần khác dưới 120 MB.
+Tổng giới hạn bộ nhớ hiện tại là 5 GB (5 120 MiB: hạ tầng 3 584 MiB, ba dịch vụ 1 536 MiB; cộng từ `mem_limit` của hai tệp Compose). Khi đủ năm dịch vụ (mỗi dịch vụ 512m) khoảng 6,5 GB, trong khoảng 6 đến 7,5 GB mà thiết kế ước (mục 6.8). Đo lúc vừa chạy smoke: Keycloak ~650 MB, property-service ~310 MB, gateway ~230 MB, Grafana ~235 MB, các thành phần khác dưới 120 MB.
 
 ## Biến môi trường (`infra/.env`, không đưa vào git)
 
@@ -73,16 +74,17 @@ Dockerfile dựng hai giai đoạn, ngữ cảnh là thư mục gốc kho mã (c
 
 `.dockerignore` ở thư mục gốc loại `.env`, `.git`, `target/`, `.superpowers/`, `docs/`, `infra/`, `image.png` khỏi ngữ cảnh dựng. Ảnh không chứa bí mật; mật khẩu đi vào bằng biến môi trường lúc chạy.
 
-Hai dịch vụ chờ PostgreSQL, RabbitMQ và Keycloak `healthy` rồi mới khởi động. Healthcheck gọi `/actuator/health` (bằng `wget` có sẵn trong ảnh Alpine). Biến môi trường:
+Các dịch vụ ứng dụng chờ PostgreSQL, RabbitMQ và Keycloak `healthy` rồi mới khởi động. Healthcheck gọi `/actuator/health` (bằng `wget` có sẵn trong ảnh Alpine). Biến môi trường:
 
-| Biến | property-service | gateway |
+| Biến | property-service, leasing-service | gateway |
 |---|---|---|
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres:5432/property_db` | |
-| `PROPERTY_DB_PASSWORD` | từ `.env` | |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://postgres:5432/<tên>_db` (`property_db`, `leasing_db`) | |
+| `PROPERTY_DB_PASSWORD`, `LEASING_DB_PASSWORD` | mỗi dịch vụ lấy mật khẩu của mình từ `.env` | |
 | `SPRING_RABBITMQ_HOST`, `_USERNAME`, `_PASSWORD` | `rabbitmq`, từ `.env` | |
 | `BMY_ISSUER_URI` | `http://localhost:8081/realms/bmy` | như bên trái |
 | `BMY_JWK_SET_URI` | `http://keycloak:8080/realms/bmy/protocol/openid-connect/certs` | như bên trái |
 | `BMY_PROPERTY_URL` | | `http://property-service:8101` |
+| `BMY_LEASING_URL` | | `http://leasing-service:8102` |
 | `BMY_WEB_ORIGIN` | | từ `.env`, mặc định `http://localhost:5173` |
 | `BMY_OTLP_ENABLED`, `BMY_OTLP_URL` | `true`, `http://otel-collector:4318` | như bên trái |
 

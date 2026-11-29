@@ -22,6 +22,7 @@
         <module>libs/events</module>
         <module>libs/common</module>
         <module>services/property-service</module>
+        <module>services/leasing-service</module>
         <module>services/gateway</module>
     </modules>
 

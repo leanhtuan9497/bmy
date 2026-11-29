@@ -32,6 +32,10 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * kiểm, nên tên miền {@code .invalid} (không bao giờ phân giải) không bị gọi lúc khởi động. Chúng là thuộc tính của
  * {@code @SpringBootTest} (độ ưu tiên thấp hơn {@code @DynamicPropertySource}), để một lớp test con trỏ
  * {@code jwk-set-uri} tới máy chủ khóa thử của nó được.
+ *
+ * <p>Không được tắt {@code spring.test.context.cache.pause}: nhiều test dựa vào việc Spring Framework 7 tạm dừng các
+ * context đang nằm trong bộ đệm mà không dùng. Các hàng đợi bền ({@code test.copy}, {@code leasing.property-copy}) có
+ * listener ở mọi context; nếu context không dùng vẫn chạy, listener của nó giành tin của test đang chạy.
  */
 @SpringBootTest(properties = {
         "bmy.outbox.relay-enabled=false",

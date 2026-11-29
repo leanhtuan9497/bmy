@@ -51,7 +51,7 @@ management:
 
 bmy:
   gateway:
-    # Tên dịch vụ → địa chỉ gốc. Mỗi tên có route /api/<tên>/** và /public/<tên>/**.
+    # Tên dịch vụ → địa chỉ gốc. Mỗi tên có route /api/<tên>/v<số>/** và /public/<tên>/**.
     # Địa chỉ trống thì không có route (404 ROUTE_NOT_FOUND). Thêm dịch vụ: thêm một dòng ở đây.
     services:
       property: ${BMY_PROPERTY_URL:}

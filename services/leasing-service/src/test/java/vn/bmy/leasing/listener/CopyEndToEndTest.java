@@ -78,9 +78,13 @@ class CopyEndToEndTest extends IntegrationTestBase {
      */
     @AfterEach
     void restoreQueuesAndListeners() {
-        rabbitAdmin.initialize();
-        if (!listeners.isRunning()) {
-            listeners.start();
+        // Khai lại lỗi thì vẫn bật lại listener: context dùng chung cho các lớp test sau.
+        try {
+            rabbitAdmin.initialize();
+        } finally {
+            if (!listeners.isRunning()) {
+                listeners.start();
+            }
         }
     }
 

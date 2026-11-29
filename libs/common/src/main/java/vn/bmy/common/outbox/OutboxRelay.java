@@ -165,12 +165,17 @@ public class OutboxRelay {
 
     /** Tăng số lần thử và ghi lý do, trong giao dịch của lượt; lượt sau thử lại từ dòng này. */
     private void recordFailure(PendingEvent event, String reason) {
-        String error = reason.length() > MAX_ERROR_LENGTH ? reason.substring(0, MAX_ERROR_LENGTH) : reason;
+        String error = truncateError(reason);
         int attempts = event.attempts() + 1;
         jdbcTemplate.update("update outbox_event set attempts = attempts + 1, last_error = ? where id = ?",
                 error, event.id());
         log.error("Gửi sự kiện {} ({}) thất bại lần thứ {}, sẽ thử lại ở lượt sau: {}",
                 event.id(), event.routingKey(), attempts, error);
+    }
+
+    /** Cắt lý do lỗi còn tối đa {@value #MAX_ERROR_LENGTH} ký tự cho cột {@code last_error}. */
+    static String truncateError(String reason) {
+        return reason.length() > MAX_ERROR_LENGTH ? reason.substring(0, MAX_ERROR_LENGTH) : reason;
     }
 
     private record PendingEvent(UUID id, String routingKey, String payload, int attempts) {

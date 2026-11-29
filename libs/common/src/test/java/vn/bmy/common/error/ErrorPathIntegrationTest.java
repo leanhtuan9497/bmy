@@ -47,6 +47,16 @@ class ErrorPathIntegrationTest extends IntegrationTestBase {
         assertThat(body.get("instance").asText()).isEqualTo("/public/send-error");
     }
 
+    /** {@code /error} chỉ mở cho lượt chuyển nội bộ của bộ chứa servlet; gọi thẳng mà không đăng nhập thì 401. */
+    @Test
+    void directAnonymousErrorPathIs401() throws Exception {
+        var r = get("/error");
+        assertThat(r.statusCode()).isEqualTo(401);
+        assertThat(r.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(v -> assertThat(v).startsWith("application/problem+json"));
+        assertThat(EventJson.mapper().readTree(r.body()).get("code").asText()).isEqualTo("UNAUTHENTICATED");
+    }
+
     @Test
     void serviceUnavailableViaErrorPathHasCode() throws Exception {
         var r = get("/public/send-error?status=503");

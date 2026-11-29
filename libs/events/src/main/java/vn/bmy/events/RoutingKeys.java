@@ -10,6 +10,9 @@ public final class RoutingKeys {
     public static final String UNIT_UPSERTED = "property.unit.upserted.v1";
     public static final String UNIT_ITEMS_REPLACED = "property.unit-items.replaced.v1";
 
+    public static final String CONTRACT_UPSERTED = "leasing.contract.upserted.v1";
+    public static final String RECEIVABLE_CALCULATED = "leasing.receivable.calculated.v1";
+
     private RoutingKeys() {
     }
 }

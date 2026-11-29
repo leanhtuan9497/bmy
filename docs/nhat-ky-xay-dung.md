@@ -528,3 +528,10 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 **Quyết định:** đặt mức cho logger `org.hibernate.orm.jdbc.error`, không phải tên lớp `SqlExceptionHelper` như kế hoạch viết: ở Hibernate 7 lớp đó ghi qua logger `org.hibernate.orm.jdbc.error` nên đặt theo tên lớp không có tác dụng (xác nhận qua log thật). Giao diện `EnvironmentPostProcessor` của Spring Boot 4.2.0 nằm ở `org.springframework.boot` (bản cũ `org.springframework.boot.env` đã bỏ).
 **Khác với kế hoạch:** tên logger như trên. Test not-null chèn bằng SQL gốc qua `EntityManager` (không qua `Owner`, vì `Owner` nhận `name` từ yêu cầu đã kiểm), phiên Hibernate vẫn là đường ghi log.
 **Còn treo:** không.
+
+## Kế hoạch 2b, việc 2: sự kiện của Cho thuê trong libs/events (2026-11-29)
+**Đã làm:** `vn.bmy.events.leasing.ContractUpserted` (kèm `Tenant`, `Residence`) và `ReceivableCalculated` (kèm `Line`), hằng số `RoutingKeys.CONTRACT_UPSERTED`, `RECEIVABLE_CALCULATED`, theo Q-34. Tài liệu: `libs-events.md` (mục sự kiện của leasing-service).
+**Cách chạy và kiểm:** test viết trước, đỏ (lớp chưa có, lỗi biên dịch). Sau khi làm: `LeasingEventsJsonTest` 4 test (khứ hồi qua `EventEnvelope`, `endDate` null, dấu tiếng Việt và ngày `2026-12-10`, tập khóa cấp một của `ContractUpserted`, routing key) xanh; `./mvnw -q -pl libs/events clean verify`.
+**Quyết định:** không có.
+**Khác với kế hoạch:** không.
+**Còn treo:** không.

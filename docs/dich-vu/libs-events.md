@@ -27,6 +27,15 @@ Thư viện thuần (artifact `vn.bmy:bmy-events`): không Spring, không phụ 
 | `UnitUpserted` | `property.unit.upserted.v1` | `unitId` | `unitId, propertyId, ownerId, code, name, kind (ROOM/WHOLE_VILLA), listedRentVnd, active` |
 | `UnitItemsReplaced` | `property.unit-items.replaced.v1` | `unitId` | `unitId, items[{name, quantity, condition}]` |
 
+## Sự kiện của leasing-service (gói `vn.bmy.events.leasing`)
+
+| Bản ghi | Routing key | aggregateId | Trường |
+|---|---|---|---|
+| `ContractUpserted` | `leasing.contract.upserted.v1` | `contractId` | `contractId, unitId, propertyId, ownerId, status (DRAFT/ACTIVE/NOTICE_GIVEN/DEPOSIT_PENDING/ENDED/CANCELLED), startDate, endDate, moveOutDate, tenant{tenantId, fullName, phone, email}, occupantCount, residence{status (NOT_REGISTERED/REGISTERED), registeredOn}` |
+| `ReceivableCalculated` | `leasing.receivable.calculated.v1` | `receivableId` | `receivableId, contractId, unitId, propertyId, ownerId, kind (FIRST/PERIOD/SETTLEMENT), periodId, periodMonth ("2026-11", null với FIRST và SETTLEMENT), calcNo, issueDate, dueDate, issueImmediately, voided, tenantName, unitName, reason, lines[{type, description, quantity, unitPriceVnd, amountVnd, periodFrom, periodTo, meterId, readingFrom, readingTo}]` |
+
+Loại dòng (`type`): RENT, DEPOSIT, DEPOSIT_TOPUP, ELECTRICITY, WATER, FIXED_FEE, PER_HEAD_FEE, ONE_OFF, DAMAGE, REFUND, PENALTY, ADJUSTMENT. Ngày là `LocalDate` (chuỗi `2026-12-10`), có thể `null`. `ContractUpserted` chỉ mang đúng tập khóa trên; test `LeasingEventsJsonTest` chặn việc thêm trường cá nhân (giấy tờ, ngày sinh...) về sau.
+
 `RoutingKeys.EXCHANGE = "bmy.events"`, `RoutingKeys.DEAD_LETTER_EXCHANGE = "bmy.events.dlx"`. Tiền tính bằng đồng (`long`).
 
 ## Quy tắc phiên bản cho bên nhận

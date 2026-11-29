@@ -64,6 +64,10 @@ Danh bạ khách đang ở: tìm một người theo tên, điện thoại hoặ
 - Nhập sai khi sửa (điện thoại, email, ngày): báo dưới ô nhập.
 - Không đủ quyền: không áp dụng ở phần 1.
 
+## Trạng thái API (kế hoạch 2b, việc 4)
+
+Đã có: thêm khách, tìm khách (tên, điện thoại; không có "phòng" vì chưa có hợp đồng), xem và sửa họ tên, điện thoại, email, số giấy tờ, ngày sinh, quốc tịch (`docs/dich-vu/leasing-service.md`, mục "Khách thuê"). Chưa có: ảnh giấy tờ (số ảnh luôn 0), tạm trú, hợp đồng, người ở cùng, công nợ, nhãn hồ sơ.
+
 ## Điểm còn mở
 
 - "Liên hệ khẩn cấp" có trên màn phác nhưng không có trong mục 7.2. Cần thêm vào mô hình hoặc bỏ khỏi màn.

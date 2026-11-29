@@ -545,3 +545,14 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 - `RentMonth.index` = 0 cho tháng chứa ngày bắt đầu (cả hai kiểu lịch), âm với ngày trước đó; `next` dựng lại từ `index + 1` nên `START_DAY` luôn tính từ ngày bắt đầu gốc.
 **Khác với kế hoạch:** thêm test ngoài brief: `PaymentScheduleTest.defaultIsFixedDay5PrepaidIssue26`, `acceptsValidCombinations`; `ProrationTest.fallsBackToExactArithmeticWhenLongWouldOverflow`, `daysInclusiveCountsBothEnds`; `RentCalendarTest.startDayPostpaidDueIsStartOfNextRentMonth`.
 **Còn treo:** không.
+
+## Kế hoạch 2b, việc 4: JPA trong leasing-service và khách thuê (2026-11-29)
+**Đã làm:** leasing-service thêm `spring-boot-starter-data-jpa` (`ddl-auto: validate`, `open-in-view: false`), driver PostgreSQL sang `compile`. Migration `V2__tenant.sql` (chỉ bảng `tenant`, theo R1; `stored_file` thuộc việc 5). `Tenant` (`extends Auditable`, `@Version`), `TenantRepository`, `TenantService`, `TenantController` (`/v1/tenants`), `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`. Tài liệu: `leasing-service.md` (mục "Khách thuê"), `man-hinh/23-tenants.md` (mục "Trạng thái API").
+**Cách chạy và kiểm:** `TenantApiTest` 9 test (tạo và dấu tiếng Việt, tìm không dấu/hoa thường/điện thoại, 409 bản cũ, sửa không đổi giữ phiên bản, 400 điện thoại, 404, 403, 401, log không có số giấy tờ và ngày sinh kể cả khi 400). `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 58 test xanh (49 cũ, bản sao dùng `JdbcTemplate` vẫn chạy với JPA).
+**Quyết định:**
+- `PUT` mang `version` trong thân; `TenantService.update` so sánh với phiên bản đang lưu và trả 409 `CONCURRENT_UPDATE` (Q-41). `version` bắt buộc chỉ khi sửa, bằng nhóm kiểm `TenantRequest.OnUpdate`.
+- Trang trả bằng `PagedModel` (cấu trúc JSON ổn định, tránh cảnh báo của Spring Data khi tuần tự hóa `PageImpl`): `{content, page{size, number, totalElements, totalPages}}`.
+- Số điện thoại lưu đã bỏ khoảng trắng, dấu chấm, gạch; `search_text` tính từ bản đó.
+- `idPhotos` = `[]`, `idPhotoCount` = 0 đến việc 5 (R2).
+**Khác với kế hoạch:** tên tệp migration `V2__tenant.sql` (R1). Test viết sau mã chứ không trước (nhìn thấy đỏ ở lần chạy đầu chỉ là lỗi JDK 21 trên máy, không phải đỏ của test).
+**Còn treo:** không.

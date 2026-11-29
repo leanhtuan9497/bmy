@@ -5,6 +5,10 @@ spring:
     url: jdbc:postgresql://localhost:5432/leasing_db
     username: leasing_db
     password: ${LEASING_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   security:
     oauth2:
       resourceserver:

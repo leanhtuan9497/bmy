@@ -38,7 +38,7 @@ Số liệu mẫu: xem mục 4 của [du-lieu-mau.md](du-lieu-mau.md).
 | Sửa tên, loại, chủ nhà, địa chỉ của cơ sở | Luôn được | Lưu; phát sự kiện "cơ sở được sửa" kèm số phiên bản mới | ADMIN |
 | Thêm phòng | Mã phòng chưa có trong cơ sở | Tạo phòng ở trạng thái đang dùng; phát sự kiện "phòng được tạo" | ADMIN |
 | Sửa phòng: tên, loại, tầng, diện tích, giá niêm yết | Luôn được | Lưu; phát sự kiện "phòng được sửa" | ADMIN |
-| Ngừng dùng phòng, hoặc dùng lại | Phòng không có hợp đồng đang chạy | Đổi trạng thái; phòng ngừng dùng không nhận hợp đồng mới | ADMIN |
+| Ngừng dùng phòng, hoặc dùng lại | Ngừng dùng: phòng không có hợp đồng "có hiệu lực" hay "đã báo kết thúc" (Q-47) | Đổi trạng thái; phòng ngừng dùng không nhận hợp đồng mới | ADMIN |
 | Chọn một phòng trong bảng | Luôn được | Khung bên phải hiện đồ đạc của phòng đó | ADMIN, STAFF |
 | Thêm, sửa, bỏ đồ đạc | Luôn được | Lưu; phát sự kiện "đồ đạc của phòng được thay" | ADMIN, STAFF |
 | Chép danh sách đồ đạc sang phòng khác | Có phòng đích | Thay danh sách của phòng đích bằng bản chép | ADMIN, STAFF |
@@ -50,7 +50,7 @@ Số liệu mẫu: xem mục 4 của [du-lieu-mau.md](du-lieu-mau.md).
 - Phòng có: mã, tên, loại, tầng, diện tích, giá thuê niêm yết, đang dùng hay ngừng (mục 7.1).
 - Đồ đạc của phòng là danh sách đơn giản: tên, số lượng, tình trạng (mục 7.1).
 - Villa là một đơn vị cho thuê duy nhất, cho thuê nguyên căn (mục 7.1, đã chốt).
-- Không ngừng dùng được phòng hoặc cơ sở đang có hợp đồng. Tài sản biết điều đó nhờ bản sao hợp đồng từ Cho thuê; bản sao có thể chậm vài giây, nên Cho thuê cũng từ chối kích hoạt hợp đồng trên phòng đã ngừng dùng (mục 6.8).
+- Không ngừng dùng được phòng hoặc cơ sở đang có hợp đồng ("có hiệu lực" hoặc "đã báo kết thúc"; nháp, "chờ xử lý cọc", đã kết thúc, đã hủy không chặn; Q-47). Tài sản biết điều đó nhờ bản sao hợp đồng từ Cho thuê (đã xây ở kế hoạch 2b); bản sao có thể chậm vài giây, nên Cho thuê cũng từ chối kích hoạt hợp đồng trên phòng đã ngừng dùng (mục 6.8).
 - Chủ nhà, cơ sở, phòng và giá niêm yết là "cấu hình": chỉ quản trị sửa. Danh mục đồ đạc là việc hằng ngày: nhân viên sửa được (mục 6.6).
 - Mỗi lần tạo hoặc sửa, Tài sản phát sự kiện mang toàn bộ trạng thái và số phiên bản; Cho thuê, Tài chính, Thông báo, Bảo trì cập nhật bản sao (mục 6.5).
 - Mã phòng không trùng trong cùng một cơ sở. (đề xuất; ghi trên bản phác, bản thiết kế chưa nêu)
@@ -61,7 +61,7 @@ Số liệu mẫu: xem mục 4 của [du-lieu-mau.md](du-lieu-mau.md).
 - Cơ sở chưa có phòng: bảng hiện lời báo trống và nút "Thêm phòng".
 - Phòng chưa có đồ đạc: khung bên phải hiện lời báo trống, nút "Thêm đồ đạc" và "Chép danh sách" từ phòng khác.
 - Nhập sai: mã phòng trùng, thiếu tên, diện tích hoặc giá không phải số dương thì báo ngay dưới ô nhập và không lưu.
-- Ngừng dùng phòng đang có hợp đồng: báo "Phòng đang có hợp đồng của <khách> đến <ngày>, chưa ngừng dùng được."
+- Ngừng dùng phòng đang có hợp đồng: Tài sản trả 409 `HAS_ACTIVE_CONTRACT` với `detail` "Phòng đang có hợp đồng, chưa ngừng dùng được"; ngừng dùng cơ sở có phòng như vậy: cùng mã, `detail` "Cơ sở còn phòng đang có hợp đồng". Tài sản không giữ tên khách hay ngày kết thúc; muốn báo "Phòng đang có hợp đồng của <khách> đến <ngày>, chưa ngừng dùng được." thì giao diện tự lấy hợp đồng của phòng từ Cho thuê. (đề xuất)
 - Tài sản không trả lời: cả trang hiện lời báo chưa tải được và nút "Thử lại" (mẫu 6 ở [30-states.md](30-states.md)).
 - Không đủ quyền: nhân viên thấy phần cơ sở và bảng phòng ở dạng chỉ xem; nếu vẫn gửi yêu cầu sửa thì nhận "Việc này cần quyền quản trị." (mẫu 7).
 

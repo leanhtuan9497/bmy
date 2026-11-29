@@ -22,6 +22,7 @@ import vn.bmy.property.dto.UnitResponse;
 import vn.bmy.property.entity.Property;
 import vn.bmy.property.entity.Unit;
 import vn.bmy.property.entity.UnitKind;
+import vn.bmy.property.repository.ContractCopyRepository;
 import vn.bmy.property.repository.UnitRepository;
 
 @Service
@@ -35,13 +36,15 @@ public class UnitService {
     private final PropertyService properties;
     private final OutboxPublisher publisher;
     private final EntityManager entityManager;
+    private final ContractCopyRepository contracts;
 
     public UnitService(UnitRepository repository, PropertyService properties, OutboxPublisher publisher,
-            EntityManager entityManager) {
+            EntityManager entityManager, ContractCopyRepository contracts) {
         this.repository = repository;
         this.properties = properties;
         this.publisher = publisher;
         this.entityManager = entityManager;
+        this.contracts = contracts;
     }
 
     /**
@@ -78,12 +81,20 @@ public class UnitService {
         return UnitResponse.of(unit, property.getOwnerId());
     }
 
-    /** Ngừng dùng phòng. Đã ngừng rồi thì không làm gì (không sự kiện, không đổi phiên bản). */
+    /**
+     * Ngừng dùng phòng. Đã ngừng rồi thì không làm gì (không sự kiện, không đổi phiên bản). Phòng đang có hợp đồng
+     * (bản sao từ Cho thuê, Q-47): 409 {@code HAS_ACTIVE_CONTRACT}. Không khóa dòng (khóa lạc quan như trước); tin hợp
+     * đồng đến sau phép kiểm thì {@link ContractCopyService} chỉ cảnh báo và đếm.
+     */
     @Transactional
     public UnitResponse deactivate(UUID id) {
         Unit unit = find(id);
         Property property = properties.get(unit.getPropertyId());
         if (unit.isActive()) {
+            if (contracts.existsRunningOnUnit(id)) {
+                throw new DomainException(HttpStatus.CONFLICT, "HAS_ACTIVE_CONTRACT",
+                        "Phòng đang có hợp đồng, chưa ngừng dùng được");
+            }
             unit.deactivate();
             repository.flush();
             publish(unit, property);

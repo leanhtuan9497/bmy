@@ -1,6 +1,6 @@
 # property-service
 
-Giữ dữ liệu gốc về chủ nhà, cơ sở, phòng và danh mục đồ đạc của phòng. Phát sự kiện cho các dịch vụ khác. Có phần **chủ nhà** (Task 7), **cơ sở, phòng, đồ đạc** và **phát lại toàn bộ** (Task 8).
+Giữ dữ liệu gốc về chủ nhà, cơ sở, phòng và danh mục đồ đạc của phòng. Phát sự kiện cho các dịch vụ khác. Có phần **chủ nhà** (Task 7), **cơ sở, phòng, đồ đạc** và **phát lại toàn bộ** (Task 8), và từ kế hoạch 2b (việc 13) **bản sao hợp đồng** nhận từ leasing-service để chặn ngừng dùng phòng đang có hợp đồng (Q-47): lần đầu dịch vụ này là bên nhận sự kiện.
 
 Gói gốc `vn.bmy.property`, cổng 8101, database `property_db`. Đường dẫn dịch vụ phục vụ là `/v1/...`; qua gateway là `/api/property/v1/...`.
 
@@ -12,14 +12,16 @@ Chia gói theo tầng (từ 2026-11-29; trước đó chia theo nghiệp vụ `o
 |---|---|
 | `vn.bmy.property` | `PropertyServiceApplication` |
 | `controller` | bộ điều khiển REST: `OwnerController`, `PropertyController`, `UnitController`, `RepublishController` |
-| `service` | dịch vụ nghiệp vụ (giao dịch, khóa, phát sự kiện): `OwnerService`, `PropertyService`, `UnitService`, `RepublishService` |
-| `repository` | kho Spring Data: `OwnerRepository`, `PropertyRepository`, `UnitRepository` |
+| `service` | dịch vụ nghiệp vụ (giao dịch, khóa, phát sự kiện): `OwnerService`, `PropertyService`, `UnitService`, `RepublishService`, `ContractCopyService` (áp sự kiện hợp đồng vào bản sao) |
+| `repository` | kho Spring Data: `OwnerRepository`, `PropertyRepository`, `UnitRepository`; kho `JdbcTemplate`: `ContractCopyRepository` |
+| `config` | `MessagingConfig` (hàng đợi `property.contract-copy`) |
+| `listener` | `ContractCopyListener` (bên nhận `leasing.contract.upserted.v1`) |
 | `entity` | thực thể JPA và enum: `Owner`, `OwnerKind`, `Property`, `PropertyKind`, `Unit`, `UnitKind`, `UnitItem` |
 | `dto` | kiểu vào ra của API: `OwnerRequest`, `OwnerResponse`, `PropertyRequest`, `PropertyResponse`, `UnitRequest`, `UnitResponse` (kèm bản ghi lồng `UnitResponse.Item`), `UnitItemRequest` |
 
 Hướng phụ thuộc: `controller` → `service` → `repository`, `entity`; `dto` và `entity` dùng lẫn nhau (thực thể nhận `…Request` trong hàm dựng và `apply`, `…Response.of` dựng từ thực thể). Các hàm dựng phản hồi `OwnerResponse.of`, `PropertyResponse.of`, `UnitResponse.of`, `UnitResponse.items` là `public` vì được gọi từ `controller` và `service`.
 
-Test đặt cùng gói với lớp chính nó kiểm: test API (`OwnerApiTest`, `PropertyApiTest`, `UnitApiTest`, `RepublishApiTest`) ở `controller`; test cuộc đua và nhất quán ở mức dịch vụ (`OwnerConcurrencyTest`, `PropertyKindRaceTest`, `RepublishConsistencyTest`) ở `service`; `ContextLoadsTest` ở gói gốc. Lớp nền test (`IntegrationTestBase`, `TestJwt`, `TestQueue`) lấy từ `libs/common` (`vn.bmy.common.test`).
+Test đặt cùng gói với lớp chính nó kiểm: test API (`OwnerApiTest`, `PropertyApiTest`, `UnitApiTest`, `RepublishApiTest`, `DeactivateWithContractApiTest`) ở `controller`; test cuộc đua và nhất quán ở mức dịch vụ (`OwnerConcurrencyTest`, `PropertyKindRaceTest`, `RepublishConsistencyTest`) ở `service`; test bên nhận (`ContractCopyListenerTest`, `ContractCopyListenerBindingsTest`) ở `listener`; `ContextLoadsTest` và bean test `EventSender` (gửi `ContractUpserted` thật lên `bmy.events`, như leasing-service sau khi đẩy outbox) ở gói gốc. Lớp nền test (`IntegrationTestBase`, `TestJwt`, `TestQueue`) lấy từ `libs/common` (`vn.bmy.common.test`). `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để tin hỏng sang hàng đợi lỗi nhanh.
 
 ## Chạy dịch vụ
 
@@ -66,6 +68,9 @@ Cần Docker đang chạy (PostgreSQL và RabbitMQ thật qua Testcontainers).
 - `PropertyKindRaceTest` (1 test): đổi loại cơ sở chạy song song với tạo phòng (thứ tự ép bằng chốt và `pg_stat_activity`); một yêu cầu thành công, yêu cầu kia 409 `UNIT_KIND_MISMATCH`, không có phòng khác loại cơ sở.
 - `ReactivateApiTest` (11 test): dùng lại chủ nhà, cơ sở, phòng (Q-46): sự kiện `active=true` và phiên bản +1; đối tượng đang dùng (chủ nhà, cơ sở, phòng) thì 200, không sự kiện, phiên bản giữ nguyên; `PARENT_INACTIVE`, `VILLA_ALREADY_HAS_UNIT`; không dây chuyền; STAFF 403; id lạ 404.
 - `UnitReactivateRaceTest` (3 test): 8 luồng dùng lại 8 đơn vị của một villa chỉ để lại một; dùng lại phòng song song với ngừng dùng cơ sở không để phòng đang dùng dưới cơ sở đã ngừng; hai lần dùng lại cùng một phòng (lần đầu dừng sau khóa cơ sở, lần sau chạy hết) đều 200, đúng một `UnitUpserted`, phiên bản 2.
+- `ContractCopyListenerTest` (7 test): hợp đồng `ACTIVE` được chép đúng năm cột và bốn cột kiểm toán (người ghi `system`), không cột nào khác; bản cũ hơn bị bỏ; cùng phiên bản thì ghi đè; cùng `eventId` chỉ xử lý một lần; hợp đồng của phòng chưa có ở đây vẫn được chép; hợp đồng `ACTIVE` trên phòng đã ngừng: chép, một dòng `WARN` có mã hợp đồng và mã phòng (không tên, không điện thoại khách), số đo tăng 1, phòng vẫn ngừng; hợp đồng nháp trên phòng đó thì không cảnh báo, không đếm; tin không phải JSON được thử 3 lần rồi sang `property.contract-copy.dlq`, không chặn tin sau, log không chép thân tin.
+- `ContractCopyListenerBindingsTest` (1 test): mọi routing key gắn vào `property.contract-copy` có nhánh xử lý và ngược lại.
+- `DeactivateWithContractApiTest` (5 test): ngừng dùng phòng có hợp đồng `ACTIVE` hay `NOTICE_GIVEN`: 409 `HAS_ACTIVE_CONTRACT`, phòng giữ nguyên; `DRAFT`, `DEPOSIT_PENDING`, `ENDED`, `CANCELLED` không chặn; ngừng dùng cơ sở có phòng đang có hợp đồng: 409 (cả khi phòng đó đã ngừng); hợp đồng chuyển `ENDED` (phiên bản cao hơn) thì ngừng dùng phòng rồi cơ sở được.
 - `ContextLoadsTest` (1 test).
 
 Hai test 8 luồng cố ý vi phạm chỉ mục duy nhất. Log của Hibernate về vi phạm ràng buộc đã tắt mặc định (xem `libs-common.md`, mục "Log không chứa dữ liệu dòng"), nên không còn dòng `WARN ... SQLState: 23505`.
@@ -192,7 +197,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 - Loại phòng phải hợp loại cơ sở: tòa apartment chỉ có `ROOM`, villa chỉ có `WHOLE_VILLA` (sai: 409 `UNIT_KIND_MISMATCH`). Đổi loại cơ sở khi đã có phòng không hợp loại mới (kể cả phòng đã ngừng) cũng bị 409 `UNIT_KIND_MISMATCH`.
 - **Villa cho thuê nguyên căn**: mỗi villa có nhiều nhất một đơn vị `WHOLE_VILLA` đang dùng. Ngừng đơn vị cũ thì tạo được đơn vị mới (mã phải khác).
 - Tạo cơ sở cần chủ nhà còn dùng. Tạo phòng cần cơ sở còn dùng (409 `PROPERTY_INACTIVE`). Cơ sở và phòng đã ngừng dùng lại được qua `POST .../reactivate` (Q-46); không có xóa.
-- Ngừng dùng: chủ nhà còn cơ sở đang dùng, hoặc cơ sở còn phòng đang dùng, thì 409 `HAS_ACTIVE_CHILDREN`. Ngừng dùng phòng chưa kiểm gì thêm; kiểm "phòng đang có hợp đồng" đến cùng leasing-service ở kế hoạch 2.
+- Ngừng dùng: chủ nhà còn cơ sở đang dùng, hoặc cơ sở còn phòng đang dùng, thì 409 `HAS_ACTIVE_CHILDREN`. Phòng đang có hợp đồng, hoặc cơ sở có một phòng (kể cả đã ngừng) đang có hợp đồng, thì 409 `HAS_ACTIVE_CONTRACT` (Q-47; xem "Bản sao hợp đồng"). Với cơ sở, `HAS_ACTIVE_CONTRACT` được kiểm trước `HAS_ACTIVE_CHILDREN`, vì phải kết thúc hợp đồng trước mới ngừng dùng phòng được. Ngừng dùng phòng đã ngừng rồi thì 200 mà không kiểm hợp đồng.
 - Chống lọt khi chạy song song: ngừng dùng chủ nhà hay cơ sở, và sửa cơ sở (`PUT`), khóa dòng của nó (`select ... for update`) rồi mới kiểm con; tạo cơ sở (và đổi chủ) giữ khóa chia sẻ trên dòng chủ nhà, tạo phòng giữ khóa chia sẻ trên dòng cơ sở (`select ... for share`). Nhờ vậy không thể vừa ngừng cơ sở vừa tạo phòng mới cho nó, cũng không thể vừa đổi loại cơ sở vừa tạo phòng theo loại cũ: bên đến sau chờ bên kia xác nhận rồi kiểm trên dữ liệu mới và nhận 409 `UNIT_KIND_MISMATCH`.
 - **Dùng lại** (chỉ ADMIN, không dây chuyền): cơ sở đòi chủ nhà đang dùng, phòng đòi cơ sở đang dùng, nếu không 409 `PARENT_INACTIVE` (mã mới, chỉ ở đường dùng lại; tạo cơ sở và tạo phòng vẫn trả `OWNER_INACTIVE`, `PROPERTY_INACTIVE`). Phòng villa vẫn chịu chỉ mục `unit_villa_single_active_uq`: 409 `VILLA_ALREADY_HAS_UNIT`. Khóa: dùng lại cơ sở khóa dòng cơ sở `for update` rồi dòng chủ nhà `for share` (ngừng dùng chủ nhà song song phải chờ, rồi thấy cơ sở đang dùng); dùng lại phòng khóa dòng cơ sở `for share`, cùng khóa với tạo phòng, rồi khóa dòng phòng `for update` (xem "Khóa lạc quan") (ngừng dùng cơ sở song song phải chờ rồi thấy phòng đang dùng: 409 `HAS_ACTIVE_CHILDREN`; nếu cơ sở bị ngừng trước thì dùng lại phòng nhận 409 `PARENT_INACTIVE`).
 - Sửa (`PUT`) được cả bản ghi đã ngừng dùng; không bật lại (dùng `reactivate`). `PUT` không đổi gì thì 200, không ghi, không sự kiện.
@@ -205,7 +210,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 | `GET /v1/properties?ownerId=&active=` | ADMIN, STAFF | 200, tối đa 200 dòng, sắp theo tên. Hai tham số đều tùy chọn |
 | `GET /v1/properties/{id}` | ADMIN, STAFF | 200, hoặc 404 `PROPERTY_NOT_FOUND` |
 | `PUT /v1/properties/{id}` | ADMIN | 200. Ghi đè mọi trường, kể cả `ownerId` (đổi chủ: chủ mới phải còn dùng). 409 `UNIT_KIND_MISMATCH` khi đổi loại không hợp phòng đang có |
-| `POST /v1/properties/{id}/deactivate` | ADMIN | 200 (idempotent), hoặc 409 `HAS_ACTIVE_CHILDREN` |
+| `POST /v1/properties/{id}/deactivate` | ADMIN | 200 (idempotent), hoặc 409 `HAS_ACTIVE_CONTRACT`, `HAS_ACTIVE_CHILDREN` |
 | `POST /v1/properties/{id}/reactivate` | ADMIN | 200, `PropertyResponse` (đang dùng thì không sự kiện). 409 `PARENT_INACTIVE` khi chủ nhà đã ngừng. Không bật lại phòng của cơ sở |
 
 `PropertyRequest`: `ownerId` (bắt buộc), `name` (bắt buộc, tối đa 200, cắt khoảng trắng), `kind` (bắt buộc, `APARTMENT_BUILDING`/`VILLA`), `address` (tùy chọn, tối đa 500; rỗng thành `null`).
@@ -219,7 +224,7 @@ Chỉ mục `unit_item_unit_idx (unit_id, sort_order)`: đọc đồ đạc củ
 | `GET /v1/properties/{propertyId}/units` | ADMIN, STAFF | 200, mọi phòng (cả đã ngừng), tối đa 200 dòng, sắp theo mã |
 | `GET /v1/units/{id}` | ADMIN, STAFF | 200, hoặc 404 `UNIT_NOT_FOUND` |
 | `PUT /v1/units/{id}` | ADMIN | 200. Đổi được mã (vẫn chống trùng), tên, loại (vẫn phải hợp cơ sở), tầng, diện tích, giá. Không đổi được cơ sở |
-| `POST /v1/units/{id}/deactivate` | ADMIN | 200 (idempotent) |
+| `POST /v1/units/{id}/deactivate` | ADMIN | 200 (idempotent), hoặc 409 `HAS_ACTIVE_CONTRACT` |
 | `POST /v1/units/{id}/reactivate` | ADMIN | 200, `UnitResponse` (idempotent). 409 `PARENT_INACTIVE` khi cơ sở đã ngừng, 409 `VILLA_ALREADY_HAS_UNIT` khi villa đã có đơn vị khác đang dùng |
 | `PUT /v1/units/{id}/items` | **ADMIN, STAFF** | 200, danh sách đồ đạc mới. Thân là mảng `UnitItemRequest` (tối đa 200 món) thay **toàn bộ** danh mục; `[]` xóa hết |
 | `GET /v1/units/{id}/items` | ADMIN, STAFF | 200, danh sách đồ đạc theo thứ tự đã gửi |
@@ -252,6 +257,7 @@ Khi nào dùng: khi đưa một dịch vụ mới nghe sự kiện của propert
 | `UNIT_KIND_MISMATCH` | 409 | loại phòng không hợp loại cơ sở, hoặc đổi loại cơ sở không hợp phòng đang có |
 | `HAS_ACTIVE_CHILDREN` | 409 | ngừng dùng cơ sở còn phòng đang dùng (hoặc chủ nhà còn cơ sở đang dùng) |
 | `PARENT_INACTIVE` | 409 | dùng lại cơ sở khi chủ nhà đã ngừng, dùng lại phòng khi cơ sở đã ngừng |
+| `HAS_ACTIVE_CONTRACT` | 409 | ngừng dùng phòng đang có hợp đồng ("Phòng đang có hợp đồng, chưa ngừng dùng được"), hoặc cơ sở có phòng như vậy ("Cơ sở còn phòng đang có hợp đồng") |
 | `OWNER_NOT_FOUND`, `OWNER_INACTIVE` | 404, 409 | chủ nhà của cơ sở không có hoặc đã ngừng |
 | `VALIDATION_FAILED` | 400 | thân yêu cầu sai |
 | `CONCURRENT_UPDATE` | 409 | thua cuộc đua khóa lạc quan |
@@ -274,6 +280,51 @@ Số phiên bản: bản ghi mới có số **0**; mỗi lần ghi có thay đ�
 Hai trường hợp các cột của phòng không đổi mà số phiên bản phải tăng: thay đồ đạc (đồ đạc là bảng khác) và cơ sở đổi chủ (chủ lưu ở cơ sở). Dịch vụ ép tăng bằng `EntityManager.lock(unit, PESSIMISTIC_FORCE_INCREMENT)`: Hibernate chạy ngay `update unit set version = version + 1 where id = ? and version = ?` và cập nhật số trong thực thể, nên sự kiện ghi sau đó mang số mới. Chỉ dùng trên thực thể không bẩn; thực thể vừa sửa cột mà còn ép tăng sẽ tăng 2. Bộ sưu tập `Unit.items` là phía `mappedBy`, đổi nó không làm Hibernate tăng số của phòng (đã kiểm bằng test).
 
 Thân tin lấy từ cột `jsonb` của bảng chờ gửi nên có khoảng trắng sau dấu hai chấm; bên nhận đọc bằng bộ phân tích JSON, đừng so chuỗi.
+
+## Bản sao hợp đồng (Q-47, kế hoạch 2b việc 13)
+
+property-service nghe `ContractUpserted` (`leasing.contract.upserted.v1`, xem `libs-events.md` và Q-34) và giữ bản sao tối thiểu, chỉ để biết phòng nào đang có hợp đồng. Không chép dữ liệu khách thuê (tên, điện thoại, email), ngày tháng hay chủ nhà của sự kiện.
+
+### Bảng `contract_copy` (`V3__contract_copy.sql`)
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `contract_id` | `uuid` khóa chính | mã hợp đồng (`aggregateId`) |
+| `unit_id` | `uuid` not null | không khóa ngoại tới `unit`: tin có thể đến cho phòng chưa có ở đây (Q-37) |
+| `property_id` | `uuid` not null | không khóa ngoại tới `property` |
+| `status` | `text` not null | `DRAFT`, `DEPOSIT_PENDING`, `ACTIVE`, `NOTICE_GIVEN`, `ENDED`, `CANCELLED` như leasing gửi; không ràng buộc `check` ở đây |
+| `version` | `bigint` not null | `aggregateVersion` đã áp dụng |
+| bốn cột kiểm toán | | người ghi `system` |
+
+Chỉ mục `contract_copy_unit_idx (unit_id)` và `contract_copy_property_idx (property_id)` cho hai phép kiểm khi ngừng dùng.
+
+### Hàng đợi và bên nhận
+
+- Hàng đợi `property.contract-copy` (và `property.contract-copy.dlq`), khai bằng `ConsumerQueues.declare` trong `MessagingConfig`, gắn đúng một khóa `leasing.contract.upserted.v1`. Thêm khóa thì phải thêm nhánh trong `ContractCopyListener` (`ContractCopyListenerBindingsTest` kiểm hai chiều).
+- `ContractCopyListener` rẽ theo `type` của phong bì (không theo routing key), đọc bằng `EventJson.mapper()`, bọc việc ghi trong `IdempotentConsumer.runOnce(eventId, "property.contract-copy", …)`. Loại lạ: log `WARN` rồi bỏ. Tin không đọc được: log `WARN` (chỉ `messageId`, routing key, `SafeExceptions.describe`), thử 3 lần rồi sang hàng đợi lỗi.
+- Ghi bằng một câu `insert … on conflict (contract_id) do update … where contract_copy.version <= excluded.version` (`ContractCopyRepository.upsert`): cùng phiên bản thì ghi đè (phát lại), cũ hơn thì không ghi.
+- "Đang có hợp đồng" = `status` ∈ {`ACTIVE`, `NOTICE_GIVEN`}. Hợp đồng nháp, chờ xử lý cọc, đã kết thúc, đã hủy không chặn.
+
+### Hợp đồng có hiệu lực trên phòng đã ngừng
+
+Ngừng dùng phòng kiểm bản sao tại thời điểm đó; bản sao có thể chậm vài giây, nên một hợp đồng kích hoạt song song có thể lọt (leasing-service cũng từ chối kích hoạt trên phòng đã ngừng theo bản sao của nó). Khi `ContractCopyService` ghi một bản `ACTIVE` mà phòng có ở đây và đang ngừng dùng:
+
+- vẫn ghi bản sao (cơ sở của phòng đó sẽ không ngừng dùng được);
+- một dòng `WARN` `Hợp đồng có hiệu lực trên phòng đã ngừng dùng: hợp đồng <contractId>, phòng <unitId>` (không dữ liệu khách);
+- tăng counter `bmy.property.contract.on.inactive.unit` (không thẻ). Nên đặt cảnh báo khi giá trị tăng (việc của kế hoạch triển khai);
+- **không** tự dùng lại phòng. Người vận hành tự quyết: dùng lại phòng, hoặc kết thúc hợp đồng ở Cho thuê.
+
+Tin cũ hơn bản đang giữ thì không cảnh báo. Tin cùng phiên bản (phát lại) trên phòng vẫn đang ngừng thì cảnh báo và đếm lại.
+
+### Ngừng dùng và thứ tự khóa
+
+- `UnitService.deactivate`: không khóa dòng (như trước, dựa vào khóa lạc quan); khi phòng còn đang dùng, kiểm `existsRunningOnUnit` trước khi đổi trạng thái.
+- `PropertyService.deactivate`: khóa dòng cơ sở `for update` như trước, rồi kiểm `existsRunningOnProperty` (theo `property_id` của bản sao, nên gồm cả phòng đã ngừng), rồi `HAS_ACTIVE_CHILDREN`.
+- Bên nhận không khóa dòng `unit` hay `property`, nên không đổi thứ tự khóa sẵn có.
+
+### Khi đưa vào chạy
+
+Hàng đợi chỉ nhận tin phát sau khi nó được khai. Hợp đồng đã có ở Cho thuê trước đó chỉ tới bằng `POST /v1/admin/republish` của leasing-service (Q-38). Hiện kế hoạch 2b chạy cùng lúc cả hai dịch vụ nên chưa có dữ liệu cũ.
 
 ## Khóa lạc quan
 

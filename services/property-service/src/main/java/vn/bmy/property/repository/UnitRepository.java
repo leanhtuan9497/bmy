@@ -17,5 +17,8 @@ public interface UnitRepository extends JpaRepository<Unit, UUID> {
 
     boolean existsByPropertyIdAndActiveTrue(UUID propertyId);
 
+    /** Phòng có ở đây và đã ngừng dùng (phòng chưa có thì {@code false}). */
+    boolean existsByIdAndActiveFalse(UUID id);
+
     boolean existsByPropertyIdAndKindNot(UUID propertyId, UnitKind kind);
 }

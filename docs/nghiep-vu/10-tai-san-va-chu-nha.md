@@ -54,8 +54,8 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 - "Cấu hình" gồm chủ nhà, cơ sở, phòng và giá niêm yết; chỉ quản trị sửa được (6.6) (không nhãn; mục có sửa 28/11).
 - Nhân viên sửa được danh mục đồ đạc của phòng, vì đó là việc hằng ngày (6.6) (không nhãn; mục có sửa 28/11).
 - Kiểm tra vai trò làm ở từng dịch vụ; cổng chỉ kiểm tra mã đăng nhập hợp lệ (6.3, 6.6) (không nhãn; mục có sửa 28/11).
-- Không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng; Tài sản biết nhờ bản sao hợp đồng từ Cho thuê (6.8) (đề xuất). Tài sản nghe "Hợp đồng được tạo, sửa" và giữ bản sao tối thiểu (hợp đồng, phòng, trạng thái). "Đang có hợp đồng" là hợp đồng "có hiệu lực" hoặc "đã báo kết thúc"; nháp và "chờ xử lý cọc" không chặn. Ngừng dùng phòng hoặc cơ sở có hợp đồng như vậy: 409 `HAS_ACTIVE_CONTRACT`. Phần này xây ở kế hoạch 2b (Q-47; quyết định 29/11).
-- Nhận hợp đồng có hiệu lực trên một phòng đã ngừng: Tài sản ghi log cảnh báo và đếm, không tự đảo (Q-47; quyết định 29/11).
+- Không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng; Tài sản biết nhờ bản sao hợp đồng từ Cho thuê (6.8) (đề xuất). Tài sản nghe "Hợp đồng được tạo, sửa" và giữ bản sao tối thiểu (hợp đồng, phòng, trạng thái). "Đang có hợp đồng" là hợp đồng "có hiệu lực" hoặc "đã báo kết thúc"; nháp và "chờ xử lý cọc" không chặn. Ngừng dùng phòng hoặc cơ sở có hợp đồng như vậy: 409 `HAS_ACTIVE_CONTRACT` ("Phòng đang có hợp đồng, chưa ngừng dùng được" / "Cơ sở còn phòng đang có hợp đồng"). Với cơ sở, kiểm cả phòng đã ngừng dùng, và kiểm trước "còn phòng đang dùng" (`HAS_ACTIVE_CHILDREN`). Đã xây ở kế hoạch 2b, việc 13 (Q-47; quyết định 29/11); chi tiết ở `docs/dich-vu/property-service.md`, mục "Bản sao hợp đồng".
+- Nhận hợp đồng có hiệu lực trên một phòng đã ngừng: Tài sản vẫn ghi bản sao, ghi log cảnh báo (chỉ mã hợp đồng và mã phòng) và tăng số đo `bmy.property.contract.on.inactive.unit`, không tự đảo (Q-47; quyết định 29/11).
 - Vì bản sao có thể chậm, Cho thuê cũng từ chối kích hoạt hợp đồng trên phòng đã ngừng dùng (6.8) (đề xuất).
 - Không dịch vụ nào đọc database của Tài sản; chỉ nhận qua sự kiện (6.4, 6.5) (đề xuất ở 6.4).
 - Sự kiện "được tạo, sửa" mang toàn bộ trạng thái và số phiên bản tăng dần; bên nhận bỏ qua bản cũ hơn (6.5) (không nhãn).
@@ -122,7 +122,7 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 3. Cơ sở có trường "đang dùng hay ngừng" không? 7.1 chỉ ghi cho phòng, 6.8 nhắc cả cơ sở. (đề xuất) Có; ngừng cơ sở đòi mọi phòng đã ngừng.
 4. **Đã chốt (Q-46; quyết định 29/11; đã xây ở kế hoạch 2a):** vẫn không có xóa; ngừng dùng là đủ. Đối tượng đã ngừng thì quản trị dùng lại được, theo điều kiện ở "Sơ đồ trạng thái".
 5. **Đã chốt (Q-47; quyết định 29/11):** phòng "ngừng" mà vẫn có hợp đồng do hai bên cùng lọt trong cửa sổ chậm: khi Tài sản nhận sự kiện hợp đồng có hiệu lực cho một phòng đã ngừng, nó ghi cảnh báo vận hành (log và số đo); không tự đảo.
-6. Tài sản có phải dịch vụ ra đời sau so với Cho thuê không? Không: Tài sản ra trước. Nhưng nó chỉ bắt đầu nghe sự kiện hợp đồng khi Cho thuê có mặt; ở kế hoạch 1, việc chặn ngừng dùng chưa có dữ liệu để chặn. Cần ghi rõ trong kế hoạch 1 là chỉ dựng sẵn chỗ nghe.
+6. Tài sản có phải dịch vụ ra đời sau so với Cho thuê không? Không: Tài sản ra trước. Nhưng nó chỉ bắt đầu nghe sự kiện hợp đồng khi Cho thuê có mặt; ở kế hoạch 1, việc chặn ngừng dùng chưa có dữ liệu để chặn. Kế hoạch 2b (việc 13) thêm hàng đợi `property.contract-copy`; hợp đồng tạo trước khi hàng đợi có mặt chỉ tới được bằng "phát lại toàn bộ" của Cho thuê (Q-38).
 7. Mã phòng có đổi được sau khi tạo không? Mã phòng có thể nằm trong mã hóa đơn (dữ liệu mẫu: `HD2611P203`). (đề xuất) Đổi được; mã hóa đơn đã sinh không đổi.
 8. Một cơ sở nhiều tài khoản nhận tiền hoặc tài khoản riêng theo cơ sở: dữ liệu để sẵn ở Tài chính (8.3), không nằm ở Tài sản.
 9. Tình trạng đồ đạc là chữ tự do hay danh mục? (đề xuất) Danh mục ngắn (mới, tốt, cũ, hỏng) kèm ghi chú, để so nhận và trả cạnh nhau có nghĩa.

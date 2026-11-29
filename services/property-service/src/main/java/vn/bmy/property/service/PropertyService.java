@@ -17,6 +17,7 @@ import vn.bmy.property.dto.PropertyRequest;
 import vn.bmy.property.entity.Property;
 import vn.bmy.property.entity.Unit;
 import vn.bmy.property.entity.UnitKind;
+import vn.bmy.property.repository.ContractCopyRepository;
 import vn.bmy.property.repository.PropertyRepository;
 import vn.bmy.property.repository.UnitRepository;
 
@@ -28,14 +29,16 @@ public class PropertyService {
     private final OwnerService owners;
     private final OutboxPublisher publisher;
     private final EntityManager entityManager;
+    private final ContractCopyRepository contracts;
 
     public PropertyService(PropertyRepository repository, UnitRepository units, OwnerService owners,
-            OutboxPublisher publisher, EntityManager entityManager) {
+            OutboxPublisher publisher, EntityManager entityManager, ContractCopyRepository contracts) {
         this.repository = repository;
         this.units = units;
         this.owners = owners;
         this.publisher = publisher;
         this.entityManager = entityManager;
+        this.contracts = contracts;
     }
 
     @Transactional
@@ -77,14 +80,19 @@ public class PropertyService {
     }
 
     /**
-     * Ngừng dùng cơ sở. Đã ngừng rồi thì không làm gì. Còn phòng đang dùng: 409 {@code HAS_ACTIVE_CHILDREN}.
-     * Khóa dòng cơ sở trước khi kiểm, để không lọt một phòng được tạo song song.
+     * Ngừng dùng cơ sở. Đã ngừng rồi thì không làm gì. Một phòng của cơ sở (kể cả phòng đã ngừng) đang có hợp đồng
+     * (Q-47): 409 {@code HAS_ACTIVE_CONTRACT}; kiểm trước phòng đang dùng vì nó nói rõ việc phải làm trước. Còn phòng
+     * đang dùng: 409 {@code HAS_ACTIVE_CHILDREN}. Khóa dòng cơ sở trước khi kiểm, để không lọt một phòng được tạo song
+     * song.
      */
     @Transactional
     public Property deactivate(UUID id) {
         Property property = repository.findLockedById(id).orElseThrow(PropertyService::notFound);
         if (!property.isActive()) {
             return property;
+        }
+        if (contracts.existsRunningOnProperty(id)) {
+            throw new DomainException(HttpStatus.CONFLICT, "HAS_ACTIVE_CONTRACT", "Cơ sở còn phòng đang có hợp đồng");
         }
         if (units.existsByPropertyIdAndActiveTrue(id)) {
             throw new DomainException(HttpStatus.CONFLICT, "HAS_ACTIVE_CHILDREN", "Cơ sở còn phòng đang dùng");

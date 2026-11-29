@@ -63,6 +63,9 @@ Chủ dự án yêu cầu mỗi màn hình và mỗi nghiệp vụ có tài li�
 
 ## Quy ước
 
+- **Cấu trúc gói của mỗi dịch vụ chia theo tầng** (chủ dự án yêu cầu ngày 2026-11-29; không chia theo nghiệp vụ). Trong `vn.bmy.<dịch vụ>`: `controller` (REST), `service` (nghiệp vụ), `repository` (Spring Data), `entity` (thực thể JPA và enum của nó), `dto` (`…Request`, `…Response`), `exception` (bộ xử lý lỗi, ngoại lệ riêng), `config` (`@Configuration`, `@ConfigurationProperties`), `listener` (bên nhận sự kiện), `mapper` (chỉ tạo khi có lớp chuyển đổi); lớp `…Application` ở gói gốc. Test đặt cùng tên gói với lớp nó kiểm. Thư viện `libs/common` và `libs/events` chia theo khả năng (`outbox`, `inbox`, `security`…), giữ nguyên. Kế hoạch 1 viết theo cấu trúc cũ; mã đã được chuyển.
+- Trước khi chọn một quy ước mà người đọc mã thấy ngay (cây thư mục, cách đặt tên), nêu quy ước và nguồn của nó cho chủ dự án, không tự chọn lặng lẽ.
+
 - Tiền: đồng Việt Nam, kiểu `long`, không có phần lẻ.
 - Múi giờ nghiệp vụ `Asia/Ho_Chi_Minh`; ngày nghiệp vụ dùng `LocalDate`, mốc kỹ thuật dùng `Instant`.
 - Khóa chính `UUID`; mọi bảng nghiệp vụ có `created_at`, `created_by`, `updated_at`, `updated_by`.

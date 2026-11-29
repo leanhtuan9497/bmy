@@ -85,17 +85,27 @@ public class UnitService {
      * Ngừng dùng phòng. Đã ngừng rồi thì không làm gì (không sự kiện, không đổi phiên bản). Phòng đang có hợp đồng
      * (bản sao từ Cho thuê, Q-47): 409 {@code HAS_ACTIVE_CONTRACT}.
      *
-     * <p>Đọc lại phòng dưới khóa dòng ({@code select ... for update}) rồi mới kiểm bản sao hợp đồng. Bên nhận
+     * <p>Khóa dòng phòng ({@code refresh(unit, PESSIMISTIC_WRITE)}) rồi mới kiểm bản sao hợp đồng. Bên nhận
      * {@link ContractCopyService} ghi bản sao rồi khóa chia sẻ dòng phòng: bên nào lấy khóa trước thì bên kia chờ. Bên
      * nhận trước: phép kiểm ở đây thấy hợp đồng đã xác nhận, 409. Ngừng dùng trước: bên nhận thấy phòng đã ngừng, cảnh
      * báo và đếm. Chỉ khóa dòng phòng (không khóa cơ sở), nên không tạo vòng chờ với dùng lại phòng (cơ sở rồi phòng)
-     * hay đổi chủ cơ sở (cơ sở rồi các phòng). Hai lần ngừng dùng song song: lần sau chờ, thấy đã ngừng, 200.
+     * hay đổi chủ cơ sở (cơ sở rồi các phòng).
+     *
+     * <p>Hibernate làm {@code refresh} có khóa thành hai câu: đọc phòng (nối {@code unit_item}, không khóa) rồi
+     * {@code select ... for no key update}. Phòng đổi giữa hai câu (đang bị đổi chủ hay ngừng dùng song song giữ khóa)
+     * thì thực thể đã cũ, lệnh ghi không khớp {@code version}: 409 {@code CONCURRENT_UPDATE}, không ghi, không phát.
+     *
+     * <p>Cơ sở đọc <b>sau</b> khi giữ khóa dòng phòng, bằng một câu mới (thực thể {@code Property} chưa nằm trong ngữ
+     * cảnh: {@code Unit} chỉ giữ {@code propertyId}). Đổi chủ ép tăng phiên bản phòng trước khi xác nhận, nên khi đã giữ
+     * khóa phòng thì lần đổi chủ hoặc đã xác nhận (đọc thấy chủ mới) hoặc phải chờ ta xác nhận rồi phát chủ mới ở phiên
+     * bản cao hơn. Đọc cơ sở trước khi khóa thì có thể phát chủ cũ ở phiên bản mới nhất
+     * ({@code UnitDeactivateOwnerChangeRaceTest}).
      */
     @Transactional
     public UnitResponse deactivate(UUID id) {
         Unit unit = find(id);
-        Property property = properties.get(unit.getPropertyId());
         entityManager.refresh(unit, LockModeType.PESSIMISTIC_WRITE);
+        Property property = properties.get(unit.getPropertyId());
         if (unit.isActive()) {
             if (contracts.existsRunningOnUnit(id)) {
                 throw new DomainException(HttpStatus.CONFLICT, "HAS_ACTIVE_CONTRACT",

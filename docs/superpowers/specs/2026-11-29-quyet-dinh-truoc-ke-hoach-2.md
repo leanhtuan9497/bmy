@@ -6,10 +6,10 @@ Ngày 2026-11-29. Bổ sung cho [bản thiết kế](2026-11-25-nen-va-cho-thue-
 
 Tài liệu này chốt các điểm còn mở mà leasing-service (dịch vụ Cho thuê) và phần thư viện chung nó dùng cần có lời đáp trước khi viết kế hoạch 2.
 
-- **Ai quyết:** nhóm xây chọn mặc định, theo ủy quyền của chủ dự án ngày 2026-11-29 ("ok làm đi"). Chủ dự án **chưa duyệt từng mục**. Mọi quyết định ở đây có nhãn **(quyết định 29/11)**, xếp ngang mức "(đề xuất)" của bản thiết kế: xây theo được, chủ dự án đổi được.
-- **Quan hệ với bản thiết kế:** bản thiết kế vẫn là nguồn sự thật. Tài liệu này lấp chỗ nó im lặng hoặc tự mâu thuẫn. Chỗ nào sửa một câu của bản thiết kế thì ghi "**Sửa bản thiết kế:**" kèm số mục. Khi chủ dự án duyệt, các câu đó được chép vào bản thiết kế và vào tệp `docs/nghiep-vu/` tương ứng.
+- **Ai quyết:** nhóm xây chọn mặc định cho cả 50 mục, theo ủy quyền của chủ dự án ngày 2026-11-29 ("ok làm đi"). Cùng ngày, chủ dự án **đã duyệt mười quyết định trong bảng ở mục 1**, ứng với mười một mục Q-02, Q-05, Q-07, Q-11, Q-16, Q-20, Q-21, Q-23, Q-24, Q-25, Q-39. Các mục này mang nhãn **(chủ dự án duyệt 29/11)**, xếp ngang mức "(đã chốt)" của bản thiết kế: không mở lại nếu chủ dự án không yêu cầu. Ba mươi chín mục còn lại giữ nhãn **(quyết định 29/11)**, xếp ngang mức "(đề xuất)": chủ dự án chưa duyệt riêng từng mục và chưa phản đối mục nào, xây theo được, chủ dự án đổi được.
+- **Quan hệ với bản thiết kế:** bản thiết kế vẫn là nguồn sự thật. Tài liệu này lấp chỗ nó im lặng hoặc tự mâu thuẫn. Chỗ nào sửa một câu của bản thiết kế thì ghi "**Sửa bản thiết kế:**" kèm số mục. Ngày 2026-11-29, sau khi chủ dự án duyệt bảng ở mục 1, mọi câu "Sửa bản thiết kế" (của mục đã duyệt lẫn mục còn là mặc định) đã được chép vào bản thiết kế, kèm mã Q và đúng nhãn của nó, và các tệp `docs/nghiep-vu/` đã được sửa theo. Nếu còn chỗ nào hai tài liệu khác nhau thì tài liệu này thắng.
 - **Không mở lại** quyết định đã chốt trong `CLAUDE.md`.
-- **Cách đọc:** bảng ở mục 1 dành cho chủ dự án, không cần đọc mã. Mục 2 có từng quyết định (`Q-01`…), mỗi mục gồm: câu hỏi, nguồn (tệp nghiệp vụ và số điểm mở, viết `03#17` là tệp `03-…` điểm còn mở 17), quyết định, lý do, cài đặt hay gắn trong mã, cái giá nếu đổi sau. Quyết định về tiền có ví dụ số lấy từ [dữ liệu mẫu](../../man-hinh/du-lieu-mau.md) khi được.
+- **Cách đọc:** bảng ở mục 1 viết cho chủ dự án, không cần đọc mã; đó là mười quyết định đã được duyệt. Mục 2 có từng quyết định (`Q-01`…), mỗi mục gồm: câu hỏi, nguồn (tệp nghiệp vụ và số điểm mở, viết `03#17` là tệp `03-…` điểm còn mở 17), quyết định, lý do, cài đặt hay gắn trong mã, cái giá nếu đổi sau. Quyết định về tiền có ví dụ số lấy từ [dữ liệu mẫu](../../man-hinh/du-lieu-mau.md) khi được.
 
 Từ dùng trong tài liệu:
 
@@ -18,9 +18,11 @@ Từ dùng trong tài liệu:
 - **Bản tính:** kết quả Cho thuê tính cho một hợp đồng, gửi sang Tài chính để thành một hóa đơn. Có ba loại: hóa đơn đầu, hóa đơn kỳ, quyết toán.
 - **T (tiền thuê đã tính đến):** ngày cuối cùng mà tiền thuê của hợp đồng đã nằm trong một bản tính.
 
-## 1. Cần chủ dự án xem trước tiên
+## 1. Mười quyết định chủ dự án đã duyệt
 
-| # | Câu hỏi | Mặc định đã chọn | Đổi sau tốn gì |
+Chủ dự án đã duyệt cả mười dòng của bảng này ngày 2026-11-29. Đây là mười quyết định ảnh hưởng nhiều nhất đến tiền và đến việc hằng ngày, nên được đưa cho chủ dự án xem trước. Chi tiết từng dòng nằm ở mục Q tương ứng trong mục 2, mang nhãn "(chủ dự án duyệt 29/11)". Cột cuối giữ lại để biết cái giá nếu sau này chủ dự án muốn đổi.
+
+| # | Câu hỏi | Quyết định đã duyệt | Đổi sau tốn gì |
 |---|---|---|---|
 | 1 | Hóa đơn tháng phát hành ngày nào? | **Ngày cố định trong tháng, mặc định ngày 26** (hạn đóng ngày 5). Không dùng "9 ngày trước hạn", vì cách đó cho ra ngày 24 đến 27 tùy tháng, có tháng trước cả ngày đọc đồng hồ ([Q-02](#q-02)) | Thấp: đổi một cài đặt của cơ sở |
 | 2 | Hợp đồng có lịch đóng riêng (ví dụ đóng ngày 16) thì hóa đơn làm lúc nào? | Mọi hóa đơn được tính ngay lúc chốt kỳ; hóa đơn có lịch riêng nằm chờ đến đúng ngày phát hành của nó mới gửi khách ([Q-05](#q-05)) | Trung bình: phải viết lại phần lập hóa đơn |
@@ -57,7 +59,7 @@ Từ dùng trong tài liệu:
 
 - **Câu hỏi:** lưu số ngày phát hành trước hạn hay ngày phát hành?
 - **Nguồn:** 03#17, 11#13; 7.2b.
-- **Quyết định (quyết định 29/11):** lịch đóng tiền lưu **ngày phát hành trong tháng**, một số từ 1 đến 28, cho cả hai kiểu lịch. Ngày phát hành của một hóa đơn có hạn đóng D là ngày gần nhất mang số đó, không sau D. Khi người dùng chọn kiểu "theo ngày bắt đầu", giao diện đề xuất sẵn ngày phát hành = ngày bắt đầu − 9 (nếu nhỏ hơn 1 thì cộng 28) và hiện "phát hành ngày 7, tức 9 ngày trước hạn".
+- **Quyết định (chủ dự án duyệt 29/11):** lịch đóng tiền lưu **ngày phát hành trong tháng**, một số từ 1 đến 28, cho cả hai kiểu lịch. Ngày phát hành của một hóa đơn có hạn đóng D là ngày gần nhất mang số đó, không sau D. Khi người dùng chọn kiểu "theo ngày bắt đầu", giao diện đề xuất sẵn ngày phát hành = ngày bắt đầu − 9 (nếu nhỏ hơn 1 thì cộng 28) và hiện "phát hành ngày 7, tức 9 ngày trước hạn".
 - **Lý do:** "9 ngày trước hạn ngày 5" ra ngày 26/11, 27/12, 24/02, không cố định; ngày 24/02 còn trước ngày đọc 25/02, làm hóa đơn tháng 3 mất điện nước của kỳ 2. Một ngày cố định trong tháng không có lỗi đó, và mỗi tháng có đúng một ngày phát hành.
 - **Ví dụ:** hạn 05/03/2027 → phát hành 26/02/2027 (cách cũ ra 24/02). Hóa đơn `HD2610P203` phát hành 26/10 cho hạn 05/11: đúng với cách mới; cách cũ cho ra 27/10, lệch dữ liệu mẫu. Hợp đồng đóng ngày 16, phát hành ngày 7: hạn 16/12 phát hành 07/12 (như ví dụ ở `03`).
 - **Cài đặt hay mã:** cài đặt (cơ sở, hợp đồng).
@@ -98,7 +100,7 @@ Từ dùng trong tài liệu:
 
 - **Câu hỏi:** ai khởi động việc tính hóa đơn "lẻ"; hóa đơn lẻ đến ngày phát hành khi chưa có kỳ nào chốt; kiểm tra lệch số đếm thế nào.
 - **Nguồn:** 03#14, 03#16, 07#10; 7.2b, 6.5 (phát hiện lệch).
-- **Quyết định (quyết định 29/11):**
+- **Quyết định (chủ dự án duyệt 29/11):**
   - Khi người vận hành **chốt kỳ N**, cùng một giao dịch, Cho thuê tính bản tính kỳ N cho **mọi** hợp đồng được tính ([Q-22](#q-22)), bất kể lịch đóng tiền. Không có việc định kỳ nào lập hóa đơn lẻ.
   - Mỗi bản tính mang **ngày phát hành dự kiến** và **hạn đóng**. Tài chính tạo hóa đơn nháp ngay. Nút "phát hành hàng loạt" chỉ phát hành các nháp có ngày phát hành dự kiến đã tới; phát hành sớm một hóa đơn lẻ thì làm từng cái, có hỏi xác nhận. Việc "hóa đơn chờ phát hành" chỉ đếm nháp đã tới ngày phát hành.
   - Sự kiện kỳ đã chốt mang số bản tính đã tạo; Tài chính so với số nháp của kỳ đó như 6.5.
@@ -124,7 +126,7 @@ Từ dùng trong tài liệu:
 
 - **Câu hỏi:** phát hành sau hạn đóng thì hạn nằm trong quá khứ.
 - **Nguồn:** 03#10, 12#5.
-- **Quyết định (quyết định 29/11):** Cho thuê gửi hạn đóng theo lịch. Lúc phát hành, Tài chính ghi hạn = max(hạn nhận được, ngày phát hành + 3 ngày). Tài chính không suy ra hạn từ lịch, chỉ lùi hạn khi phát hành trễ. Hóa đơn thay thế (tính lại sau phát hành) theo cùng quy tắc.
+- **Quyết định (chủ dự án duyệt 29/11):** Cho thuê gửi hạn đóng theo lịch. Lúc phát hành, Tài chính ghi hạn = max(hạn nhận được, ngày phát hành + 3 ngày). Tài chính không suy ra hạn từ lịch, chỉ lùi hạn khi phát hành trễ. Hóa đơn thay thế (tính lại sau phát hành) theo cùng quy tắc.
 - **Ví dụ:** kỳ 11 chốt trễ, phát hành 04/12: hạn = max(05/12, 07/12) = 07/12. Phát hành đúng 26/11: hạn 05/12 như dữ liệu mẫu.
 - **Cài đặt hay mã:** mã (hằng số 3 ngày).
 - **Đổi sau:** thấp.
@@ -170,7 +172,7 @@ Từ dùng trong tài liệu:
 #### Q-11. Đếm ngày và làm tròn
 
 - **Nguồn:** 03#1, 01#7; 6.7, 8.2.
-- **Quyết định (quyết định 29/11):**
+- **Quyết định (chủ dự án duyệt 29/11):**
   - Số ngày ở đếm cả ngày đầu và ngày cuối.
   - Khoản chia theo ngày = tiền trọn tháng × số ngày ở ÷ số ngày của tháng đó, nhân trước chia sau trên số nguyên `long`, làm tròn một lần ở phép chia, kiểu nửa lên (0,5 → lên). "Tháng đó" là tháng dương lịch, hoặc tháng tiền thuê với kiểu theo ngày bắt đầu.
   - Làm tròn từng dòng; tổng hóa đơn là tổng các dòng đã làm tròn. Khoản theo đồng hồ là số nguyên × đơn giá nên không cần làm tròn.
@@ -241,10 +243,10 @@ Từ dùng trong tài liệu:
 
 - **Câu hỏi:** có hai kỳ đã chốt chưa lên hóa đơn; quyết toán gộp đoạn cuối thế nào.
 - **Nguồn:** 03#16; 7.2b, 8.2, 8.5.
-- **Quyết định (quyết định 29/11):** mỗi kỳ chưa lên hóa đơn là **một nhóm dòng riêng**, tính bậc thang riêng với ngưỡng đầy đủ. Khi trả phòng, đoạn từ lần đọc gần nhất đến chỉ số ngày ra cũng là một nhóm riêng. Ngưỡng bậc không chia theo ngày (giữ 8.2).
+- **Quyết định (chủ dự án duyệt 29/11):** mỗi kỳ chưa lên hóa đơn là **một nhóm dòng riêng**, tính bậc thang riêng với ngưỡng đầy đủ. Khi trả phòng, đoạn từ lần đọc gần nhất đến chỉ số ngày ra cũng là một nhóm riêng. Ngưỡng bậc không chia theo ngày (giữ 8.2).
 - **Lý do:** bậc thang lũy tiến nên tách không bao giờ làm khách trả nhiều hơn gộp. An toàn với tiền của khách.
-- **Ví dụ (giả định, dữ liệu mẫu chưa có số đọc 25/11 của P.201):** nếu P.201 dùng 230 kWh đến 25/11 và 35 kWh đến 30/11: tách = (200.000 + 250.000 + 30 × 3.000) + 35 × 2.000 = 540.000 + 70.000 = **610.000**; gộp 265 kWh = 645.000.
-- **Ảnh hưởng dữ liệu mẫu:** **làm sai** dòng điện của P.201 ở mục 7 (645.000) và các số kéo theo: tổng hóa đơn cuối 1.533.000, hoàn cọc 4.467.000, cọc đang giữ 109.067.000 (mục 6), hai bút toán 1.533.000 (mục 12), việc "hoàn 4.467.000" (mục 11). Phải thêm số đọc 25/11 của P.201 vào mục 5 rồi tính lại. Dòng nước (14 m³ × 17.000 = 238.000) không đổi vì một giá.
+- **Ví dụ (P.201, theo số đọc mẫu đã được duyệt ngày 29/11):** P.201 dùng 230 kWh đến 25/11 và 35 kWh đến 30/11: tách = (200.000 + 250.000 + 30 × 3.000) + 35 × 2.000 = 540.000 + 70.000 = **610.000**; gộp 265 kWh = 645.000.
+- **Ảnh hưởng dữ liệu mẫu:** **làm sai** dòng điện của P.201 ở mục 7 (645.000) và các số kéo theo: tổng hóa đơn cuối 1.533.000, hoàn cọc 4.467.000, cọc đang giữ 109.067.000 (mục 6), hai bút toán 1.533.000 (mục 12), việc "hoàn 4.467.000" (mục 11). Phải thêm số đọc 25/11 của P.201 vào mục 5 rồi tính lại. Dòng nước (14 m³ × 17.000 = 238.000) không đổi vì một giá. Chủ dự án đã duyệt việc sửa này ngày 29/11 (mục 3, điểm 2); các số liệt kê ở đây là số cũ. Dữ liệu mẫu đã sửa cùng ngày: điện 610.000, hóa đơn cuối 1.498.000, hoàn cọc 4.502.000, cọc đang giữ 109.102.000.
 - **Cài đặt hay mã:** mã.
 - **Đổi sau:** thấp trong mã.
 
@@ -280,7 +282,7 @@ Từ dùng trong tài liệu:
 #### Q-20. Giai đoạn giá thuê
 
 - **Nguồn:** 05#3, 05#6, 05#4; 8.4.
-- **Quyết định (quyết định 29/11):** ngày áp dụng giá mới phải là **ngày đầu của một tháng tiền thuê** của hợp đồng (ngày 1 với tháng dương lịch; ngày 16 với hợp đồng tính từ ngày 16). Chỉ quản trị thêm giai đoạn giá. Ngày áp dụng trong quá khứ được phép (quản trị); hệ thống liệt kê các bản tính bị ảnh hưởng, không tự tính lại. Thêm giai đoạn giá tăng số phiên bản hợp đồng và phát sự kiện hợp đồng như mọi lần sửa.
+- **Quyết định (chủ dự án duyệt 29/11):** ngày áp dụng giá mới phải là **ngày đầu của một tháng tiền thuê** của hợp đồng (ngày 1 với tháng dương lịch; ngày 16 với hợp đồng tính từ ngày 16). Chỉ quản trị thêm giai đoạn giá. Ngày áp dụng trong quá khứ được phép (quản trị); hệ thống liệt kê các bản tính bị ảnh hưởng, không tự tính lại. Thêm giai đoạn giá tăng số phiên bản hợp đồng và phát sự kiện hợp đồng như mọi lần sửa.
 - **Ví dụ:** P.102: 5.800.000 từ 01/01/2027, xuất hiện ở hóa đơn kỳ 12 (phát hành 26/12) vì kỳ 12 thu tháng 1. Khớp dữ liệu mẫu.
 - **Lý do:** không có tháng nào hai giá, nên không cần chia giá theo ngày.
 - **Cài đặt hay mã:** mã.
@@ -290,7 +292,7 @@ Từ dùng trong tài liệu:
 #### Q-21. Khoản phát sinh và cọc bổ sung
 
 - **Nguồn:** 05#7, 09#9; 7.3, 11b mục 8.
-- **Quyết định (quyết định 29/11):** khoản phát sinh thuộc một hợp đồng và một kỳ, có diễn giải, số tiền (được âm, ví dụ giảm trừ, bắt buộc lý do), mã sự cố tùy chọn. Nhập sau khi kỳ đã chốt thì vào kỳ đang mở; muốn đưa vào kỳ đã chốt thì tính lại bản tính kỳ đó. Có một loại phát sinh **"cọc bổ sung"** mà Tài chính ghi vào cọc đang giữ, không vào doanh thu. Tăng giá không tự sinh cọc bổ sung.
+- **Quyết định (chủ dự án duyệt 29/11):** khoản phát sinh thuộc một hợp đồng và một kỳ, có diễn giải, số tiền (được âm, ví dụ giảm trừ, bắt buộc lý do), mã sự cố tùy chọn. Nhập sau khi kỳ đã chốt thì vào kỳ đang mở; muốn đưa vào kỳ đã chốt thì tính lại bản tính kỳ đó. Có một loại phát sinh **"cọc bổ sung"** mà Tài chính ghi vào cọc đang giữ, không vào doanh thu. Tăng giá không tự sinh cọc bổ sung.
 - **Ví dụ:** P.102 kỳ 11: "thay bản lề tủ, lỗi do khách" 120.000, khớp. Muốn cọc P.102 theo giá mới: cọc bổ sung 300.000 ở hóa đơn kỳ 12.
 - **Cài đặt hay mã:** mã.
 - **Đổi sau:** thấp.
@@ -313,7 +315,7 @@ Từ dùng trong tài liệu:
 #### Q-23. Hóa đơn kỳ của hợp đồng đã báo trả phòng
 
 - **Nguồn:** 03#3, 06#3; 8.5.
-- **Quyết định (quyết định 29/11):** với hợp đồng "đã báo kết thúc" có ngày ra X, kỳ N **bỏ qua** hợp đồng khi T ≥ X (tiền thuê đã tính đến ngày ra) hoặc X trước ngày phát hành của hóa đơn kỳ N. Mọi khoản còn lại dồn vào quyết toán. Ngược lại kỳ lập hóa đơn bình thường, tiền thuê không vượt X.
+- **Quyết định (chủ dự án duyệt 29/11):** với hợp đồng "đã báo kết thúc" có ngày ra X, kỳ N **bỏ qua** hợp đồng khi T ≥ X (tiền thuê đã tính đến ngày ra) hoặc X trước ngày phát hành của hóa đơn kỳ N. Mọi khoản còn lại dồn vào quyết toán. Ngược lại kỳ lập hóa đơn bình thường, tiền thuê không vượt X.
 - **Ví dụ:** P.201 ra 30/11, T = 30/11 → không có hóa đơn kỳ 11, khớp dữ liệu mẫu. Nếu P.201 ra 10/12: hóa đơn kỳ 11 thu 01/12–10/12 = 6.000.000 × 10 ÷ 31 = **1.935.484**, cộng điện nước kỳ 11 và phí tháng 11. Hợp đồng trả sau ra 30/11: X sau ngày phát hành 26/11 và T = 31/10 < X, nên kỳ 11 thu tiền thuê tháng 11; quyết toán còn điện nước 26/11–30/11.
 - **Cài đặt hay mã:** mã.
 - **Đổi sau:** thấp.
@@ -322,7 +324,7 @@ Từ dùng trong tài liệu:
 #### Q-24. Trả phòng trước hạn: phạt và hoàn tiền thuê
 
 - **Nguồn:** 06#1, 06#2, 06#9.
-- **Quyết định (quyết định 29/11):** hệ thống **không** tự tính phạt và **không** tự hoàn tiền thuê đã thu cho những ngày không ở. Màn quyết toán hiện một dòng thông tin: "đã thu tiền thuê đến T, ra ngày X, N ngày chưa ở, chia theo ngày là Y ₫". Người vận hành bấm "thêm dòng hoàn" (số điền sẵn Y, sửa được) hoặc "thêm dòng phạt", cả hai bắt buộc lý do. Không ràng buộc số ngày báo trước; hệ thống lưu ngày báo để đối chiếu.
+- **Quyết định (chủ dự án duyệt 29/11):** hệ thống **không** tự tính phạt và **không** tự hoàn tiền thuê đã thu cho những ngày không ở. Màn quyết toán hiện một dòng thông tin: "đã thu tiền thuê đến T, ra ngày X, N ngày chưa ở, chia theo ngày là Y ₫". Người vận hành bấm "thêm dòng hoàn" (số điền sẵn Y, sửa được) hoặc "thêm dòng phạt", cả hai bắt buộc lý do. Không ràng buộc số ngày báo trước; hệ thống lưu ngày báo để đối chiếu.
 - **Ví dụ:** khách thuê 6.000.000 đã đóng tháng 12, ra 10/12: gợi ý hoàn 21 ngày = 6.000.000 × 21 ÷ 31 = **4.064.516**, không tự thêm.
 - **Lý do:** đây là khoản dễ tranh cãi và phụ thuộc điều khoản hợp đồng.
 - **Cài đặt hay mã:** mã (chỉ là gợi ý).
@@ -332,7 +334,7 @@ Từ dùng trong tài liệu:
 #### Q-25. Qua ngày kết thúc mà không gia hạn, không báo trả
 
 - **Nguồn:** 05#2.
-- **Quyết định (quyết định 29/11):**
+- **Quyết định (chủ dự án duyệt 29/11):**
   - Hợp đồng giữ trạng thái "có hiệu lực". Không tự gia hạn. Dòng lịch chiếm chỗ vẫn kết thúc ở ngày kết thúc.
   - **Không tính tiền thuê sau ngày kết thúc.** Từ ngày sau ngày kết thúc, hợp đồng bị kỳ bỏ qua (không có hóa đơn kỳ); điện nước và phí tích lại theo con trỏ.
   - Người vận hành phải gia hạn ([Q-26](#q-26)) hoặc báo trả với ngày ra thật; khi đó các khoản tích lại được thu ở hóa đơn kế tiếp hoặc ở quyết toán.
@@ -498,7 +500,7 @@ Từ dùng trong tài liệu:
 #### Q-39. Nhân viên (`STAFF`) được làm gì trong Cho thuê
 
 - **Nguồn:** 05#1, 11#3, 02#7, 12#1; 6.6.
-- **Quyết định (quyết định 29/11):** quản trị làm được mọi việc. Nhân viên:
+- **Quyết định (chủ dự án duyệt 29/11):** quản trị làm được mọi việc. Nhân viên:
 
 | Việc | STAFF |
 |---|---|
@@ -633,10 +635,10 @@ Từ dùng trong tài liệu:
 
 ## 3. Việc vẫn chưa quyết được
 
-Chỉ những câu cần thông tin mà chỉ chủ dự án có:
+Chỉ những câu cần thông tin mà chỉ chủ dự án có (điểm 2 đã có lời đáp, giữ lại để số thứ tự không lệch):
 
 1. **Mẫu hợp đồng thật** (tệp Word đang dùng): cần trước kế hoạch 2e để đặt danh sách trường điền sẵn.
-2. **Duyệt sửa dữ liệu mẫu P.201** theo [Q-16](#q-16), và cho số đọc ngày 25/11 của P.201.
+2. **Sửa dữ liệu mẫu P.201** theo [Q-16](#q-16): **chủ dự án đã duyệt sửa ngày 2026-11-29**, không còn chờ quyết. Số đọc mẫu chọn theo ví dụ của Q-16: P.201 dùng 230 kWh đến lần đọc 25/11 và 35 kWh từ đó đến ngày ra 30/11, tiền điện 540.000 + 70.000 = 610.000 ₫ (thay cho 645.000 ₫). Việc còn lại là sửa `docs/man-hinh/du-lieu-mau.md` và các số kéo theo (liệt kê ở Q-16), đang được làm riêng.
 3. **Pháp lý giá điện cho người thuê** (mục 10): không chặn mã, nhưng quyết định bảng giá nhập vào hệ thống trước khi dùng thật.
 4. **Tên ngân hàng và tệp sao kê mẫu:** không chặn kế hoạch 2; cần trước kế hoạch 3.
 

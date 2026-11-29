@@ -54,7 +54,8 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 - "Cấu hình" gồm chủ nhà, cơ sở, phòng và giá niêm yết; chỉ quản trị sửa được (6.6) (không nhãn; mục có sửa 28/11).
 - Nhân viên sửa được danh mục đồ đạc của phòng, vì đó là việc hằng ngày (6.6) (không nhãn; mục có sửa 28/11).
 - Kiểm tra vai trò làm ở từng dịch vụ; cổng chỉ kiểm tra mã đăng nhập hợp lệ (6.3, 6.6) (không nhãn; mục có sửa 28/11).
-- Không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng; Tài sản biết nhờ bản sao hợp đồng từ Cho thuê (6.8) (đề xuất).
+- Không ngừng dùng được một phòng hoặc cơ sở đang có hợp đồng; Tài sản biết nhờ bản sao hợp đồng từ Cho thuê (6.8) (đề xuất). Tài sản nghe "Hợp đồng được tạo, sửa" và giữ bản sao tối thiểu (hợp đồng, phòng, trạng thái). "Đang có hợp đồng" là hợp đồng "có hiệu lực" hoặc "đã báo kết thúc"; nháp và "chờ xử lý cọc" không chặn. Ngừng dùng phòng hoặc cơ sở có hợp đồng như vậy: 409 `HAS_ACTIVE_CONTRACT`. Phần này xây ở kế hoạch 2b (Q-47; quyết định 29/11).
+- Nhận hợp đồng có hiệu lực trên một phòng đã ngừng: Tài sản ghi log cảnh báo và đếm, không tự đảo (Q-47; quyết định 29/11).
 - Vì bản sao có thể chậm, Cho thuê cũng từ chối kích hoạt hợp đồng trên phòng đã ngừng dùng (6.8) (đề xuất).
 - Không dịch vụ nào đọc database của Tài sản; chỉ nhận qua sự kiện (6.4, 6.5) (đề xuất ở 6.4).
 - Sự kiện "được tạo, sửa" mang toàn bộ trạng thái và số phiên bản tăng dần; bên nhận bỏ qua bản cũ hơn (6.5) (không nhãn).
@@ -75,8 +76,8 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 
 ## Ngoại lệ và sửa sai
 
-- **Tạo nhầm phòng hoặc cơ sở:** không có xóa. Ngừng dùng, hoặc sửa lại thông tin. Xem điểm còn mở 4.
-- **Ngừng dùng phòng đúng lúc Cho thuê đang kích hoạt hợp đồng:** một trong hai bên sẽ chặn; nếu cả hai cùng lọt (cửa sổ vài giây) thì phòng "ngừng" mà có hợp đồng. Cần một cảnh báo; xem điểm còn mở 5.
+- **Tạo nhầm phòng hoặc cơ sở:** không có xóa. Ngừng dùng, hoặc sửa lại thông tin; ngừng nhầm thì dùng lại được (Q-46).
+- **Ngừng dùng phòng đúng lúc Cho thuê đang kích hoạt hợp đồng:** một trong hai bên sẽ chặn; nếu cả hai cùng lọt (cửa sổ vài giây) thì phòng "ngừng" mà có hợp đồng. Khi nhận sự kiện hợp đồng có hiệu lực cho một phòng đã ngừng, Tài sản ghi log cảnh báo và tăng số đo; không tự đảo (Q-47).
 - **Đổi giá niêm yết:** không ảnh hưởng hợp đồng đang chạy; hợp đồng có giá thuê theo giai đoạn riêng ([05](05-gia-han-va-tang-gia.md)).
 - **Đổi đồ đạc sau khi đã có biên bản:** biên bản đã ký giữ nguyên nội dung lúc ký; mẫu mới chỉ áp cho biên bản lập sau.
 - **Đổi tên phòng:** hóa đơn đã phát hành giữ tên cũ (ảnh chụp tại thời điểm phát hành, 6.5); bản sao ở các dịch vụ đổi theo.
@@ -98,7 +99,8 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 - Không có mã đăng nhập: 401 ở cổng và ở dịch vụ.
 - Mã phòng trùng trong một cơ sở: từ chối với `code` ổn định; cùng mã ở hai cơ sở: được.
 - Phòng không thể tạo dưới cơ sở không tồn tại; cơ sở không thể tạo dưới chủ nhà không tồn tại.
-- Ngừng dùng phòng đang có hợp đồng (theo bản sao): từ chối. Sau khi hợp đồng kết thúc: được.
+- Ngừng dùng phòng đang có hợp đồng "có hiệu lực" hoặc "đã báo kết thúc" (theo bản sao): từ chối với 409 `HAS_ACTIVE_CONTRACT`. Hợp đồng nháp hoặc "chờ xử lý cọc": ngừng được. Sau khi hợp đồng kết thúc: được. Ngừng cơ sở có phòng đang có hợp đồng như vậy: từ chối.
+- Nhận sự kiện hợp đồng có hiệu lực cho phòng đã ngừng: có log cảnh báo và số đo tăng; phòng vẫn "ngừng", hợp đồng không bị đụng.
 - Dùng lại (chỉ quản trị): đã đang dùng thì 200, không sự kiện, phiên bản giữ nguyên; cơ sở dưới chủ nhà đã ngừng, phòng dưới cơ sở đã ngừng: 409 `PARENT_INACTIVE`; dùng lại cơ sở không bật lại phòng; villa đã có đơn vị khác đang dùng: 409 `VILLA_ALREADY_HAS_UNIT`; dùng lại phòng song song với ngừng dùng cơ sở của nó không để lại phòng đang dùng dưới cơ sở đã ngừng; hai lần dùng lại cùng một phòng song song đều 200, đúng một sự kiện.
 - Phát lại toàn bộ: số sự kiện bằng số đối tượng; gọi hai lần không làm bản sao sai; nhân viên gọi bị từ chối.
 - Bên nghe (viết ở kế hoạch 2): sự kiện phiên bản cũ đến sau bị bỏ qua; sự kiện trùng bị bỏ qua.
@@ -115,11 +117,11 @@ Mọi thay đổi ở Tài sản và sự kiện tương ứng ghi trong cùng m
 
 ## Điểm còn mở
 
-1. "Đang có hợp đồng" gồm những trạng thái nào khi chặn ngừng dùng? (đề xuất) "Có hiệu lực" và "đã báo kết thúc". Hợp đồng nháp và "chờ xử lý cọc" không chặn, vì nháp chưa giữ lịch và phòng đã trống khi chờ cọc.
+1. **Đã chốt (Q-47; quyết định 29/11):** "đang có hợp đồng" là "có hiệu lực" hoặc "đã báo kết thúc". Hợp đồng nháp và "chờ xử lý cọc" không chặn, vì nháp chưa giữ lịch và phòng đã trống khi chờ cọc. Ngừng dùng khi đang có hợp đồng: 409 `HAS_ACTIVE_CONTRACT`.
 2. Đổi chủ nhà của một cơ sở. Bản thiết kế không cấm và không tả. Bút toán cũ đã gắn chủ nhà cũ. (đề xuất) Cho đổi, có ngày hiệu lực là thời điểm sửa; bút toán sau đó gắn chủ mới, bút toán trước giữ nguyên. Chặn đổi khi cơ sở còn hóa đơn chưa thu đủ, cho đến khi phần 3 thiết kế kỹ.
 3. Cơ sở có trường "đang dùng hay ngừng" không? 7.1 chỉ ghi cho phòng, 6.8 nhắc cả cơ sở. (đề xuất) Có; ngừng cơ sở đòi mọi phòng đã ngừng.
-4. Xóa đối tượng tạo nhầm chưa từng được dùng. (đề xuất) Không xóa ở phần 1; ngừng dùng là đủ, và tránh phải thiết kế sự kiện "đã xóa".
-5. Phòng "ngừng" mà vẫn có hợp đồng do hai bên cùng lọt trong cửa sổ chậm. (đề xuất) Khi Tài sản nhận sự kiện hợp đồng có hiệu lực cho một phòng đã ngừng, nó ghi cảnh báo vận hành (log và số đo); không tự đảo.
+4. **Đã chốt (Q-46; quyết định 29/11; đã xây ở kế hoạch 2a):** vẫn không có xóa; ngừng dùng là đủ. Đối tượng đã ngừng thì quản trị dùng lại được, theo điều kiện ở "Sơ đồ trạng thái".
+5. **Đã chốt (Q-47; quyết định 29/11):** phòng "ngừng" mà vẫn có hợp đồng do hai bên cùng lọt trong cửa sổ chậm: khi Tài sản nhận sự kiện hợp đồng có hiệu lực cho một phòng đã ngừng, nó ghi cảnh báo vận hành (log và số đo); không tự đảo.
 6. Tài sản có phải dịch vụ ra đời sau so với Cho thuê không? Không: Tài sản ra trước. Nhưng nó chỉ bắt đầu nghe sự kiện hợp đồng khi Cho thuê có mặt; ở kế hoạch 1, việc chặn ngừng dùng chưa có dữ liệu để chặn. Cần ghi rõ trong kế hoạch 1 là chỉ dựng sẵn chỗ nghe.
 7. Mã phòng có đổi được sau khi tạo không? Mã phòng có thể nằm trong mã hóa đơn (dữ liệu mẫu: `HD2611P203`). (đề xuất) Đổi được; mã hóa đơn đã sinh không đổi.
 8. Một cơ sở nhiều tài khoản nhận tiền hoặc tài khoản riêng theo cơ sở: dữ liệu để sẵn ở Tài chính (8.3), không nằm ở Tài sản.

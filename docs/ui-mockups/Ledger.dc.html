@@ -130,13 +130,13 @@ e('', '03/12 08:30', 'Thu HD2611P202, ghi tay', 'Chuyển khoản, chưa nạp s
 e('reversal', '01/12 15:25', 'Ghi đảo bút toán 01/12 15:10', 'Đảo dòng ngay bên dưới. Lý do: ghi thu tay nhầm cho HD2611P204, khách đã chuyển khoản.', 'Phải thu của khách', 'Tiền mặt', 6898000, 'P.204', me, 'Tiền về', 'Reconcile.dc.html'),
 e('reversed', '01/12 15:10', 'Thu HD2611P204, ghi tay tiền mặt', 'Bị đảo bởi bút toán 01/12 15:25 ngay bên trên.', 'Tiền mặt', 'Phải thu của khách', 6898000, 'P.204', me, 'Tiền về', 'Reconcile.dc.html'),
 e('', '01/12 09:00', 'Chi Internet tháng 12', '', 'Chi phí', 'Ngân hàng', 880000, 'Apartment (cả tòa)', me, 'Khoản chi', 'Expenses.dc.html'),
-e('', '30/11 11:20', 'Trừ cọc P.201 vào hóa đơn cuối', '', 'Cọc đang giữ', 'Phải thu của khách', 1533000, 'P.201', me, 'Quyết toán', 'Settlement.dc.html'),
-e('', '30/11 11:20', 'Hóa đơn cuối HDC2611P201', '', 'Phải thu của khách', 'Doanh thu', 1533000, 'P.201', me, 'Quyết toán', 'Settlement.dc.html'),
+e('', '30/11 11:20', 'Trừ cọc P.201 vào hóa đơn cuối', '', 'Cọc đang giữ', 'Phải thu của khách', 1498000, 'P.201', me, 'Quyết toán', 'Settlement.dc.html'),
+e('', '30/11 11:20', 'Hóa đơn cuối HDC2611P201', '', 'Phải thu của khách', 'Doanh thu', 1498000, 'P.201', me, 'Quyết toán', 'Settlement.dc.html'),
 e('', '26/11 09:15', 'Phát hành 11 hóa đơn kỳ 11', 'Apartment 10 hóa đơn và Villa 1 hóa đơn', 'Phải thu của khách', 'Doanh thu', 112004500, 'Nhiều phòng', me, 'Kỳ 11/2026', 'Billing.dc.html')
 ];
 // Cọc đang giữ = cọc của 11 hợp đồng đang hiệu lực + phần còn giữ của P.201 (du-lieu-mau.md, mục 4 và 7)
 var deposits = [5500000, 5500000, 5800000, 5800000, 6000000, 6000000, 6200000, 6500000, 6500000, 5800000, 45000000];
-var held = 4467000;
+var held = 4502000;
 deposits.forEach(function (d) { held += d; });
 function acc(name, kind, balance) {
 return { name: name, kind: kind, balance: balance === null ? 'xem theo khoảng ngày' : fmt(balance),

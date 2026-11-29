@@ -10,8 +10,8 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 
 ## Ai tham gia
 
-- Người vận hành: nhập từng hợp đồng bằng biểu mẫu, dựa trên sổ sách cũ.
-- Cho thuê: tạo khách, hợp đồng, dòng lịch, chỉ số mở đầu.
+- Quản trị: nhập từng hợp đồng bằng biểu mẫu, dựa trên sổ sách cũ. Nhân viên không nhập được, vì việc này sinh bút toán mở sổ (Q-33, Q-39).
+- Cho thuê: tạo khách, hợp đồng, dòng lịch, chỉ số mở đầu, số dư mở đầu.
 - Tài chính: ghi bút toán mở sổ cho cọc và số còn nợ.
 
 ## Khi nào bắt đầu, khi nào xong
@@ -24,13 +24,14 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 
 | # | Ai làm | Làm gì | Dữ liệu thay đổi | Sự kiện phát ra |
 |---|---|---|---|---|
-| 1 | Người vận hành | Nhập khách thuê và người ở cùng | Cho thuê: khách thuê | Không |
-| 2 | Người vận hành | Nhập hợp đồng: phòng, ngày bắt đầu thật (trong quá khứ), ngày kết thúc, giá thuê hiện tại, ghi đè phí nếu có, lịch đóng tiền đúng như thỏa thuận đang chạy với khách (chép từ bộ mặc định của cơ sở, sửa riêng được), trạng thái tạm trú | Chưa ghi, còn trên biểu mẫu | Không |
-| 3 | Người vận hành | Nhập trạng thái mở đầu: số cọc đang giữ, chỉ số điện nước hiện tại (kèm ngày đọc), số còn nợ nếu có, tiền thuê đã trả đến hết ngày nào | Chưa ghi | Không |
-| 4 | Cho thuê | Lưu trong một giao dịch: hợp đồng "có hiệu lực", dòng lịch chiếm chỗ từ ngày bắt đầu thật, giai đoạn giá, lần đọc đồng hồ mở đầu, mốc "tiền thuê đã trả đến" | Cho thuê: hợp đồng, lịch, chỉ số, bảng chờ gửi | "Hợp đồng được tạo, sửa"; sự kiện mở sổ (thiếu trong 6.5, xem điểm còn mở 1) |
-| 5 | Tài chính | Ghi bút toán mở sổ: cọc đang giữ; số còn nợ vào phải thu của khách. Không tạo yêu cầu thu cọc, không tạo hóa đơn đầu | Tài chính: biến động cọc "nhận" (mở sổ), bút toán | Không |
-| 6 | Thông báo, Bảo trì | Cập nhật bản sao hợp đồng. Nếu tạm trú chưa đăng ký thì cần có việc "đăng ký tạm trú" (xem điểm còn mở 5) | Bản sao | Không |
-| 7 | Cho thuê | Từ kỳ kế tiếp, hợp đồng tham gia chu kỳ hàng tháng như mọi hợp đồng khác | Không | Theo [03](03-chu-ky-hang-thang.md) |
+| 1 | Quản trị | Nhập khách thuê và người ở cùng | Cho thuê: khách thuê | Không |
+| 2 | Quản trị | Nhập hợp đồng: phòng, ngày bắt đầu thật (trong quá khứ), ngày kết thúc, giá thuê hiện tại, ghi đè phí nếu có, trạng thái tạm trú, và khối "Lịch đóng tiền" giống màn Tạo hợp đồng, điền sẵn bộ mặc định của cơ sở, sửa cho đúng thỏa thuận đang chạy với khách (Q-09) | Chưa ghi, còn trên biểu mẫu | Không |
+| 3 | Quản trị | Nhập trạng thái mở đầu: số cọc đang giữ; chỉ số điện nước của lần đọc gần nhất kèm ngày đọc (bắt buộc với phòng có đồng hồ, Q-33); số còn nợ nếu có, kèm diễn giải; tiền thuê đã trả đến hết ngày nào. Mốc này phải là ngày cuối của một tháng tiền thuê theo lịch vừa nhập; phần lệch cộng vào số còn nợ (Q-31) | Chưa ghi | Không |
+| 4 | Cho thuê | Lưu trong một giao dịch: hợp đồng "có hiệu lực", dòng lịch chiếm chỗ từ ngày bắt đầu thật, giai đoạn giá, lần đọc đồng hồ mở đầu, số dư mở đầu; mốc "tiền thuê đã trả đến" trở thành T ban đầu | Cho thuê: hợp đồng, lịch, chỉ số, số dư mở đầu, bảng chờ gửi | "Hợp đồng được tạo, sửa"; "Số dư mở đầu được tạo, sửa" (cọc đang giữ, số còn nợ, diễn giải, mốc T, trạng thái hiệu lực) |
+| 5 | Tài chính | Ghi bút toán mở sổ, đối ứng với tài khoản "số dư mở sổ": cọc đang giữ; số còn nợ vào phải thu của khách. Số còn nợ lớn hơn 0 thành một hóa đơn "nợ mở sổ" đã phát hành, một dòng, không qua doanh thu, để khách có mã chuyển khoản (Q-32; chi tiết phía Tài chính chốt ở kế hoạch 3). Không thu lại cọc, không tạo hóa đơn đầu | Tài chính: biến động cọc "nhận" (mở sổ), bút toán, hóa đơn "nợ mở sổ" nếu có nợ | Không |
+| 6 | Thông báo, Bảo trì | Cập nhật bản sao hợp đồng. Nếu tạm trú chưa đăng ký, Thông báo mở việc "đăng ký tạm trú" từ trạng thái tạm trú trong sự kiện hợp đồng, như mọi hợp đồng (Q-33, Q-36) | Bản sao, việc cần chú ý | Không |
+| 7 | Cho thuê | Từ kỳ kế tiếp, hợp đồng tham gia chu kỳ hàng tháng như mọi hợp đồng khác: tiền thuê thu tiếp từ T + 1; phí tính từ tháng dương lịch của kỳ đầu tiên sau khi nhập (Q-33) | Không | Theo [03](03-chu-ky-hang-thang.md) |
+| 8 | Người vận hành (không bắt buộc) | Lập biên bản nhận phòng "bổ sung", ghi ngày lập thật và ghi chú, để có bản so khi trả phòng (Q-33) | Cho thuê: biên bản | Không |
 
 ## Sơ đồ trạng thái
 
@@ -41,32 +42,40 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 
 - Có đường nhập riêng, không đi qua luồng khách mới (8.1b) (đề xuất).
 - Ngày bắt đầu là ngày thật trong quá khứ (8.1b) (đề xuất).
-- Không tạo yêu cầu thu cọc hay hóa đơn đầu cho hợp đồng nhập (8.1b) (đề xuất).
-- Ghi bút toán mở sổ cho cọc đang giữ và số còn nợ (8.1b) (đề xuất).
+- Không thu lại cọc và không tạo hóa đơn đầu cho hợp đồng nhập (8.1b) (đề xuất).
+- Ghi bút toán mở sổ cho cọc đang giữ và số còn nợ (8.1b) (đề xuất), đối ứng với tài khoản "số dư mở sổ" (7.4; Q-32; quyết định 29/11).
+- Trạng thái mở đầu đi sang Tài chính bằng sự kiện "Số dư mở đầu được tạo, sửa", mang đầy đủ cọc đang giữ, số còn nợ, diễn giải, mốc T và trạng thái (hiệu lực hoặc đã hủy); không dùng sự kiện hóa đơn đầu (6.5; Q-32, Q-34; quyết định 29/11).
+- Số còn nợ mở đầu lớn hơn 0 thành một hóa đơn "nợ mở sổ" đã phát hành, một dòng, không qua doanh thu (Q-32; quyết định 29/11; chi tiết ở kế hoạch 3).
+- Sửa số mở đầu hoặc hủy hợp đồng nhập chỉ được khi hợp đồng chưa có bản tính kỳ nào: Cho thuê phát lại sự kiện với phiên bản mới, Tài chính ghi đảo bản cũ rồi ghi bản mới. Sau đó chỉ sửa bằng nghiệp vụ thường (8.1b; Q-32; quyết định 29/11).
+- Chỉ quản trị được nhập hợp đồng đang chạy và sửa, hủy số dư mở đầu (6.6; Q-39; chủ dự án duyệt 29/11).
+- Mốc "tiền thuê đã trả đến" phải là ngày cuối của một tháng tiền thuê theo lịch của hợp đồng nhập; phần lệch người vận hành cộng vào số còn nợ mở đầu, kèm diễn giải. Mốc trở thành T ban đầu (8.1b; Q-31; quyết định 29/11).
+- Chỉ số mở đầu, có ngày đọc, bắt buộc với phòng có đồng hồ. Phí tính từ tháng dương lịch của kỳ đầu tiên sau khi nhập; phí của các tháng trước đó coi như đã xử lý ngoài hệ thống, lệch thì đưa vào nợ mở đầu (Q-33; quyết định 29/11).
+- Biên bản nhận phòng không bắt buộc với hợp đồng nhập; lập "bổ sung" sau được (Q-33; quyết định 29/11).
 - Hợp đồng tham gia chu kỳ hàng tháng từ kỳ kế tiếp (8.1b) (đề xuất).
 - Nhập bằng biểu mẫu từng hợp đồng là đủ; nhập hàng loạt từ tệp để người xây quyết định (8.1b) (đề xuất).
 - Ràng buộc chống chồng lịch vẫn áp dụng cho hợp đồng nhập (mục 5, 7.2) (không nhãn).
 - Cọc mở sổ nằm ở "cọc đang giữ", không phải doanh thu (mục 5) (không nhãn).
 - Bút toán mở sổ cũng là bút toán chỉ thêm; nhập sai thì ghi đảo, không sửa (mục 5, 7.4) (không nhãn).
 - Chỉ số mở đầu là mốc để tính lượng dùng của kỳ đầu tiên; chỉ số kỳ sau không được nhỏ hơn nó (7.2) (không nhãn).
-- Hợp đồng nhập mang lịch đóng tiền riêng của nó, và mốc "tiền thuê đã trả đến hết ngày nào" phải cho kết quả đúng với cả trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: hóa đơn tháng đầu tiên trên hệ thống thu tiền thuê bắt đầu từ ngày liền sau mốc đó, không thu lại ngày đã trả và không bỏ sót ngày nào. Với trả trước, mốc thường là cuối tháng tiền thuê hiện tại hoặc xa hơn; với trả sau, mốc là cuối tháng tiền thuê gần nhất đã thu (8.1b, 7.2b; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Hợp đồng nhập mang lịch đóng tiền riêng của nó, và mốc "tiền thuê đã trả đến hết ngày nào" phải cho kết quả đúng với cả trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: hóa đơn tháng đầu tiên trên hệ thống thu tiền thuê bắt đầu từ ngày liền sau mốc đó, không thu lại ngày đã trả và không bỏ sót ngày nào. Với trả trước, mốc thường là cuối tháng tiền thuê hiện tại hoặc xa hơn; với trả sau, mốc là cuối tháng tiền thuê gần nhất đã thu (8.1b, 7.2b; Q-09, Q-31; quyết định 29/11).
 
 ## Sự kiện giữa các dịch vụ
 
 | Sự kiện | Dịch vụ phát | Dịch vụ nghe | Nghe để làm gì |
 |---|---|---|---|
-| Hợp đồng được tạo, sửa (kèm tên, điện thoại, email khách) | Cho thuê | Thông báo, Bảo trì, Tài sản | Cập nhật bản sao; Tài sản chặn ngừng dùng phòng |
-| *Hợp đồng nhập, kèm trạng thái mở đầu* (không có trong bảng 6.5) | Cho thuê | Tài chính | Ghi bút toán mở sổ cho cọc và số còn nợ |
+| Hợp đồng được tạo, sửa (kèm tên, điện thoại, email khách, trạng thái tạm trú) | Cho thuê | Thông báo, Bảo trì, Tài sản | Cập nhật bản sao; Tài sản chặn ngừng dùng phòng; Thông báo mở việc "đăng ký tạm trú" nếu chưa đăng ký |
+| Số dư mở đầu được tạo, sửa (`leasing.opening-balance.upserted.v1`; cọc đang giữ, số còn nợ, diễn giải, mốc tiền thuê đã trả đến, trạng thái hiệu lực hoặc đã hủy; có số phiên bản riêng) | Cho thuê | Tài chính | Ghi bút toán mở sổ cho cọc và số còn nợ; khi nhận phiên bản mới thì ghi đảo bản cũ rồi ghi bản mới |
 
-Không được dùng sự kiện "Hợp đồng có hiệu lực, kèm các khoản của hóa đơn đầu" cho hợp đồng nhập với danh sách khoản rỗng mà không có dấu phân biệt: Tài chính sẽ không biết số cọc đang giữ.
+Hợp đồng nhập không phát sự kiện "Khoản phải thu đã tính" loại hóa đơn đầu: Tài chính biết số cọc đang giữ qua sự kiện số dư mở đầu.
 
 ## Ngoại lệ và sửa sai
 
-- **Nhập sai số cọc hoặc số nợ:** bút toán mở sổ đã ghi. Sửa bằng ghi đảo rồi ghi lại ([12](12-sua-sai-va-ghi-dao.md)); chỉ quản trị làm được (6.6). Bản thiết kế không tả thao tác này cụ thể.
+- **Nhập sai số cọc hoặc số nợ:** khi hợp đồng chưa có bản tính kỳ nào, quản trị sửa số mở đầu; Cho thuê phát lại sự kiện với phiên bản mới, Tài chính ghi đảo bút toán mở sổ cũ rồi ghi bản mới (Q-32). Khi đã có bản tính kỳ thì chỉ sửa bằng nghiệp vụ thường ([12](12-sua-sai-va-ghi-dao.md)).
 - **Nhập sai chỉ số mở đầu:** sửa được trước khi kỳ đầu tiên chốt. Sau khi chốt thì dùng tính lại của kỳ đó.
-- **Nhập sai phòng hoặc sai ngày:** xem điểm còn mở 6.
+- **Nhập sai phòng hoặc sai ngày, nhập nhầm cả hợp đồng:** khi hợp đồng chưa có bản tính kỳ nào, quản trị hủy hợp đồng nhập; sự kiện số dư mở đầu mang trạng thái "đã hủy" và Tài chính ghi đảo bút toán mở sổ (Q-32). Sau đó thì đi qua nghiệp vụ thường.
 - **Phòng đã có hợp đồng trong hệ thống:** bị ràng buộc chống chồng từ chối.
-- **Khách đã trả tiền thuê không đến cuối tháng** (ví dụ đến ngày 14): xem điểm còn mở 3.
+- **Khách đã trả tiền thuê không đến cuối tháng tiền thuê** (ví dụ mới trả đến 15/09 với giá 6.000.000): nhập mốc là cuối tháng tiền thuê liền trước (31/08) và cộng phần chưa trả của tháng dở vào số còn nợ mở đầu (6.000.000 × 15 ÷ 30 = 3.000.000), kèm diễn giải (Q-31).
+- **Phòng có đồng hồ mà thiếu chỉ số mở đầu:** không lưu được; nếu vẫn lọt thì chốt kỳ bị chặn, nêu tên phòng (Q-22, Q-33).
 - **Nhập sau ngày đọc đồng hồ của kỳ đầu:** hợp đồng lỡ kỳ đó; kỳ không chốt lại. Vì vậy phải nhập xong trước ngày đọc.
 
 ## Ví dụ trong dữ liệu mẫu
@@ -77,16 +86,24 @@ Không được dùng sự kiện "Hợp đồng có hiệu lực, kèm các kho
 
 ## Kiểm thử cần có
 
-- Nhập một hợp đồng: Tài chính có đúng một biến động cọc và bút toán mở sổ; không có hóa đơn đầu; không có yêu cầu thu cọc.
-- Nhập với số còn nợ lớn hơn 0: phải thu của khách tăng đúng số đó; số này hiện trong công nợ và tuổi nợ.
+- Nhập một hợp đồng: Tài chính có đúng một biến động cọc và bút toán mở sổ, đối ứng "số dư mở sổ"; không có hóa đơn đầu.
+- Nhập với số còn nợ lớn hơn 0: phải thu của khách tăng đúng số đó; có một hóa đơn "nợ mở sổ" đã phát hành, không ghi doanh thu; số này hiện trong công nợ và tuổi nợ.
+- Sửa số dư mở đầu khi chưa có bản tính kỳ nào: sự kiện mang phiên bản mới; Tài chính ghi đảo bản cũ và ghi bản mới, tổng trên sổ đúng số mới. Sự kiện phiên bản cũ đến sau bị bỏ qua.
+- Hủy hợp đồng nhập khi chưa có bản tính kỳ nào: bút toán mở sổ bị ghi đảo. Sửa hoặc hủy sau khi đã có bản tính kỳ: bị từ chối.
+- Mốc "tiền thuê đã trả đến" không rơi vào ngày cuối của một tháng tiền thuê theo lịch đã nhập: bị từ chối (Q-31).
+- Phòng có đồng hồ mà không nhập chỉ số mở đầu: bị từ chối. Villa không có đồng hồ: nhập được không cần chỉ số.
+- Phí của kỳ đầu sau khi nhập: tính từ tháng dương lịch của kỳ đó, không tính lùi các tháng trước (P.202: kỳ 9 thu phí tháng 9).
+- Nhân viên gọi nhập, sửa hoặc hủy số dư mở đầu: 403; quản trị: được (Q-39).
+- Hợp đồng nhập có tạm trú chưa đăng ký: Thông báo có việc "đăng ký tạm trú".
+- Lập biên bản nhận phòng bổ sung sau khi nhập: được, mang ngày lập thật.
 - Nhập với số còn nợ bằng 0 và cọc bằng 0: không sinh bút toán rỗng.
 - Sự kiện mở sổ đến hai lần: chỉ một bộ bút toán.
 - Nhập hai hợp đồng chồng ngày trên một phòng: cái thứ hai bị từ chối.
 - Sau khi nhập, chốt kỳ kế tiếp: hợp đồng được tính; lượng điện bằng chỉ số mới trừ chỉ số mở đầu.
 - Tiền thuê đã trả đến hết tháng hiện tại, hợp đồng trả trước: hóa đơn kỳ đầu thu tiền thuê tháng sau, không thu trùng tháng hiện tại.
 - Hợp đồng nhập trả sau, đã trả đến hết tháng trước: hóa đơn kỳ đầu thu tiền thuê tháng hiện tại (tháng vừa ở), không thu tháng sau.
-- Hợp đồng nhập đóng theo ngày bắt đầu (ngày 16), đã trả đến hết ngày 15 tháng sau: hóa đơn đầu tiên trên hệ thống được lập vào ngày phát hành của nó và thu tháng tiền thuê kế tiếp, không trùng.
-- Kỳ đầu kiểm tra lệch (số hợp đồng đã tính so với số hóa đơn nháp) vẫn khớp khi mọi hợp đồng đều là hợp đồng nhập.
+- Hợp đồng nhập đóng theo ngày bắt đầu (ngày 16), đã trả đến hết ngày 15 tháng sau: hóa đơn kỳ đầu tiên trên hệ thống được tính lúc chốt kỳ được gán, phát hành từ ngày phát hành của nó, và thu tháng tiền thuê kế tiếp, không trùng.
+- Kỳ đầu kiểm tra lệch (số bản tính đã tạo so với số hóa đơn nháp) vẫn khớp khi mọi hợp đồng đều là hợp đồng nhập.
 - Hợp đồng nhập đi hết luồng trả phòng: cọc mở sổ được trừ và hoàn đúng.
 - Tên khách có dấu nguyên vẹn sau khi nhập.
 
@@ -98,12 +115,14 @@ Không được dùng sự kiện "Hợp đồng có hiệu lực, kèm các kho
 
 ## Điểm còn mở
 
-1. Bảng 6.5 không có sự kiện mang trạng thái mở đầu sang Tài chính. (đề xuất) Thêm sự kiện "Hợp đồng nhập, kèm trạng thái mở đầu" (cọc đang giữ, số còn nợ, diễn giải), khóa chống trùng là mã hợp đồng.
-2. Tài khoản đối ứng của bút toán mở sổ. Danh sách tài khoản tối thiểu ở 7.4 không có tài khoản nào dùng được: cọc mở sổ không thể ghi Nợ ngân hàng (tiền không về trong kỳ này), nợ mở sổ không nên ghi Có doanh thu của tháng này. (đề xuất) Thêm một tài khoản "số dư mở sổ".
-3. Tiền thuê đã trả không đến cuối tháng. (đề xuất) Kỳ đầu thu phần còn thiếu của tháng đó theo ngày, cộng tháng kế tiếp; hoặc bắt buộc mốc này là cuối tháng và phần lệch nhập vào "số còn nợ". Cách thứ hai đơn giản hơn.
-4. Số còn nợ mở sổ có thành một hóa đơn không? Nếu không, khách không có mã để chuyển khoản và quy tắc khớp không chạy. (đề xuất) Tài chính tạo một hóa đơn "nợ mở sổ" đã phát hành, một dòng, không qua doanh thu.
-5. Hợp đồng nhập có tạm trú "chưa đăng ký": việc "đăng ký tạm trú" sinh từ sự kiện nào, khi sự kiện "hợp đồng có hiệu lực" không được phát? (đề xuất) Thông báo tạo việc dựa trên trạng thái tạm trú trong "Hợp đồng được tạo, sửa".
-6. Sửa hoặc xóa một hợp đồng nhập sai. (đề xuất) Cho xóa hẳn khi hợp đồng chưa tham gia kỳ nào và ghi đảo bút toán mở sổ; sau đó thì chỉ sửa bằng các nghiệp vụ thường.
-7. Ai được nhập: nhân viên hay chỉ quản trị? 6.6 không xếp việc này vào "cấu hình", nhưng nó sinh bút toán mở sổ. (đề xuất) Chỉ quản trị.
-8. Biên bản nhận phòng của hợp đồng nhập: không có, hoặc chỉ có trên giấy. Khi trả phòng sẽ thiếu bản để so. (đề xuất) Cho lập biên bản nhận phòng "bổ sung" với ngày lập thật và ghi chú, không bắt buộc.
-9. Màn nhập hợp đồng đang chạy chưa có chỗ đặt lịch đóng tiền, và 8.1b không nhắc tới nó. Mười hợp đồng đang chạy có thể đang đóng theo những ngày khác nhau. (đề xuất) Biểu mẫu nhập có cùng khối "Lịch đóng tiền" như màn Tạo hợp đồng, điền sẵn bộ mặc định của cơ sở; mốc "tiền thuê đã trả đến" được kiểm tra là rơi đúng ranh giới một tháng tiền thuê của lịch đó (xem điểm 3).
+Cả chín điểm của tệp này đã có lời đáp trong [tài liệu quyết định ngày 2026-11-29](../superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md), đều mang nhãn "quyết định 29/11" trừ khi ghi khác. Số thứ tự giữ nguyên để các tham chiếu dạng `02#3` không lệch. Phần việc của Tài chính trong điểm 1, 2, 4 (cách ghi bút toán, hóa đơn "nợ mở sổ") chốt chi tiết ở kế hoạch 3.
+
+1. **Đã chốt (Q-32, Q-34):** Cho thuê phát sự kiện "Số dư mở đầu được tạo, sửa" (`leasing.opening-balance.upserted.v1`) mang trạng thái mở đầu đầy đủ: cọc đang giữ, số còn nợ, diễn giải, mốc T, trạng thái. Sự kiện gắn với mã hợp đồng và có số phiên bản riêng của số dư mở đầu; bên nhận bỏ qua bản cũ.
+2. **Đã chốt (Q-32):** bút toán mở sổ đối ứng với một tài khoản mới, "số dư mở sổ" (đã thêm vào 7.4).
+3. **Đã chốt (Q-31):** mốc "tiền thuê đã trả đến" bắt buộc là ngày cuối của một tháng tiền thuê theo lịch của hợp đồng nhập; tiền của phần lệch người vận hành cộng vào số còn nợ mở đầu, kèm diễn giải.
+4. **Đã chốt (Q-32):** số còn nợ mở sổ lớn hơn 0 thành một hóa đơn "nợ mở sổ" đã phát hành, một dòng, không qua doanh thu, để khách có mã chuyển khoản.
+5. **Đã chốt (Q-33, Q-36, Q-50):** việc "đăng ký tạm trú" của hợp đồng nhập sinh từ trạng thái tạm trú trong "Hợp đồng được tạo, sửa", như mọi hợp đồng; không còn sự kiện "hợp đồng có hiệu lực" riêng.
+6. **Đã chốt (Q-32):** sửa số mở đầu hoặc hủy hợp đồng nhập được khi hợp đồng chưa có bản tính kỳ nào; Cho thuê phát lại sự kiện với phiên bản mới, Tài chính ghi đảo bản cũ rồi ghi bản mới. Sau đó chỉ sửa bằng nghiệp vụ thường.
+7. **Đã chốt (Q-33; Q-39, chủ dự án duyệt 29/11):** chỉ quản trị được nhập hợp đồng đang chạy và sửa, hủy số dư mở đầu.
+8. **Đã chốt (Q-33):** biên bản nhận phòng của hợp đồng nhập không bắt buộc; được lập "bổ sung" sau, ghi ngày lập thật và ghi chú, để có bản so khi trả phòng.
+9. **Đã chốt (Q-09):** biểu mẫu nhập có cùng khối "Lịch đóng tiền" như màn Tạo hợp đồng, điền sẵn bộ mặc định của cơ sở; mốc "tiền thuê đã trả đến" được kiểm tra theo lịch đó (điểm 3). Màn phác Nhập hợp đồng đang chạy chưa có khối này; cần bổ sung khi sửa màn.

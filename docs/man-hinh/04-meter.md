@@ -70,5 +70,5 @@ Số liệu mẫu: `du-lieu-mau.md` mục 5, bảng "Chỉ số dùng trên màn
 - Thao tác "thay đồng hồ" chưa vẽ.
 - Bản thiết kế nói đọc đồng hồ "kèm ảnh" nhưng không nói rõ thiếu ảnh thì có chặn lưu không. Bản phác chặn (đề xuất).
 - Dòng "Số đọc từ ảnh" vẫn nằm trên bản phác dù thuộc phần làm sau; khi xây phần 1 thì ẩn dòng này.
-- Phòng có khách sắp trả (đã báo kết thúc) vẫn được đọc trong ngày đọc chung; số của họ dùng cho quyết toán hay chỉ để tham khảo chưa nói rõ.
+- Phòng có khách sắp trả (đã báo kết thúc) vẫn được đọc trong ngày đọc chung. Số đó dùng cho quyết toán: kỳ đã đọc mà chưa lên hóa đơn thành một nhóm dòng riêng, bậc thang tính riêng (quyết định Q-16, chủ dự án duyệt 29/11/2026; ví dụ P.201 ở `du-lieu-mau.md`, mục 7). Đã chốt, không còn mở.
 - Lưu khi mất mạng cần quyết định ở kế hoạch giao diện.

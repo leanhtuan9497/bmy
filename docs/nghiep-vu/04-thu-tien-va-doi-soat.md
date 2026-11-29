@@ -87,7 +87,7 @@ Dòng đã nạp từ tệp trước không tạo bản ghi mới.
 - Mọi thanh toán sinh bút toán trong cùng giao dịch (7.4) (không nhãn).
 - Trang hóa đơn công khai chỉ hiện tên khách, tên phòng và nội dung hóa đơn (mục 9) (không nhãn).
 - Tiền cọc thu được không ghi vào doanh thu (mục 5) (không nhãn).
-- Thu tiền và đối soát không phụ thuộc lịch đóng tiền của hợp đồng: quy tắc khớp chỉ nhìn mã hóa đơn và số còn nợ, nên chạy như nhau với hợp đồng trả trước lẫn trả sau. Hạn đóng là của từng hóa đơn, do Cho thuê gửi kèm sự kiện; Tài chính dùng đúng hạn đó để chuyển quá hạn và không tự suy ra, dù hạn là ngày cố định hay theo ngày bắt đầu hợp đồng (7.2b; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Thu tiền và đối soát không phụ thuộc lịch đóng tiền của hợp đồng: quy tắc khớp chỉ nhìn mã hóa đơn và số còn nợ, nên chạy như nhau với hợp đồng trả trước lẫn trả sau. Hạn đóng là của từng hóa đơn, do Cho thuê gửi kèm sự kiện; Tài chính dùng đúng hạn đó để chuyển quá hạn và không tự suy ra từ lịch, dù hạn là ngày cố định hay theo ngày bắt đầu hợp đồng (7.2b; cài đặt đã chốt). Ngoại lệ duy nhất: phát hành trễ thì lúc phát hành Tài chính ghi hạn không sớm hơn ngày phát hành cộng 3 ngày (Q-07; chủ dự án duyệt 29/11).
 
 ## Sự kiện giữa các dịch vụ
 

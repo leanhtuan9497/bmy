@@ -27,7 +27,7 @@ Một số màn mô tả một bước chỉ xảy ra vào một ngày nhất đ
 - **Hóa đơn gọi theo kỳ**, không gọi theo tháng tiền thuê. "Hóa đơn kỳ 11/2026" phát hành 26/11, hạn đóng 05/12, gồm tiền thuê tháng 12 (trả trước), điện nước của kỳ 11 và phí dịch vụ tháng 11.
 - **Mã hóa đơn mẫu:** `HD` + năm tháng của kỳ + mã phòng, ví dụ `HD2611P203`. Hóa đơn đầu của hợp đồng: `HDD2611P304`. Hóa đơn cuối khi trả phòng: `HDC2611P201`. Villa: `HD2611VILLA`. Cách đặt mã thật do người xây quyết định.
 - **Chia theo ngày:** số ngày ở chia số ngày của tháng đó, làm tròn đến đồng (đề xuất, chưa chốt).
-- **Chu kỳ của Apartment:** đọc đồng hồ ngày 25. Lịch đóng tiền mặc định: trả trước, tháng dương lịch, hạn đóng ngày 5, phát hành trước hạn 9 ngày (hạn 05/12 thì phát hành 26/11). **Mọi hợp đồng mẫu dùng bộ mặc định này**; lịch đóng tiền riêng theo hợp đồng (bản thiết kế 7.2b) chưa có ví dụ trong dữ liệu mẫu.
+- **Chu kỳ của Apartment:** đọc đồng hồ ngày 25. Lịch đóng tiền mặc định: trả trước, tháng dương lịch, hạn đóng ngày 5, phát hành ngày 26 (hạn 05/12 thì phát hành 26/11). **Mọi hợp đồng mẫu dùng bộ mặc định này**; lịch đóng tiền riêng theo hợp đồng (bản thiết kế 7.2b) chưa có ví dụ trong dữ liệu mẫu.
 - Hệ thống bắt đầu dùng từ 20/09/2026; kỳ đầu tiên tính trên hệ thống là kỳ 9/2026.
 
 ## 3. Bảng giá mẫu của Apartment
@@ -93,7 +93,7 @@ Khách: 11 khách đang ở; 1 chưa đăng ký tạm trú (Ngô Bảo Trân); 1
 | P.305 | 5.800.000 | 262 kWh · 636.000 | 10 m³ · 170.000 | 300.000 | | 6.906.000 | Chưa trả |
 | **Cộng 10 hóa đơn** | **59.600.000** | **2.870.500** | **1.564.000** | **2.850.000** | **120.000** | **67.004.500** | |
 
-- P.201 có chỉ số ngày 25/11 nhưng **không có hóa đơn kỳ**; phòng này tính ở quyết toán trả phòng (mục 7).
+- P.201 có chỉ số ngày 25/11 (điện 5.440, nước 414) nhưng **không có hóa đơn kỳ**; phòng này tính ở quyết toán trả phòng (mục 7), trong đó kỳ 11 là một nhóm dòng riêng.
 - P.305: 262 kWh, cao hơn 90% so với kỳ trước (138 kWh), bị đánh dấu "cần kiểm tra". Kết quả kiểm tra: chỉ số đúng, máy lạnh hỏng chạy liên tục (xem sự cố ở mục 9).
 - Kiểm tra lệch: 10 hợp đồng được tính, 10 hóa đơn nháp, khớp.
 - Villa, kỳ 11: `HD2611VILLA` 45.000.000, chuyển khoản 01/12 08:10, tự khớp.
@@ -105,7 +105,7 @@ Chỉ số dùng trên màn:
 | P.203 | 25/09: 4.047 → 25/10: 4.182 (135 kWh) → 25/11: 4.327 (145 kWh) | 308 → 318 (10 m³) → 329 (11 m³) |
 | P.305 | 25/10: 6.118 → 25/11: 6.380 (262 kWh) | 25/10: 512 → 25/11: 522 |
 | P.304 | 16/11 (nhận phòng): 2.740 → 25/11: 2.770 | 198 → 200 |
-| P.201 | 25/10: 5.210 → 30/11 (trả phòng): 5.475 (265 kWh) | 402 → 416 (14 m³) |
+| P.201 | 25/10: 5.210 → 25/11: 5.440 (230 kWh) → 30/11 (trả phòng): 5.475 (35 kWh) | 25/10: 402 → 25/11: 414 (12 m³) → 30/11: 416 (2 m³) |
 
 ## 6. Tiền và công nợ tại 04/12/2026
 
@@ -129,7 +129,7 @@ Chỉ số dùng trên màn:
 | Trễ 16–30 ngày | 13.022.500 | `HD2610P203` 6.457.500 · `HD2610P305` 6.565.000 |
 | Trên 30 ngày | 0 | |
 
-Cọc đang giữ: 109.067.000 ₫ = 104.600.000 (11 hợp đồng đang hiệu lực) + 4.467.000 (P.201, chờ hoàn).
+Cọc đang giữ: 109.102.000 ₫ = 104.600.000 (11 hợp đồng đang hiệu lực) + 4.502.000 (P.201, chờ hoàn).
 
 Công nợ theo khách: Hoàng Mai Chi 13.257.000 (quá hạn 6.457.500); Lý Nhật Nam 13.471.000 (quá hạn 6.565.000); các khách khác 0.
 
@@ -153,7 +153,7 @@ Khoản 4.500.000 ₫ có thể gán cho: `HD2610P305` (còn nợ 6.565.000, sau
 
 ## 7. Trả phòng P.201
 
-> **Sẽ đổi nếu quyết định Q-16 được duyệt** (`docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`): điện bậc thang tính riêng từng kỳ khi dồn nhiều kỳ vào quyết toán. Khi đó cần thêm số đọc ngày 25/11 của P.201 và các số 645.000, 1.533.000, 4.467.000, 109.067.000 ở mục này, mục 6, 11, 12 và trên các màn phác phải tính lại. Hiện các số dưới đây vẫn theo cách cũ (tính một lần cho cả khoảng 26/10 – 30/11).
+> **Theo quyết định Q-16** (`docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`, chủ dự án duyệt 29/11/2026): điện nước của mỗi kỳ chưa lên hóa đơn là một nhóm dòng riêng, bậc thang tính riêng với ngưỡng đầy đủ; đoạn từ lần đọc gần nhất đến ngày ra cũng là một nhóm riêng. P.201 vì vậy có hai nhóm: kỳ 11 (26/10 – 25/11) và đoạn cuối (26/11 – 30/11).
 
 - 31/10/2026: Bùi Gia Huy báo trả phòng, ngày ra 30/11/2026.
 - 30/11 09:40: chụp ảnh đồng hồ, lập biên bản trả phòng; khách ký; chốt quyết toán cùng ngày. Hợp đồng sang "chờ xử lý cọc", phòng trống từ 01/12.
@@ -161,14 +161,18 @@ Khoản 4.500.000 ₫ có thể gán cho: `HD2610P305` (còn nợ 6.565.000, sau
 
 | Khoản | Chi tiết | Số tiền |
 |---|---|---|
-| Điện | 265 kWh · 5.210 → 5.475 · 26/10 – 30/11 | 645.000 |
-| Nước | 14 m³ · 402 → 416 | 238.000 |
+| Điện kỳ 11 | 230 kWh · 5.210 → 5.440 · 26/10 – 25/11 · 100 × 2.000 + 100 × 2.500 + 30 × 3.000 | 540.000 |
+| Nước kỳ 11 | 12 m³ · 402 → 414 · 26/10 – 25/11 | 204.000 |
+| Điện đoạn cuối | 35 kWh · 5.440 → 5.475 · 26/11 – 30/11 · 35 × 2.000 | 70.000 |
+| Nước đoạn cuối | 2 m³ · 414 → 416 · 26/11 – 30/11 | 34.000 |
 | Phí dịch vụ tháng 11 | Cố định | 300.000 |
 | Bồi thường | Rèm cửa rách, theo biên bản trả phòng | 350.000 |
 | Tiền thuê | Đã trả đến hết 30/11/2026 | 0 |
-| **Tổng còn phải trả** (hóa đơn cuối `HDC2611P201`) | | **1.533.000** |
+| **Tổng còn phải trả** (hóa đơn cuối `HDC2611P201`) | | **1.498.000** |
 
-Cọc đang giữ 6.000.000 − 1.533.000 = **hoàn 4.467.000 ₫**. Số dư trả thừa: 0.
+Cộng: điện 610.000 (540.000 + 70.000) + nước 238.000 (204.000 + 34.000) + phí dịch vụ 300.000 + bồi thường 350.000 = 1.498.000. Tổng lượng dùng từ 25/10 đến ngày ra: 265 kWh, 14 m³.
+
+Cọc đang giữ 6.000.000 − 1.498.000 = **hoàn 4.502.000 ₫**. Số dư trả thừa: 0.
 
 Biên bản trả phòng, theo khu vực (cùng cấu trúc với biên bản nhận phòng):
 
@@ -226,7 +230,7 @@ Tháng 12/2026, đến 04/12: 1 khoản, 880.000 ₫ (Internet tháng 12, ngày 
 | Đối soát | 2 khoản tiền về cần đối soát | 4.500.000 ₫ không có mã · 6.752.500 ₫ nghi trùng khoản ghi tay | Thu tiền và đối soát |
 | Sự cố | P.305: máy lạnh quá 3 ngày chưa xong | Báo 28/11, chờ linh kiện, hẹn 05/12 | Chi tiết sự cố |
 | Sự cố | 2 sự cố mới nhận | P.203 máy lạnh chảy nước · P.104 wifi | Sự cố và bảo trì |
-| Cọc | P.201 chờ hoàn cọc | Trả phòng 30/11, hoàn 4.467.000 ₫ | Quyết toán trả phòng |
+| Cọc | P.201 chờ hoàn cọc | Trả phòng 30/11, hoàn 4.502.000 ₫ | Quyết toán trả phòng |
 | Hợp đồng | P.102 hết hạn sau 27 ngày | Kết thúc 31/12/2026, chưa có gia hạn | Chi tiết hợp đồng |
 | Tạm trú | P.304 chưa đăng ký tạm trú | Khách vào ở từ 16/11/2026 | Khách thuê |
 
@@ -240,8 +244,8 @@ Tháng 12/2026, đến 04/12: 1 khoản, 880.000 ₫ (Internet tháng 12, ngày 
 | 01/12 15:25 | **Ghi đảo** bút toán 01/12 15:10 (ghi thu tay nhầm cho `HD2611P204`, khách đã chuyển khoản) | Phải thu của khách | Tiền mặt | 6.898.000 |
 | 01/12 15:10 | Thu `HD2611P204`, ghi tay tiền mặt (đã bị ghi đảo) | Tiền mặt | Phải thu của khách | 6.898.000 |
 | 01/12 09:00 | Chi Internet tháng 12 | Chi phí | Ngân hàng | 880.000 |
-| 30/11 11:20 | Trừ cọc P.201 vào hóa đơn cuối | Cọc đang giữ | Phải thu của khách | 1.533.000 |
-| 30/11 11:20 | Hóa đơn cuối `HDC2611P201` | Phải thu của khách | Doanh thu | 1.533.000 |
+| 30/11 11:20 | Trừ cọc P.201 vào hóa đơn cuối | Cọc đang giữ | Phải thu của khách | 1.498.000 |
+| 30/11 11:20 | Hóa đơn cuối `HDC2611P201` | Phải thu của khách | Doanh thu | 1.498.000 |
 | 26/11 09:15 | Phát hành 11 hóa đơn kỳ 11 | Phải thu của khách | Doanh thu | 112.004.500 |
 
 ## 13. Chỗ giữ nguyên dạng `[...]`

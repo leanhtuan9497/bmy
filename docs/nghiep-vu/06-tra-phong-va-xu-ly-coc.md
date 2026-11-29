@@ -23,30 +23,60 @@ Kết thúc một hợp đồng cho sạch: biết ngày ra, có biên bản tr�
 
 | # | Ai làm | Làm gì | Dữ liệu thay đổi | Sự kiện phát ra |
 |---|---|---|---|---|
-| 1 | Người vận hành | Ghi nhận báo trả phòng và ngày ra | Cho thuê: hợp đồng "đã báo kết thúc", ngày ra | "Hợp đồng được tạo, sửa" |
-| 2 | Người vận hành, khách | Ngày ra: lập biên bản trả phòng theo từng hạng mục của biên bản nhận phòng, chụp ảnh, đọc chỉ số cuối; xem nhận và trả cạnh nhau; khách ký; biên bản khóa | Cho thuê: biên bản loại "trả phòng", lần đọc đồng hồ cuối | Không |
-| 3 | Cho thuê | Tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, phí của tháng cuối. Dòng tiền thuê tùy hợp đồng trả trước hay trả sau, xem "Tiền thuê trong quyết toán" bên dưới | Cho thuê: bản quyết toán (chưa chốt) | Không |
-| 4 | Người vận hành | Nhập các khoản bồi thường (theo biên bản), xem lại | Cho thuê: dòng bồi thường | Không |
-| 5 | Người vận hành, Cho thuê | Chốt quyết toán. Trong **một giao dịch**: đóng dòng lịch ở ngày ra, hợp đồng sang "chờ xử lý cọc", ghi sự kiện vào bảng chờ gửi | Cho thuê: dòng lịch, hợp đồng, bảng chờ gửi | "Quyết toán trả phòng đã chốt" |
-| 6 | Tài chính | Tạo hóa đơn cuối từ các khoản nhận được và phiếu xử lý cọc: cọc − số còn nợ (kể cả hóa đơn cũ chưa trả) − bồi thường; cộng số dư trả thừa nếu có | Tài chính: hóa đơn cuối, biến động cọc "trừ" kèm lý do, bút toán Nợ cọc đang giữ / Có phải thu | Không (xem điểm còn mở 7) |
-| 7 | Thông báo | Tạo việc "cọc chờ hoàn" | Việc cần chú ý | Không |
+| 1 | Người vận hành | Ghi nhận báo trả phòng và ngày ra; hệ thống lưu ngày báo để đối chiếu, không ràng buộc số ngày báo trước (Q-24). Ngày ra được phép sau ngày kết thúc: dòng lịch lùi theo trong cùng giao dịch, chịu ràng buộc chống chồng (Q-26) | Cho thuê: hợp đồng "đã báo kết thúc", ngày ra, ngày báo | "Hợp đồng được tạo, sửa" |
+| 2 | Người vận hành, khách | Ngày ra: lập biên bản trả phòng theo từng hạng mục của biên bản nhận phòng, chụp ảnh, đọc chỉ số cuối; xem nhận và trả cạnh nhau; khách ký; biên bản khóa. Khách vắng mặt thì người vận hành khóa với ghi chú "khách không ký" (Q-29, Q-48) | Cho thuê: biên bản loại "trả phòng", lần đọc đồng hồ cuối | Không |
+| 3 | Cho thuê | Tính quyết toán: tiền thuê từ T + 1 đến ngày ra; điện nước của mọi kỳ chưa lên hóa đơn và của đoạn cuối đến ngày ra; phí của các tháng chưa tính đến tháng chứa ngày ra. Xem "Quyết toán gồm gì" bên dưới | Cho thuê: bản tính quyết toán (chưa chốt) | Không |
+| 4 | Người vận hành | Nhập các khoản bồi thường (theo biên bản) và các dòng nhập tay; nếu khách ra trước hạn thì tự quyết có thêm dòng "hoàn" hoặc dòng "phạt" (Q-24); xem lại | Cho thuê: dòng bồi thường, dòng nhập tay | Không |
+| 5 | Người vận hành, Cho thuê | Chốt quyết toán. Bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (Q-29). Trong **một giao dịch**: đóng dòng lịch ở ngày ra, hợp đồng sang "chờ xử lý cọc", ghi sự kiện vào bảng chờ gửi | Cho thuê: dòng lịch, hợp đồng, bảng chờ gửi | "Khoản phải thu đã tính" loại quyết toán, có cờ "phát hành ngay"; "Hợp đồng được tạo, sửa" mang trạng thái "chờ xử lý cọc" |
+| 6 | Tài chính | Tạo hóa đơn cuối từ các dòng nhận được, phát hành ngay không qua bước nháp (Q-29), và phiếu xử lý cọc: cọc − số còn nợ (kể cả hóa đơn cũ chưa trả) − bồi thường; cộng số dư trả thừa nếu có | Tài chính: hóa đơn cuối "đã phát hành", biến động cọc "trừ" kèm lý do, bút toán Nợ cọc đang giữ / Có phải thu | "Hóa đơn đã phát hành" |
+| 7 | Thông báo | Mở việc "cọc chờ hoàn" khi bản sao hợp đồng sang "chờ xử lý cọc" (Q-36) | Việc cần chú ý | Không |
 | 8a | Người vận hành | **Còn dư:** chuyển tiền cho khách ngoài hệ thống, rồi ghi nhận đã hoàn | Tài chính: biến động cọc "hoàn", bút toán Nợ cọc đang giữ / Có ngân hàng hoặc tiền mặt | "Cọc đã xử lý xong" |
 | 8b | Khách, người vận hành | **Cọc không đủ:** khách đóng phần thiếu, ghi nhận theo [04](04-thu-tien-va-doi-soat.md) | Tài chính: thanh toán, bút toán | "Cọc đã xử lý xong" khi đủ |
 | 9 | Cho thuê | Nhận sự kiện, hợp đồng sang "đã kết thúc" | Cho thuê: hợp đồng | "Hợp đồng được tạo, sửa" |
 | 10 | Thông báo, Bảo trì | Đóng việc "cọc chờ hoàn"; đường link báo sự cố của hợp đồng hết hiệu lực sau 30 ngày | Việc cần chú ý, bản sao | Không |
 
-### Tiền thuê trong quyết toán (bước 3)
+### Quyết toán gồm gì (bước 3 và 4)
 
-Quyết toán thu tiền thuê của **những ngày đã ở mà chưa lên hóa đơn nào**, tính đến ngày ra. Hệ quả theo lịch đóng tiền của hợp đồng (7.2b):
+Một quy tắc cho cả hợp đồng trả trước lẫn trả sau (Q-29; quyết định 29/11). Với ngày ra X và T là ngày cuối cùng đã tính tiền thuê:
 
-| Hợp đồng | Tiền thuê tháng cuối trong quyết toán |
+- **Tiền thuê** từ T + 1 đến X, tức những ngày đã ở mà chưa nằm trong bản tính nào; tháng không trọn thì chia theo ngày, mỗi tháng tiền thuê một dòng. Nếu T ≥ X thì không có dòng tiền thuê.
+- **Điện nước** của mọi kỳ chưa lên hóa đơn, và của đoạn từ lần đọc gần nhất đến chỉ số ngày ra. Mỗi kỳ và đoạn cuối là **một nhóm dòng riêng**, tính bậc thang riêng với ngưỡng đầy đủ; ngưỡng bậc không chia theo ngày (Q-16; chủ dự án duyệt 29/11).
+- **Phí** của các tháng chưa tính đến tháng chứa X; tháng chứa X chia theo ngày.
+- **Bồi thường** và các dòng nhập tay (hoàn, phạt, giảm trừ), mỗi dòng có lý do.
+
+Hệ quả theo lịch đóng tiền của hợp đồng (7.2b):
+
+| Hợp đồng | Tiền thuê trong quyết toán |
 |---|---|
-| Trả trước | Thường **không có**: tháng cuối đã nằm trong hóa đơn tháng trước đó. Ra đúng ngày cuối của tháng tiền thuê thì quyết toán không có dòng tiền thuê (như P.201 trong dữ liệu mẫu). Ra giữa tháng đã trả trọn: xem điểm còn mở 1 |
-| Trả sau | **Có**: tiền thuê từ đầu tháng tiền thuê cuối đến ngày ra, chia theo ngày nếu không trọn. Nếu hóa đơn thu tháng liền trước chưa đến ngày phát hành thì tháng đó cũng dồn vào quyết toán |
+| Trả trước | Thường **không có**: tháng cuối đã nằm trong hóa đơn kỳ trước đó. Ra đúng ngày cuối của tháng tiền thuê thì quyết toán không có dòng tiền thuê (như P.201 trong dữ liệu mẫu). Ra giữa tháng đã trả trọn: T > X, quyết toán không có dòng tiền thuê và hệ thống **không tự hoàn**; xem "Trả phòng trước hạn" bên dưới |
+| Trả sau | **Có**: tiền thuê từ T + 1 đến ngày ra, chia theo ngày nếu tháng không trọn. Ví dụ giá 6.000.000, ra 10/12, tháng 11 đã thu ở hóa đơn kỳ 11: quyết toán thu 01/12–10/12 = 6.000.000 × 10 ÷ 31 = 1.935.484 ₫, phí tháng 12 = 300.000 × 10 ÷ 31 = 96.774 ₫, cộng điện nước |
 
-Hạn đóng cố định hay theo ngày bắt đầu hợp đồng chỉ đổi ranh giới của "tháng cuối": tháng dương lịch, hoặc tháng tính từ ngày bắt đầu (16 đến 15). Số ngày chia là số ngày của tháng tiền thuê đó.
+Kiểu ngày cố định hay theo ngày bắt đầu chỉ đổi ranh giới của tháng tiền thuê: tháng dương lịch, hoặc tháng tính từ ngày bắt đầu (16 đến 15). Số ngày chia là số ngày của tháng tiền thuê đó. Phí thì luôn chia theo tháng dương lịch (Q-14).
 
-Điện, nước và phí luôn tính đến ngày ra, giống nhau ở cả hai kiểu. Sau khi chốt quyết toán, hợp đồng không còn hóa đơn tháng nào được lập nữa, kể cả hóa đơn lẻ chưa đến ngày phát hành.
+Sau khi chốt quyết toán, hợp đồng không còn bản tính kỳ nào.
+
+### Hóa đơn kỳ của hợp đồng đã báo trả phòng
+
+Quy tắc này chủ dự án duyệt ngày 29/11 (Q-23). Với hợp đồng "đã báo kết thúc" có ngày ra X:
+
+- Kỳ N **bỏ qua** hợp đồng khi T ≥ X (tiền thuê đã tính đến ngày ra), hoặc khi X trước ngày phát hành của hóa đơn kỳ N. Mọi khoản còn lại (điện nước, phí của kỳ đó) dồn vào quyết toán và trừ vào cọc.
+- Ngược lại, kỳ lập hóa đơn bình thường, tiền thuê không vượt X.
+- Phòng vẫn phải có chỉ số của kỳ thì kỳ mới chốt được, dù hợp đồng không có hóa đơn kỳ (Q-22).
+
+Ví dụ: P.201 ra 30/11, T = 30/11, nên không có hóa đơn kỳ 11. Nếu P.201 ra 10/12: hóa đơn kỳ 11 thu 01/12–10/12 = 6.000.000 × 10 ÷ 31 = 1.935.484 ₫, cộng điện nước kỳ 11 và phí tháng 11. Hợp đồng trả sau ra 30/11: ngày ra sau ngày phát hành 26/11 và T = 31/10 < X, nên kỳ 11 thu tiền thuê tháng 11; quyết toán còn điện nước 26/11–30/11.
+
+Chốt quyết toán bị chặn khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành; người vận hành phát hành nó trước, sớm hơn ngày phát hành cũng được (Q-29).
+
+### Trả phòng trước hạn: phạt và hoàn tiền thuê
+
+Quy tắc này chủ dự án duyệt ngày 29/11 (Q-24):
+
+- Hệ thống **không** tự tính phạt và **không** tự hoàn tiền thuê đã thu cho những ngày không ở.
+- Màn quyết toán hiện một dòng thông tin: "đã thu tiền thuê đến T, ra ngày X, N ngày chưa ở, chia theo ngày là Y ₫".
+- Người vận hành bấm "thêm dòng hoàn" (số điền sẵn Y, sửa được) hoặc "thêm dòng phạt"; cả hai bắt buộc lý do.
+- Không ràng buộc số ngày báo trước; hệ thống lưu ngày báo để đối chiếu với hợp đồng.
+
+Ví dụ: khách thuê 6.000.000 đã đóng tháng 12, ra 10/12. Màn quyết toán gợi ý hoàn 21 ngày = 6.000.000 × 21 ÷ 31 = 4.064.516 ₫, nhưng không tự thêm dòng nào.
 
 ## Sơ đồ trạng thái
 
@@ -54,28 +84,38 @@ Hợp đồng (7.2):
 
 ```
 có hiệu lực ──ghi nhận báo trả phòng──> đã báo kết thúc
+đã báo kết thúc ──hủy báo trả phòng (khi quyết toán chưa chốt)──> có hiệu lực
 đã báo kết thúc ──chốt quyết toán (đóng dòng lịch ở ngày ra)──> chờ xử lý cọc
 chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đã kết thúc
 ```
 
 - Phòng: có người đến hết ngày ra; trống từ hôm sau. Việc này xảy ra ở bước chốt quyết toán, **không** ở bước hoàn cọc.
 - Cọc (7.4), theo các biến động: nhận → trừ (kèm lý do, có thể nhiều lần) → hoàn. Số cọc đang giữ là tổng nhận trừ tổng trừ và hoàn.
-- Biên bản trả phòng: đang soạn → đã ký (khóa).
+- Biên bản trả phòng: đang soạn → đã khóa (sau khi khách ký, hoặc người vận hành khóa với ghi chú "khách không ký").
 
 ## Quy tắc phải giữ
 
-- Quyết toán gồm điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, bồi thường nhập tay (8.5 bước 3) (không nhãn).
-- Quyết toán phải đúng với cả hợp đồng trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: nó chỉ thu tiền thuê của những ngày đã ở mà chưa lên hóa đơn nào. Trả trước thì tháng cuối thường đã thu rồi; trả sau thì quyết toán thu tiền thuê tháng cuối đến ngày ra. Cộng mọi hóa đơn và quyết toán, mỗi ngày ở được tính tiền thuê đúng một lần (7.2b, 8.5; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Quyết toán gồm điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, bồi thường nhập tay (8.5 bước 3) (không nhãn). Cụ thể: tiền thuê từ T + 1 đến ngày ra; điện nước của mọi kỳ chưa lên hóa đơn và đoạn cuối; phí của các tháng chưa tính đến tháng chứa ngày ra, chia ngày; bồi thường và dòng nhập tay. Một quy tắc cho cả trả trước lẫn trả sau (8.5; Q-29; quyết định 29/11).
+- Điện nước trong quyết toán: mỗi kỳ chưa lên hóa đơn và đoạn từ lần đọc gần nhất đến ngày ra là một nhóm dòng riêng, tính bậc thang riêng với ngưỡng đầy đủ (8.2, 8.5; Q-16; chủ dự án duyệt 29/11).
+- Hợp đồng đã báo trả phòng mà tiền thuê đã tính đến ngày ra, hoặc ngày ra trước ngày phát hành của hóa đơn kỳ, thì không có hóa đơn kỳ đó; mọi khoản còn lại dồn vào quyết toán (8.5; Q-23; chủ dự án duyệt 29/11).
+- Trả phòng trước hạn: hệ thống không tự phạt và không tự hoàn tiền thuê đã thu; màn quyết toán chỉ hiện số gợi ý, người vận hành tự thêm dòng "hoàn" hoặc "phạt" kèm lý do. Không ràng buộc số ngày báo trước; ngày báo được lưu (8.5; Q-24; chủ dự án duyệt 29/11).
+- Quyết toán phải đúng với cả hợp đồng trả trước lẫn trả sau, cả kiểu ngày cố định lẫn theo ngày bắt đầu: nó chỉ thu tiền thuê của những ngày đã ở mà chưa lên hóa đơn nào. Trả trước thì tháng cuối thường đã thu rồi; trả sau thì quyết toán thu tiền thuê tháng cuối đến ngày ra. Cộng mọi hóa đơn và quyết toán, mỗi ngày ở được tính tiền thuê đúng một lần (7.2b, 8.5; Q-12, Q-29; quyết định 29/11).
+- Chốt quyết toán bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (8.5 bước 4; Q-29; quyết định 29/11).
 - Chốt quyết toán, đóng dòng lịch ở ngày ra, chuyển "chờ xử lý cọc" và ghi sự kiện nằm trong cùng một giao dịch (8.5 bước 4) (không nhãn; mục có sửa 28/11).
+- Sau khi chốt quyết toán, hợp đồng không còn bản tính kỳ nào (8.5 bước 4; Q-29; quyết định 29/11).
+- Hóa đơn cuối được phát hành ngay khi Tài chính nhận, không qua bước nháp (8.5 bước 5; Q-29; quyết định 29/11).
 - Phòng trống từ hôm sau ngày ra, không chờ hoàn cọc (8.5 bước 4) (không nhãn; mục có sửa 28/11).
+- Hủy báo trả phòng được khi quyết toán chưa chốt: hợp đồng về "có hiệu lực", ngày ra bị xóa; kỳ đã bỏ qua trong lúc đó được thu bù ở kỳ kế tiếp. Sau khi chốt quyết toán thì phải làm hợp đồng mới (Q-27; quyết định 29/11).
+- Ngày ra được phép sau ngày kết thúc của hợp đồng; dòng lịch lùi đến ngày ra trong cùng giao dịch, chịu ràng buộc chống chồng, và quyết toán thu các ngày thêm theo giá của giai đoạn cuối (Q-26; quyết định 29/11).
 - Cho thuê tính; Tài chính tạo hóa đơn cuối và phiếu xử lý cọc từ kết quả đó (8.5 bước 5; phân vai ở 6.3 là đề xuất).
 - Cọc trừ số còn nợ và bồi thường, còn lại hoàn; thiếu thì khách đóng thêm (8.5 bước 5) (không nhãn).
 - Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận "cọc đã xử lý xong" từ Tài chính (8.5 bước 6, 6.5) (không nhãn; mục có sửa 28/11).
 - Số dư trả thừa hoàn cùng với cọc khi hợp đồng kết thúc (7.4) (đề xuất).
 - Tiền cọc không bao giờ là doanh thu. Phần cọc bị trừ vào nợ làm giảm "cọc đang giữ" và "phải thu"; doanh thu sinh từ hóa đơn cuối, không từ cọc (mục 5, 7.4) (không nhãn).
 - Mỗi lần trừ cọc có lý do (7.4) (không nhãn).
-- Biên bản bàn giao: ảnh theo khu vực có dấu thời gian, khách ký trên màn hình, khóa sau khi ký, so sánh nhận và trả cạnh nhau (11b mục 6) (đã chốt).
-- Tháng không trọn chia theo số ngày ở trên số ngày của tháng; khoản theo đồng hồ tính lượng thực tế, ngưỡng bậc không chia (8.2) (đề xuất).
+- Biên bản bàn giao: ảnh theo khu vực có dấu thời gian, khách ký trên màn hình, khóa sau khi ký, so sánh nhận và trả cạnh nhau (11b mục 6) (đã chốt). Khách không ký thì người vận hành khóa với ghi chú "khách không ký"; bổ sung sau khi khóa bằng phụ lục (Q-48; quyết định 29/11).
+- Tháng không trọn chia theo số ngày ở trên số ngày của tháng, đếm cả ngày đầu lẫn ngày cuối, làm tròn nửa lên; khoản theo đồng hồ tính lượng thực tế, ngưỡng bậc không chia (8.2) (đề xuất; cách đếm và làm tròn theo Q-11, chủ dự án duyệt 29/11).
+- Quyền (6.6; Q-39; chủ dự án duyệt 29/11): nhân viên báo trả, hủy báo trả, lập biên bản, tính và chốt quyết toán được; tính lại quyết toán đã chốt chỉ quản trị làm.
 - Đường link báo sự cố theo hợp đồng hết hiệu lực 30 ngày sau khi hợp đồng kết thúc (6.8) (đề xuất).
 - Mọi nghiệp vụ tiền sinh bút toán trong cùng giao dịch; sai thì ghi đảo (7.4, mục 5) (không nhãn).
 
@@ -83,8 +123,9 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 
 | Sự kiện | Dịch vụ phát | Dịch vụ nghe | Nghe để làm gì |
 |---|---|---|---|
-| Hợp đồng được tạo, sửa | Cho thuê | Thông báo, Bảo trì, Tài sản | Bản sao biết trạng thái mới; Tài sản biết phòng hết bị ràng buộc |
-| Quyết toán trả phòng đã chốt | Cho thuê | Tài chính, Thông báo | Tài chính tạo hóa đơn cuối và phiếu xử lý cọc; Thông báo tạo việc "cọc chờ hoàn" |
+| Hợp đồng được tạo, sửa (kèm trạng thái, ngày ra) | Cho thuê | Thông báo, Bảo trì, Tài sản | Bản sao biết trạng thái mới; Tài sản biết phòng hết bị ràng buộc; Thông báo mở việc "cọc chờ hoàn" khi hợp đồng sang "chờ xử lý cọc" |
+| Khoản phải thu đã tính, loại quyết toán (`leasing.receivable.calculated.v1`; các dòng, cờ "phát hành ngay") | Cho thuê | Tài chính | Tạo hóa đơn cuối, phát hành ngay, và phiếu xử lý cọc |
+| Hóa đơn đã phát hành | Tài chính | Cho thuê, Thông báo | Cho thuê biết bản tính kỳ nào của hợp đồng đã phát hành, để kiểm điều kiện chốt quyết toán (Q-35); Thông báo gửi bản kê cho khách |
 | Cọc đã xử lý xong (đã hoàn, hoặc khách đã đóng đủ phần thiếu) | Tài chính | Cho thuê, Thông báo | Cho thuê chuyển hợp đồng sang "đã kết thúc"; Thông báo đóng việc "cọc chờ hoàn" |
 
 ## Ngoại lệ và sửa sai
@@ -92,16 +133,19 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 - **Cọc vừa đủ, không dư không thiếu:** không có gì để hoàn hay thu. Xem điểm còn mở 6.
 - **Khách không đóng phần thiếu:** hợp đồng nằm mãi ở "chờ xử lý cọc"; phòng vẫn cho thuê lại được vì lịch đã đóng. Xem điểm còn mở 8.
 - **Khách ra sớm hoặc muộn hơn ngày đã báo:** sửa ngày ra trước khi chốt quyết toán. Ra muộn mà phòng đã có hợp đồng kế tiếp thì ràng buộc chống chồng chặn.
-- **Khách đổi ý, ở lại:** bản thiết kế không có đường quay lại "có hiệu lực". Xem điểm còn mở 4.
-- **Khách không ký biên bản:** xem điểm còn mở 5.
-- **Quyết toán sai sau khi đã chốt:** bản thiết kế không có đường sửa. Xem [12](12-sua-sai-va-ghi-dao.md).
+- **Khách ra trước hạn, đã đóng tiền thuê cho những ngày không ở:** hệ thống không tự hoàn, không tự phạt; người vận hành thêm dòng "hoàn" hoặc "phạt" theo thỏa thuận, kèm lý do (Q-24).
+- **Khách đổi ý, ở lại:** hủy báo trả phòng khi quyết toán chưa chốt; hợp đồng về "có hiệu lực", ngày ra bị xóa, kỳ đã bỏ qua được thu bù ở kỳ kế tiếp. Đã chốt quyết toán thì làm hợp đồng mới (Q-27).
+- **Khách không ký biên bản:** người vận hành khóa biên bản với ghi chú "khách không ký"; ảnh vẫn là bằng chứng (Q-29, Q-48).
+- **Còn hóa đơn kỳ nháp chưa phát hành khi chốt quyết toán:** chốt bị chặn; phát hành hóa đơn đó trước, sớm hơn ngày phát hành cũng được (Q-29).
+- **Khách chưa vào ở mà hủy sau khi kích hoạt:** báo trả với ngày ra bằng ngày bắt đầu; xem [01](01-khach-moi-vao.md) (Q-28).
+- **Quyết toán sai sau khi đã chốt:** tính lại bản tính quyết toán bằng đúng cơ chế số lần tính của hóa đơn kỳ (Q-06); chỉ quản trị làm, bắt buộc lý do (Q-30, Q-39). Phần của Tài chính (ghi đảo hóa đơn cuối, phiếu xử lý cọc) xem [12](12-sua-sai-va-ghi-dao.md).
 - **Hoàn cọc ghi nhầm số tiền:** ghi đảo biến động hoàn rồi ghi lại; chỉ quản trị (6.6).
-- **Hợp đồng nhập từ [02](02-nhap-hop-dong-dang-chay.md):** có thể không có biên bản nhận phòng để so.
+- **Hợp đồng nhập từ [02](02-nhap-hop-dong-dang-chay.md):** có thể không có biên bản nhận phòng để so, trừ khi đã lập biên bản "bổ sung" sau khi nhập (Q-33).
 
 ## Ví dụ trong dữ liệu mẫu
 
-- P.201, Bùi Gia Huy: báo trả 31/10/2026, ra 30/11/2026. Quyết toán: điện 265 kWh 645.000 + nước 14 m³ 238.000 + phí dịch vụ tháng 11 300.000 + bồi thường rèm 350.000 = hóa đơn cuối `HDC2611P201` 1.533.000 ₫. Cọc 6.000.000 − 1.533.000 = hoàn 4.467.000 ₫. Xem [dữ liệu mẫu](../man-hinh/du-lieu-mau.md) mục 7.
-- P.201 có chỉ số ngày 25/11 nhưng không có hóa đơn kỳ 11; mọi thứ dồn vào quyết toán (mục 5).
+- P.201, Bùi Gia Huy: báo trả 31/10/2026, ra 30/11/2026. Quyết toán (Q-16, mỗi kỳ một nhóm dòng): điện kỳ 11 đến lần đọc 25/11 230 kWh 540.000 + điện đoạn cuối 26/11–30/11 35 kWh 70.000 + nước 12 m³ 204.000 và 2 m³ 34.000 + phí dịch vụ tháng 11 300.000 + bồi thường rèm 350.000 = hóa đơn cuối `HDC2611P201` 1.498.000 ₫. Cọc 6.000.000 − 1.498.000 = hoàn 4.502.000 ₫. Xem [dữ liệu mẫu](../man-hinh/du-lieu-mau.md) mục 7.
+- P.201 có chỉ số ngày 25/11 nhưng không có hóa đơn kỳ 11, vì T = 30/11 đã bằng ngày ra (Q-23); mọi thứ dồn vào quyết toán (mục 5).
 - Bút toán: hóa đơn cuối và trừ cọc cùng lúc 30/11 11:20 (mục 12).
 - Tại 04/12 hợp đồng đang "chờ xử lý cọc", phòng trống từ 01/12, việc "cọc chờ hoàn" còn mở (mục 11).
 
@@ -110,21 +154,27 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 - Chốt quyết toán: dòng lịch đóng đúng ngày ra; kích hoạt hợp đồng mới bắt đầu hôm sau thành công ngay, dù cọc chưa hoàn.
 - Chốt quyết toán lỗi giữa chừng: hợp đồng vẫn "đã báo kết thúc", lịch chưa đóng, không có sự kiện.
 - Chốt hai lần đồng thời: một hóa đơn cuối, một phiếu xử lý cọc.
-- Sự kiện "quyết toán đã chốt" đến hai lần: không trừ cọc hai lần.
+- Sự kiện khoản phải thu loại quyết toán đến hai lần: không trừ cọc hai lần. Hóa đơn cuối được phát hành ngay, không có bản nháp.
+- Chốt quyết toán khi biên bản trả phòng chưa khóa: bị từ chối. Khóa với ghi chú "khách không ký" rồi chốt: được.
+- Chốt quyết toán khi hợp đồng còn bản tính kỳ chưa phát hành: bị từ chối; phát hành hóa đơn đó (kể cả sớm hơn ngày phát hành) rồi chốt: được. Sau khi chốt, kỳ kế tiếp không tạo bản tính nào cho hợp đồng.
+- Hợp đồng đã báo trả: ra 30/11 với T = 30/11 thì kỳ 11 không có hóa đơn kỳ, điện nước và phí tháng 11 nằm ở quyết toán; ra 10/12 thì kỳ 11 thu 01/12–10/12 = 1.935.484 ₫ và quyết toán chỉ còn đoạn cuối; hợp đồng trả sau ra 30/11 thì kỳ 11 thu tiền thuê tháng 11.
+- Trả trước hạn (đã đóng tháng 12, ra 10/12, giá 6.000.000): quyết toán không tự có dòng hoàn hay dòng phạt; dòng thông tin báo 21 ngày chưa ở, gợi ý 4.064.516 ₫; thêm dòng hoàn hoặc dòng phạt thiếu lý do bị từ chối.
+- Hủy báo trả khi quyết toán chưa chốt: hợp đồng về "có hiệu lực", ngày ra bị xóa; kỳ đã bỏ qua được thu bù ở kỳ kế tiếp. Hủy báo trả sau khi chốt quyết toán: bị từ chối.
+- Ngày ra sau ngày kết thúc: dòng lịch lùi đến ngày ra; chồng hợp đồng kế tiếp thì bị từ chối; quyết toán thu các ngày thêm theo giá của giai đoạn cuối.
 - Cọc lớn hơn nợ (hoàn); bằng nợ; nhỏ hơn nợ (khách đóng thêm); cọc bằng 0.
 - Có hóa đơn kỳ cũ chưa trả: được trừ vào cọc; hóa đơn đó thành "đã thu đủ" và rời danh sách quá hạn.
 - Có số dư trả thừa: cộng vào số hoàn.
-- Bậc thang cho kỳ dài hơn một tháng (26/10–30/11): ngưỡng bậc không nhân lên.
+- Điện từ 26/10 đến ngày ra 30/11 không gộp thành một lần tính: kỳ 11 (đến lần đọc 25/11) và đoạn cuối (26/11–30/11) là hai nhóm dòng, mỗi nhóm tính bậc từ đầu với ngưỡng đầy đủ, ngưỡng không chia theo ngày. Ca mẫu: 230 kWh và 35 kWh cho 540.000 + 70.000 = 610.000 ₫; tổng không lớn hơn so với gộp.
 - Ra giữa tháng: tiền thuê và phí cố định chia theo ngày; ra ngày cuối tháng: không chia; ra ngày 1.
 - Hợp đồng trả trước ra đúng ngày cuối của tháng đã trả: quyết toán không có dòng tiền thuê. Hợp đồng trả sau ra cùng ngày đó: quyết toán có trọn tiền thuê tháng cuối.
-- Hợp đồng trả sau ra giữa tháng: tiền thuê từ đầu tháng tiền thuê đến ngày ra, chia theo ngày; tháng liền trước chưa lên hóa đơn thì cũng nằm trong quyết toán, không sót, không trùng với hóa đơn đã phát hành.
+- Hợp đồng trả sau ra giữa tháng: tiền thuê từ T + 1 đến ngày ra, chia theo ngày; tháng liền trước chưa có bản tính thì cũng nằm trong quyết toán, không sót, không trùng với hóa đơn đã phát hành. Ca mẫu: giá 6.000.000, ra 10/12, tháng 11 đã thu ở kỳ 11: tiền thuê 1.935.484 ₫, phí tháng 12 là 96.774 ₫.
 - Hợp đồng đóng theo ngày bắt đầu (tháng tiền thuê 16–15) ra ngày 15, ngày 20 và ngày 10: ranh giới tháng cuối và số ngày chia theo tháng tiền thuê của hợp đồng, không theo tháng dương lịch.
-- Chốt quyết toán khi hóa đơn lẻ của hợp đồng chưa đến ngày phát hành: sau đó không hóa đơn tháng nào được lập cho hợp đồng.
 - Bút toán: tổng "cọc đang giữ" của hợp đồng về 0 sau khi hoàn; doanh thu không chứa đồng cọc nào ngoài phần đã thành hóa đơn cuối.
 - "Cọc đã xử lý xong" đến trước khi Cho thuê xử lý xong bước 5 (sai thứ tự): hợp đồng cuối cùng vẫn "đã kết thúc".
 - Biên bản trả phòng đã ký: không sửa được; chỉ số cuối không nhỏ hơn chỉ số kỳ trước.
 - Đường link báo sự cố: còn dùng được ở ngày thứ 30 sau kết thúc, hết ở ngày thứ 31.
-- Tài sản: phòng không ngừng dùng được khi hợp đồng "chờ xử lý cọc" hoặc ngược lại, theo quyết định ở [10](10-tai-san-va-chu-nha.md).
+- Tài sản: phòng không ngừng dùng được khi hợp đồng "đã báo kết thúc"; ngừng dùng được khi hợp đồng đã sang "chờ xử lý cọc", vì phòng đã trống (Q-47; xem [10](10-tai-san-va-chu-nha.md)).
+- Quyền: nhân viên báo trả, hủy báo trả, chốt quyết toán được; tính lại quyết toán đã chốt bị từ chối (403), quản trị thì được và phải nhập lý do.
 
 ## Màn hình liên quan
 
@@ -135,13 +185,15 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 
 ## Điểm còn mở
 
-1. Khách ra giữa tháng khi đã trả trước trọn tháng (chỉ xảy ra với hợp đồng trả trước). 8.5 chỉ nói "chia theo ngày" và 7.2b không nói thêm. (đề xuất) Hóa đơn cuối có một dòng âm "hoàn tiền thuê những ngày không ở", cộng vào số hoàn cọc; chủ dự án quyết có áp dụng khi khách ra trước hạn không.
-2. Trả phòng trước hạn hợp đồng có bị phạt hoặc mất cọc không? Bản thiết kế im lặng. (đề xuất) Hệ thống không tự phạt; người vận hành nhập một dòng "phạt trả trước hạn" vào quyết toán như một khoản bồi thường; điều khoản nằm trong mẫu hợp đồng.
-3. Hóa đơn kỳ của hợp đồng "đã báo kết thúc". (đề xuất) Ngày ra không sau cuối tháng chứa ngày chốt: không lập hóa đơn kỳ, dồn vào quyết toán (dữ liệu mẫu làm vậy). Ngày ra ở tháng sau: lập hóa đơn kỳ bình thường, tiền thuê tháng sau chia theo ngày đến ngày ra. Cần ghi thành quy tắc ở Cho thuê. Cách này viết cho bộ mặc định (trả trước, tháng dương lịch). Với hợp đồng trả sau hoặc có lịch riêng, 7.2b không nói hóa đơn tháng nào còn được lập sau khi đã báo trả phòng. (đề xuất) Hóa đơn nào đến ngày phát hành trước ngày ra thì vẫn lập, tiền thuê không vượt quá ngày ra; phần còn lại dồn vào quyết toán.
-4. Hủy báo trả phòng. (đề xuất) Cho quay lại "có hiệu lực" khi chưa chốt quyết toán; sau khi chốt thì phải làm hợp đồng mới.
-5. Chốt quyết toán có đòi biên bản trả phòng đã ký không? (đề xuất) Đòi biên bản đã khóa; khách vắng mặt thì người vận hành khóa với ghi chú "khách không ký", ảnh vẫn là bằng chứng.
-6. Cọc vừa đủ, hoặc số hoàn bằng 0. (đề xuất) Tài chính tự phát "cọc đã xử lý xong" ngay khi tạo phiếu.
-7. Hóa đơn cuối có đi qua nháp và phát hành không? (đề xuất) Phát hành ngay khi nhận sự kiện, vì người vận hành đã xem ở bước chốt quyết toán; nó vẫn phát "Hóa đơn đã phát hành" để khách nhận bản kê.
-8. Khách không đóng phần thiếu. Không có đường xóa nợ. (đề xuất) Thêm thao tác "ghi nhận không thu được" của quản trị: ghi đảo phần phải thu vào một tài khoản chi phí nợ khó đòi, rồi phát "cọc đã xử lý xong".
-9. Báo trước bao nhiêu ngày? Dữ liệu mẫu dùng 30 ngày, bản thiết kế không nêu. (đề xuất) Không ràng buộc trong hệ thống; ghi ngày báo để đối chiếu với hợp đồng.
-10. Hình thức và chứng từ hoàn cọc. (đề xuất) Ghi hình thức, thời điểm, ảnh chứng từ chuyển khoản; dòng tiền ra tương ứng trong sao kê không cần khớp ở phần 1.
+Các điểm 1, 2, 3, 4, 5, 7, 9 đã có lời đáp trong [tài liệu quyết định ngày 2026-11-29](../superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md). Các điểm 6, 8, 10 thuộc Tài chính, để kế hoạch 3 chốt. Số thứ tự giữ nguyên để các tham chiếu dạng `06#3` không lệch.
+
+1. **Đã chốt (Q-24; chủ dự án duyệt 29/11):** khách ra giữa tháng khi đã trả trước trọn tháng: hệ thống không tự hoàn tiền thuê những ngày không ở. Màn quyết toán hiện số ngày chưa ở và số tiền nếu chia theo ngày; người vận hành bấm "thêm dòng hoàn" (số điền sẵn, sửa được), bắt buộc lý do. Không có dòng âm tự sinh như đề xuất cũ.
+2. **Đã chốt (Q-24; chủ dự án duyệt 29/11):** hệ thống không tự phạt khi trả phòng trước hạn; người vận hành bấm "thêm dòng phạt" vào quyết toán, bắt buộc lý do. Điều khoản phạt nằm trong hợp đồng giấy.
+3. **Đã chốt (Q-23, chủ dự án duyệt 29/11; Q-29, quyết định 29/11):** kỳ bỏ qua hợp đồng "đã báo kết thúc" khi T ≥ ngày ra, hoặc ngày ra trước ngày phát hành của hóa đơn kỳ đó; mọi khoản còn lại dồn vào quyết toán. Ngược lại kỳ lập hóa đơn bình thường, tiền thuê không vượt ngày ra. Một quy tắc cho mọi lịch đóng tiền, thay cho đề xuất cũ "ngày ra không sau cuối tháng chứa ngày chốt". Quyết toán thu tiền thuê từ T + 1 đến ngày ra.
+4. **Đã chốt (Q-27; quyết định 29/11):** hủy báo trả phòng được khi quyết toán chưa chốt: hợp đồng về "có hiệu lực", ngày ra bị xóa, kỳ đã bỏ qua được thu bù ở kỳ kế tiếp. Sau khi chốt quyết toán thì phải làm hợp đồng mới.
+5. **Đã chốt (Q-29, Q-48; quyết định 29/11):** chốt quyết toán đòi biên bản trả phòng đã khóa; khách vắng mặt thì người vận hành khóa với ghi chú "khách không ký", ảnh vẫn là bằng chứng.
+6. Cọc vừa đủ, hoặc số hoàn bằng 0. (đề xuất) Tài chính tự phát "cọc đã xử lý xong" ngay khi tạo phiếu. *(Thuộc Tài chính; để kế hoạch 3 chốt.)*
+7. **Đã chốt (Q-29; quyết định 29/11):** hóa đơn cuối không đi qua nháp; Tài chính phát hành ngay khi nhận sự kiện (cờ "phát hành ngay"), vì người vận hành đã xem ở bước chốt quyết toán. Nó vẫn phát "Hóa đơn đã phát hành" để khách nhận bản kê.
+8. Khách không đóng phần thiếu. Không có đường xóa nợ. (đề xuất) Thêm thao tác "ghi nhận không thu được" của quản trị: ghi đảo phần phải thu vào một tài khoản chi phí nợ khó đòi, rồi phát "cọc đã xử lý xong". *(Thuộc Tài chính; để kế hoạch 3 chốt.)*
+9. **Đã chốt (Q-24; chủ dự án duyệt 29/11):** không ràng buộc số ngày báo trước trong hệ thống; hệ thống lưu ngày báo để đối chiếu với hợp đồng.
+10. Hình thức và chứng từ hoàn cọc. (đề xuất) Ghi hình thức, thời điểm, ảnh chứng từ chuyển khoản; dòng tiền ra tương ứng trong sao kê không cần khớp ở phần 1. *(Thuộc Tài chính; để kế hoạch 3 chốt.)*

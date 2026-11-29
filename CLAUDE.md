@@ -6,7 +6,7 @@ Trao đổi với người dùng và viết tài liệu bằng tiếng Việt.
 
 ## Trạng thái
 
-Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ. **Kế hoạch 1 đã xây xong** (nền, `libs/events`, `libs/common`, `property-service`, `gateway`, Docker Compose, CI). **Kế hoạch 2a đã xây xong** (củng cố thư viện chung, `FileStorage`, dùng lại chủ nhà/cơ sở/phòng, khung `leasing-service` với bản sao phòng từ sự kiện, `smoke.sh` qua cả cụm). Việc kế tiếp: viết và thực hiện kế hoạch 2b (khách thuê, hợp đồng); các kế hoạch 2c đến 2e viết sau. Điểm còn treo: cuối `docs/nhat-ky-xay-dung.md`, mục "Kế hoạch 2a, Task 12".
+Đã xong thiết kế, 33 màn phác giao diện, tài liệu từng màn hình và từng nghiệp vụ. **Kế hoạch 1 đã xây xong** (nền, `libs/events`, `libs/common`, `property-service`, `gateway`, Docker Compose, CI). **Kế hoạch 2a đã xây xong** (củng cố thư viện chung, `FileStorage`, dùng lại chủ nhà/cơ sở/phòng, khung `leasing-service` với bản sao phòng từ sự kiện, `smoke.sh` qua cả cụm). **Kế hoạch 2b đã viết, chờ chủ dự án duyệt** (khách thuê, hợp đồng, kích hoạt, hóa đơn đầu); các kế hoạch 2c đến 2e viết sau. Điểm còn treo: cuối `docs/nhat-ky-xay-dung.md`, mục "Kế hoạch 2a, Task 12".
 
 Chạy trên máy: cần JDK 25 và Docker; dùng `./mvnw` (không cần cài Maven). `./mvnw -B verify` chạy toàn bộ test (cần Docker cho Testcontainers). Dựng cả cụm và kiểm từ đầu đến cuối: xem `README.md`.
 
@@ -15,7 +15,8 @@ Chạy trên máy: cần JDK 25 và Docker; dùng `./mvnw` (không cần cài Ma
 | Tài liệu | Nội dung |
 |---|---|
 | `docs/superpowers/specs/2026-11-25-nen-va-cho-thue-dai-han-design.md` | Bản thiết kế: mục tiêu, kiến trúc, mô hình dữ liệu, luồng nghiệp vụ. Nguồn sự thật khi có mâu thuẫn. |
-| `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` | 50 quyết định cho dịch vụ Cho thuê (Q-01…Q-50), do nhóm xây chọn mặc định; chủ dự án chưa duyệt từng mục. Thắng bản thiết kế ở chỗ hai bên khác nhau. Cuối tệp có cách chia kế hoạch 2 thành 2a…2e. |
+| `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` | 50 quyết định cho dịch vụ Cho thuê (Q-01…Q-50). Mười quyết định ở bảng mục 1 (11 mục Q) chủ dự án đã duyệt ngày 2026-11-29; 39 mục còn lại là mặc định của nhóm xây. Đã chép vào bản thiết kế và `docs/nghiep-vu/`. Thắng bản thiết kế ở chỗ hai bên khác nhau. Cuối tệp có cách chia kế hoạch 2 thành 2a…2e. |
+| `docs/superpowers/plans/2026-11-29-ke-hoach-2b-khach-thue-hop-dong-hoa-don-dau.md` | Kế hoạch 2b (14 việc): khách thuê, ảnh giấy tờ, cài đặt cơ sở và phí, hợp đồng, kích hoạt chống chồng lịch, hóa đơn đầu, sự kiện hợp đồng, property-service chặn ngừng dùng phòng có hợp đồng. Chưa thực hiện. |
 | `docs/superpowers/plans/2026-11-25-ke-hoach-1-nen-va-property-service.md` | Kế hoạch 1 (11 việc): nền, thư viện chung, property-service, gateway, CI. |
 | `docs/superpowers/plans/2026-11-29-ke-hoach-2a-cung-co-thu-vien-va-khung-leasing.md` | Kế hoạch 2a (12 việc): củng cố thư viện chung, lưu tệp qua S3, "dùng lại" ở property-service, khung leasing-service và bản sao dữ liệu Tài sản. Đã thực hiện xong. |
 | `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md` | Nghiên cứu vận hành và phần mềm cùng loại; lý do đằng sau nhiều quyết định. |
@@ -93,9 +94,11 @@ Kế hoạch 2 trở đi viết sau khi kế hoạch trước xây xong, để d
 - CI (`.github/workflows/ci.yml`) đã chạy xanh cả ba việc `test`, `smoke`, `images` trên `main` ngày 2026-11-29 (commit `9f35d81`). Còn lại, theo `docs/dich-vu/ci.md`: chứng minh CI đỏ khi test hỏng, và bật bảo vệ nhánh `main` (chủ dự án làm trong cài đặt kho mã).
 - Kho lưu tệp: theo Q-42, máy phát triển và CI dùng bản cộng đồng `pgsty/minio` (ảnh MinIO chính thức không còn kéo được), mã đi qua `FileStorage` của `libs/common` (giao thức S3, xem `docs/dich-vu/libs-common.md`, mục "Lưu tệp"). Kho cho máy chủ thật chọn ở kế hoạch triển khai (nói S3, ký được đường dẫn, sao lưu hằng đêm được; mỗi dịch vụ một tài khoản chỉ đụng tiền tố của mình).
 - Lớp bảo mật chung chưa kiểm `aud` của mã. Chặn mặc định theo vai trò đã có trên mọi đường dẫn: chỉ `ADMIN`, `STAFF` qua được, trừ `/public/**`, `/actuator/health/**` và các đường một dịch vụ mở riêng (xem `docs/dich-vu/libs-common.md`). Cân nhắc kiểm `aud` trước khi dùng thật vai trò `OWNER_VIEWER` và `TENANT` (phần 3, ứng dụng khách thuê).
-- Tài liệu quyết định ngày 2026-11-29 (Q-01…Q-50) do nhóm xây chọn mặc định; chủ dự án chưa duyệt từng mục. Bảng mười quyết định cần xem trước nằm ở đầu tệp. Phải được xem trước khi viết kế hoạch 2b (khách thuê, hợp đồng, lịch đóng tiền, hóa đơn đầu), vì từ đó trở đi có quy tắc về tiền.
+- Tài liệu quyết định ngày 2026-11-29: mười quyết định đầu tệp đã được chủ dự án duyệt; 39 mục Q còn lại do nhóm xây chọn mặc định, chủ dự án chưa duyệt từng mục.
+- Q-25 để lại một rủi ro chưa xử lý: hợp đồng quá ngày kết thúc mà chưa gia hạn thì dòng lịch đã hết, phòng hiện "trống" dù khách còn ở, và kích hoạt được hợp đồng khác chồng lên. Cần chủ dự án quyết (ví dụ: chặn kích hoạt trên phòng còn hợp đồng "đã hết hạn, chưa xử lý").
+- Màn phác chưa theo hết các quyết định: màn Nhập hợp đồng chưa có khối lịch đóng tiền (Q-09), chưa có số lượng xe (Q-15), dòng gợi ý hoàn và phạt ở quyết toán (Q-24), hóa đơn của hợp đồng có lịch riêng ở màn chốt kỳ (Q-05).
 - Các chỗ sửa ngày 2026-11-28 trong bản thiết kế (mục 6.3, 6.5, 6.6, 6.8, 7.2, 7.4, 8.1, 8.5, 10, 12) là đề xuất sau một vòng rà soát, chủ dự án chưa duyệt riêng.
-- Bảng sự kiện ở mục 6.5 và các quy tắc của Cho thuê từng để mở đã có mặc định trong tài liệu quyết định (nhóm A đến E); `docs/nghiep-vu/` chưa được cập nhật theo các mặc định đó, sẽ cập nhật khi chủ dự án duyệt.
+- Bảng sự kiện ở mục 6.5 và các quy tắc của Cho thuê đã được chép từ tài liệu quyết định vào bản thiết kế và `docs/nghiep-vu/` ngày 2026-11-29 (chưa ai đọc lại toàn văn bằng mắt). Tên sự kiện phía Tài chính giữ tên cũ, chốt ở kế hoạch 3.
 - Các màn phác chưa được xem lại bằng mắt sau đợt sửa 2026-11-28 (mới qua kiểm tra cơ học: liên kết, ràng buộc dữ liệu, cú pháp).
 - Tên ngân hàng và một tệp sao kê mẫu: cần trước kế hoạch 3 để viết bộ đọc tệp.
 - Nơi đặt kho mã và CI: kế hoạch 1 đang giả định GitHub và GitHub Actions.

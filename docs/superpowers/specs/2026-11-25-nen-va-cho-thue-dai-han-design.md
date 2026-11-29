@@ -4,10 +4,10 @@ Ngày: 2026-11-25
 Trạng thái: chủ dự án đã duyệt ngày 2026-11-25 ("cũng tương đối rồi"). Còn hai điểm mở: tiền thuê đóng trước hay đóng sau (đang để đóng trước; cần chốt trước kế hoạch 2), và tên ngân hàng nhận tiền (cần trước kế hoạch 3).
 Sửa ngày 2026-11-28 sau một vòng rà soát: thêm mục 6.8 và 7.2b, sửa 6.3, 6.5, 6.6, 7.2, 7.4, 8.1, 8.2, 8.5, 10, 11c và 12. Riêng việc "lịch đóng tiền là một cài đặt" (7.2b) chủ dự án đã chốt.
 
-**Bổ sung ngày 2026-11-29:** tài liệu `2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` (cùng thư mục) chốt 50 điểm còn mở của dịch vụ Cho thuê và sửa một số câu ở các mục 6.5, 6.8, 7.2b, 7.3, 7.4, 8.1, 8.2, 8.5. Chỗ nào hai tài liệu khác nhau thì tài liệu quyết định thắng, cho đến khi chủ dự án duyệt và các câu đó được chép vào đây. Các chỗ sửa đều là đề xuất của người viết, chủ dự án chưa duyệt riêng.
+**Bổ sung ngày 2026-11-29:** tài liệu `2026-11-29-quyet-dinh-truoc-ke-hoach-2.md` (cùng thư mục) chốt 50 điểm còn mở của dịch vụ Cho thuê (Q-01 đến Q-50). Cùng ngày, chủ dự án đã duyệt mười quyết định trong bảng ở mục 1 của tài liệu đó (Q-02, Q-05, Q-07, Q-11, Q-16, Q-20, Q-21, Q-23, Q-24, Q-25, Q-39), và các câu mà tài liệu đó sửa đã được chép vào đây, ở các mục 6.5, 6.6, 6.7, 6.8, 7.2b, 7.3, 7.4, 8.1, 8.1b, 8.2, 8.4, 8.5, mỗi chỗ kèm mã Q. Tài liệu quyết định vẫn giữ phần chi tiết (lý do, ví dụ số, cái giá nếu đổi sau); nếu còn chỗ nào hai tài liệu khác nhau thì tài liệu quyết định thắng.
 Tài liệu nghiên cứu đi kèm: `docs/research/2026-11-25-nghien-cuu-van-hanh-cho-thue-luu-tru.md`
 
-Quy ước trong tài liệu: mục nào ghi **(đã chốt)** là do chủ dự án quyết định trong buổi trao đổi. Mục nào ghi **(đề xuất)** là lựa chọn của người viết, chủ dự án chưa xác nhận riêng từng mục và có thể sửa.
+Quy ước trong tài liệu: mục nào ghi **(đã chốt)** là do chủ dự án quyết định trong buổi trao đổi. Mục nào ghi **(đề xuất)** là lựa chọn của người viết, chủ dự án chưa xác nhận riêng từng mục và có thể sửa. Câu kèm mã Q lấy từ tài liệu quyết định ngày 2026-11-29: ghi **(chủ dự án duyệt 29/11)**, hoặc chỉ ghi mã Q mà không kèm nhãn nào, là quyết định chủ dự án đã duyệt, ngang mức đã chốt; ghi **(quyết định 29/11)** là mặc định do nhóm xây chọn, chủ dự án chưa duyệt riêng và chưa phản đối, ngang mức đề xuất.
 
 ---
 
@@ -136,44 +136,44 @@ Báo cáo tổng hợp **(đề xuất)**: phần 1 không có dịch vụ báo 
 - **Thứ tự:** RabbitMQ không bảo đảm thứ tự. Bên nhận so số phiên bản của đối tượng: sự kiện cũ hơn bản đang giữ thì bỏ qua. Vì vậy sự kiện loại "được tạo, sửa" luôn mang toàn bộ trạng thái hiện tại, không mang phần thay đổi. Khi một đối tượng có nhiều loại sự kiện dùng chung một bộ đếm phiên bản và mỗi loại chỉ mang một phần trạng thái (ví dụ phòng có "phòng được tạo, sửa" và "đồ đạc của phòng được thay"), bên nhận lưu số phiên bản đã áp dụng riêng cho từng cặp (đối tượng, loại sự kiện) và so theo cặp đó; nếu chỉ giữ một mốc cho cả đối tượng thì sự kiện đến trễ của loại kia sẽ bị bỏ mất **(thêm 2026-11-28, phát hiện khi xây property-service)**.
 - **Nạp bù cho dịch vụ ra đời sau:** sự kiện phát đi khi chưa có ai nghe sẽ không được giữ lại. Mỗi dịch vụ giữ dữ liệu gốc có một thao tác "phát lại toàn bộ" (chỉ quản trị gọi được), phát lại trạng thái hiện tại của mọi đối tượng. Khi đưa một dịch vụ mới vào chạy, bước đầu tiên là gọi thao tác này ở các dịch vụ nó nghe. Nhờ quy tắc thứ tự ở trên, phát lại nhiều lần không gây hại.
 - **Sự kiện xử lý lỗi:** bên nhận thử lại vài lần, vẫn lỗi thì chuyển sự kiện sang hàng đợi lỗi riêng của nó và xử lý tiếp các sự kiện sau. Sự kiện trong hàng đợi lỗi không tự mất; người vận hành xem, sửa nguyên nhân rồi cho chạy lại.
-- **Phát hiện lệch:** hệ thống đo số sự kiện đang chờ gửi, tuổi của sự kiện chờ lâu nhất và số sự kiện trong hàng đợi lỗi; vượt ngưỡng thì cảnh báo. Riêng tiền: khi chốt kỳ, Cho thuê phát kèm số hợp đồng đã tính; Tài chính so với số hóa đơn nháp đã tạo, lệch thì tạo việc cần chú ý.
+- **Phát hiện lệch:** hệ thống đo số sự kiện đang chờ gửi, tuổi của sự kiện chờ lâu nhất và số sự kiện trong hàng đợi lỗi; vượt ngưỡng thì cảnh báo. Riêng tiền: sự kiện "kỳ được mở, chốt" của một kỳ đã chốt mang số bản tính Cho thuê đã tạo cho kỳ đó, đủ mọi hợp đồng được tính, bất kể lịch đóng tiền (Q-05); Tài chính so với số hóa đơn nháp của kỳ, lệch thì tạo việc cần chú ý.
 
-Các sự kiện chính của phần 1:
+Các sự kiện chính của phần 1. Bốn sự kiện của Cho thuê được gộp lại ngày 2026-11-29, mỗi sự kiện mang toàn bộ trạng thái của đối tượng nên phát lại được **(quyết định 29/11; Q-13, Q-32, Q-34, Q-36)**:
 
 | Sự kiện | Phát từ | Ai nghe, để làm gì |
 |---|---|---|
 | Chủ nhà / cơ sở / phòng được tạo, sửa | Tài sản | Cho thuê, Tài chính, Thông báo, Bảo trì cập nhật bản sao |
 | Đồ đạc của phòng được thay | Tài sản | Cho thuê cập nhật mẫu biên bản |
-| Hợp đồng được tạo, sửa (kèm tên, điện thoại, email khách) | Cho thuê | Thông báo, Bảo trì cập nhật bản sao; Tài sản biết phòng nào đang có hợp đồng để chặn việc ngừng dùng |
-| Hợp đồng có hiệu lực, kèm các khoản của hóa đơn đầu | Cho thuê | Tài chính tạo yêu cầu thu cọc và hóa đơn đầu; Thông báo tạo việc "đăng ký tạm trú" |
-| Tạm trú đã đăng ký | Cho thuê | Thông báo đóng việc "đăng ký tạm trú" |
-| Đến ngày đọc đồng hồ / kỳ đã chốt | Cho thuê | Thông báo mở và đóng việc "đọc đồng hồ", "chốt kỳ" |
-| Khoản phải thu của kỳ đã chốt | Cho thuê | Tài chính tạo hóa đơn |
-| Hợp đồng sắp hết hạn | Cho thuê | Thông báo tạo việc cần chú ý |
-| Quyết toán trả phòng đã chốt | Cho thuê | Tài chính tạo hóa đơn cuối và phiếu xử lý cọc; Thông báo tạo việc "cọc chờ hoàn" |
+| Hợp đồng được tạo, sửa (`leasing.contract.upserted.v1`): phát từ lúc tạo nháp và ở mọi lần sửa, kể cả đổi trạng thái, gia hạn, thêm giai đoạn giá; mang trạng thái, ngày bắt đầu, ngày kết thúc, ngày ra, tên, điện thoại, email khách, số người ở, trạng thái tạm trú | Cho thuê | Thông báo, Bảo trì cập nhật bản sao; Tài sản biết phòng nào đang có hợp đồng để chặn việc ngừng dùng. Thông báo mở việc "đăng ký tạm trú" khi hợp đồng có hiệu lực mà tạm trú chưa đăng ký và đóng khi trường tạm trú đổi; mở việc "cọc chờ hoàn" khi hợp đồng sang "chờ xử lý cọc"; tự tính việc "hợp đồng sắp hết hạn" và "đã hết hạn, chưa xử lý" từ ngày kết thúc trong bản sao |
+| Khoản phải thu đã tính (`leasing.receivable.calculated.v1`), một sự kiện cho mỗi bản tính, ba loại: hóa đơn đầu (phát khi kích hoạt), kỳ (phát khi chốt kỳ), quyết toán (phát khi chốt quyết toán); phát lại với số lần tính mới mỗi khi tính lại. Mang các dòng đã tính, ngày phát hành dự kiến, hạn đóng, cờ "phát hành ngay", cờ "hủy" | Cho thuê | Tài chính tạo hóa đơn từ các dòng nhận được: hóa đơn đầu (dòng cọc ghi vào "cọc đang giữ"; không có "yêu cầu thu cọc" như một chứng từ riêng), hóa đơn nháp của kỳ, hoặc hóa đơn cuối kèm phiếu xử lý cọc |
+| Kỳ được mở, chốt (`leasing.billing-period.upserted.v1`): mang trạng thái của kỳ, ngày đọc, số bản tính đã tạo | Cho thuê | Thông báo mở và đóng việc "đọc đồng hồ", "chốt kỳ"; Tài chính so số bản tính với số hóa đơn nháp |
+| Số dư mở đầu được tạo, sửa (`leasing.opening-balance.upserted.v1`): cọc đang giữ, số còn nợ kèm diễn giải, mốc tiền thuê đã trả đến, trạng thái hiệu lực hay đã hủy | Cho thuê | Tài chính ghi bút toán mở sổ cho hợp đồng nhập (8.1b); sửa hoặc hủy thì ghi đảo bản cũ rồi ghi bản mới |
 | Cọc đã xử lý xong (đã hoàn, hoặc khách đã đóng đủ phần thiếu) | Tài chính | Cho thuê chuyển hợp đồng sang đã kết thúc; Thông báo đóng việc "cọc chờ hoàn" |
 | Hóa đơn nháp đã tạo | Tài chính | Thông báo mở việc "hóa đơn chờ phát hành" |
 | Hóa đơn đã phát hành | Tài chính | Thông báo gửi cho khách, đóng việc "hóa đơn chờ phát hành" |
 | Hóa đơn đã thu đủ / quá hạn | Tài chính | Thông báo cập nhật việc cần chú ý, nhắc khách |
 | Tiền về chưa khớp được | Tài chính | Thông báo tạo việc "cần đối soát" |
 
+Tên cũ của bảng này ứng với tên mới như sau (Q-36): "Hợp đồng có hiệu lực, kèm các khoản của hóa đơn đầu", "Khoản phải thu của kỳ đã chốt" và "Quyết toán trả phòng đã chốt" nay là ba loại của "Khoản phải thu đã tính", đi cùng "Hợp đồng được tạo, sửa" mang trạng thái mới; "Tạm trú đã đăng ký" nay là trường tạm trú của "Hợp đồng được tạo, sửa" (Q-50); "Hợp đồng sắp hết hạn" bỏ, Thông báo tự tính; "Đến ngày đọc đồng hồ / kỳ đã chốt" nay là "Kỳ được mở, chốt". Cho thuê còn nghe trạng thái hóa đơn từ Tài chính (đã phát hành, đã ghi đảo) để biết bản tính nào đã phát hành (Q-35); tên và hình dạng các sự kiện của Tài chính chốt ở kế hoạch 3. Tên trường của từng sự kiện: bảng ở Q-34.
+
 ### 6.6 Đăng nhập và phân quyền
 
 - Keycloak phát mã đăng nhập. Cổng và từng dịch vụ đều kiểm tra mã có hợp lệ; kiểm tra vai trò chỉ làm ở từng dịch vụ.
 - Vai trò phần 1: quản trị (mọi quyền), nhân viên (mọi cơ sở, làm mọi việc hằng ngày, không sửa cấu hình và không ghi đảo sổ).
 - "Cấu hình" gồm: chủ nhà, cơ sở, phòng và giá niêm yết, cấu hình phí và chu kỳ, lịch nhắc, mẫu hợp đồng, tài khoản nhận tiền. Nhân viên sửa được danh mục đồ đạc của phòng, vì đó là việc hằng ngày.
+- Trong dịch vụ Cho thuê (Q-39, chủ dự án duyệt 29/11), nhân viên được: tạo và sửa khách thuê; tạo, sửa hợp đồng nháp (kể cả lịch đóng tiền và ghi đè phí trên nháp) và kích hoạt; gia hạn cùng giá, rút ngắn; mở kỳ, nhập chỉ số, nhập khoản phát sinh, chốt kỳ; tính lại bản tính **chưa** phát hành; báo trả, hủy báo trả, lập biên bản, tính và chốt quyết toán; đánh dấu tạm trú. Chỉ quản trị được: thêm giai đoạn giá (tăng, giảm giá); ghi đè phí hoặc sửa lịch đóng tiền của hợp đồng đã kích hoạt; nhập hợp đồng đang chạy và sửa, hủy số dư mở đầu; tính lại bản tính **đã** phát hành và quyết toán đã chốt; phát lại toàn bộ. Bảng đầy đủ ở Q-39.
 - Vai trò chủ nhà (chỉ xem) và khách thuê được khai báo sẵn trong Keycloak nhưng chưa dùng; chủ nhà làm ở phần 3, khách thuê làm khi có ứng dụng cho người thuê. Phần 3 sẽ gắn tài khoản chủ nhà với bản ghi chủ nhà bằng mã người dùng của Keycloak.
 - Mọi thao tác ghi lại ai làm, lúc nào (người tạo, người sửa cuối). Lịch sử từng lần sửa chưa có ở phần 1; riêng tiền thì sổ cái đã là lịch sử đầy đủ.
 
 ### 6.7 Quy ước chung
 
-- **Tiền:** đồng Việt Nam, số nguyên, không có phần lẻ. Kết quả tính (bậc thang, chia ngày) làm tròn đến đồng.
+- **Tiền:** đồng Việt Nam, số nguyên, không có phần lẻ. Kết quả tính (bậc thang, chia ngày) làm tròn đến đồng: nhân trước chia sau, làm tròn một lần ở phép chia, từ 0,5 trở lên thì làm tròn lên; làm tròn từng dòng, tổng hóa đơn là tổng các dòng đã làm tròn (Q-11).
 - **Thời gian:** múi giờ Việt Nam. Ngày của hợp đồng và kỳ hóa đơn là ngày lịch, không kèm giờ.
 - **Ngôn ngữ:** giao diện quản trị tiếng Việt, mã nguồn chuẩn bị sẵn cho đa ngôn ngữ. Trang hóa đơn công khai hiển thị song ngữ Việt–Anh, vì khách thuê có thể là người nước ngoài.
 
 ### 6.8 Việc định kỳ, tệp và tài nguyên (đề xuất)
 
-- **Việc định kỳ:** mỗi dịch vụ tự chạy việc định kỳ của mình (chuyển hóa đơn sang quá hạn ở Tài chính; nhắc đóng tiền ở Thông báo; cảnh báo hợp đồng sắp hết và nhắc ngày đọc đồng hồ ở Cho thuê). Việc chạy mỗi giờ và tự hỏi "hôm nay còn gì chưa làm", nên máy chủ tắt vài giờ rồi bật lại vẫn làm bù, và chạy hai lần không sinh trùng. Mọi container đặt múi giờ `Asia/Ho_Chi_Minh`.
+- **Việc định kỳ:** mỗi dịch vụ tự chạy việc định kỳ của mình (chuyển hóa đơn sang quá hạn ở Tài chính; nhắc đóng tiền và cảnh báo hợp đồng sắp hết hạn hoặc đã hết hạn mà chưa xử lý ở Thông báo, tính từ ngày kết thúc trong bản sao hợp đồng; mở kỳ vào ngày đọc đồng hồ ở Cho thuê). Cảnh báo hợp đồng sắp hết trước đây đặt ở Cho thuê, chuyển sang Thông báo ngày 2026-11-29 **(quyết định 29/11; Q-36)**. Việc chạy mỗi giờ và tự hỏi "hôm nay còn gì chưa làm", nên máy chủ tắt vài giờ rồi bật lại vẫn làm bù, và chạy hai lần không sinh trùng. Mọi container đặt múi giờ `Asia/Ho_Chi_Minh`.
 - **Tệp:** một kho lưu trữ, mỗi dịch vụ một tiền tố và một tài khoản riêng; dịch vụ này không đọc tệp của dịch vụ khác. Tệp được sao lưu hàng đêm cùng database. Kho dùng cho máy chủ thật chọn ở kế hoạch triển khai.
 - **Tải lên không cần đăng nhập** (ảnh báo sự cố): mỗi ảnh tối đa 5 MB, chỉ nhận ảnh JPEG, PNG, HEIC, tối đa 5 ảnh mỗi lần báo và 10 lần báo mỗi ngày cho một đường link. Đường link theo hợp đồng hết hiệu lực 30 ngày sau khi hợp đồng kết thúc.
 - **Dọn dẹp:** sự kiện đã gửi xóa sau 7 ngày; dấu "đã xử lý" ở bên nhận xóa sau 30 ngày.
@@ -209,29 +209,35 @@ Villa là một đơn vị cho thuê duy nhất **(đã chốt: cho thuê nguyê
 
 ### 7.2b Lịch đóng tiền
 
-Chủ dự án đã chốt ngày đóng tiền là một cài đặt, không gắn cứng. Cách tổ chức dưới đây là **đề xuất** của người viết.
+Chủ dự án đã chốt ngày đóng tiền là một cài đặt, không gắn cứng. Cách tổ chức ban đầu là đề xuất của người viết; nó được sửa ngày 2026-11-29 theo tài liệu quyết định. Trong mục này, câu kèm Q-02, Q-05, Q-07, Q-16 đã được chủ dự án duyệt; câu kèm mã Q khác mang nhãn **(quyết định 29/11)**.
 
-Mỗi hợp đồng có một lịch đóng tiền gồm bốn giá trị. Cơ sở giữ bộ mặc định; khi tạo hợp đồng, hệ thống chép bộ mặc định vào hợp đồng và cho sửa.
+Mỗi hợp đồng có một lịch đóng tiền gồm ba lựa chọn. Cơ sở giữ bộ mặc định; khi tạo hợp đồng, hệ thống chép bộ mặc định vào hợp đồng và cho sửa.
 
 | Giá trị | Lựa chọn | Mặc định của cơ sở |
 |---|---|---|
-| Kiểu ngày đóng | Ngày cố định trong tháng (1–28, hoặc "ngày cuối tháng"); hoặc theo ngày bắt đầu hợp đồng (vào ở ngày 16 thì hạn đóng là ngày 16 hằng tháng) | Ngày cố định, ngày 5 |
+| Kiểu lịch | **Ngày cố định:** hạn đóng là một ngày trong tháng (1–28, hoặc "ngày cuối tháng"), tháng tiền thuê là tháng dương lịch. **Theo ngày bắt đầu:** hạn đóng là ngày bắt đầu hợp đồng hằng tháng (vào ở ngày 16 thì hạn đóng là ngày 16), tháng tiền thuê tính từ ngày bắt đầu (16 tháng này đến 15 tháng sau) | Ngày cố định, ngày 5 |
 | Tiền thuê | Trả trước (đóng cho tháng sắp ở) hoặc trả sau (đóng cho tháng đã ở) | Trả trước |
-| Phát hành trước hạn | Số ngày hóa đơn được phát hành trước hạn đóng | 9 ngày. Với hạn ngày 5, số này rơi vào ngày 24 đến 27 tháng trước tùy tháng, không luôn là ngày 26; lưu "số ngày trước hạn" hay "ngày phát hành cố định trong tháng" là điểm còn mở |
-| Tháng tiền thuê | Tháng dương lịch, hoặc tháng tính từ ngày bắt đầu hợp đồng (16 tháng này đến 15 tháng sau) | Tháng dương lịch |
+| Ngày phát hành | Một ngày trong tháng, từ 1 đến 28, dùng cho cả hai kiểu lịch. Hóa đơn có hạn đóng D được phát hành vào ngày gần nhất mang số đó mà không sau D | Ngày 26 |
+
+- **Chỉ có hai kiểu lịch, mỗi kiểu nhân với trả trước hoặc trả sau, tổng bốn tổ hợp (quyết định 29/11; Q-01).** Bản trước coi "kiểu ngày đóng" và "tháng tiền thuê" là hai giá trị độc lập; nay chúng gộp thành một lựa chọn, vì hai tổ hợp còn lại cho ra hạn đóng nằm giữa tháng tiền thuê. Nhờ vậy mỗi hạn đóng ứng với đúng một tháng tiền thuê.
+- **Lịch lưu ngày phát hành trong tháng, không lưu "số ngày trước hạn" (Q-02).** "Trước hạn 9 ngày" với hạn ngày 5 cho ra ngày 24 đến 27 tùy tháng, có tháng rơi trước cả ngày đọc đồng hồ; một ngày cố định thì mỗi tháng có đúng một ngày phát hành. Ví dụ: hạn 05/03/2027 phát hành 26/02/2027; hợp đồng đóng ngày 16 đặt ngày phát hành là 7 thì hạn 16/12 phát hành 07/12. Khi người dùng chọn kiểu "theo ngày bắt đầu", giao diện đề xuất sẵn ngày phát hành bằng ngày bắt đầu trừ 9 (nhỏ hơn 1 thì cộng 28).
+- **Hợp đồng bắt đầu ngày 29, 30, 31 (quyết định 29/11; Q-03):** với kiểu "theo ngày bắt đầu", tháng tiền thuê thứ k bắt đầu ở ngày bắt đầu cộng k tháng, luôn tính từ ngày bắt đầu gốc; tháng nào thiếu ngày đó thì lấy ngày cuối tháng. Mỗi tháng tiền thuê thu trọn một tháng giá thuê, dù dài 28 hay 31 ngày.
 
 Hệ quả:
 
-- **Đọc đồng hồ vẫn theo cơ sở**, một ngày cho cả tòa (mặc định ngày 25), vì người vận hành đi đọc một lượt. Kỳ đọc đồng hồ và lịch đóng tiền là hai thứ tách nhau.
-- **Mỗi hợp đồng mỗi tháng vẫn chỉ một hóa đơn.** Hóa đơn của một hợp đồng được lập khi đến ngày phát hành của nó, gồm tiền thuê của tháng tiền thuê tương ứng và điện, nước, phí của kỳ đọc đồng hồ gần nhất đã chốt mà chưa lên hóa đơn nào.
-- Khi mọi hợp đồng của một cơ sở dùng bộ mặc định, mọi hóa đơn đến ngày phát hành cùng lúc và luồng chạy đúng như mục 8.2. Khi có hợp đồng dùng lịch riêng, hóa đơn của nó được lập và phát hành lẻ vào ngày của nó; màn chốt kỳ hiện các hóa đơn theo ngày phát hành.
-- Sửa lịch đóng tiền của một hợp đồng đang chạy chỉ có hiệu lực từ hóa đơn chưa phát hành kế tiếp. Nếu việc đổi làm một khoảng ngày bị tính hai lần hoặc bị bỏ sót, hệ thống tính bù hoặc trừ theo ngày ở hóa đơn đó và ghi rõ thành một dòng.
+- **Đọc đồng hồ vẫn theo cơ sở**, một ngày cho cả tòa (mặc định ngày 25, chỉ chọn 1–28), vì người vận hành đi đọc một lượt. Kỳ đọc đồng hồ và lịch đóng tiền là hai thứ tách nhau. Mọi cơ sở đều có kỳ, kể cả cơ sở không có đồng hồ như villa: kỳ đó không đòi chỉ số, người vận hành vẫn bấm chốt (quyết định 29/11; Q-10).
+- **Tháng tiền thuê nào thuộc hóa đơn nào, kỳ nào (quyết định 29/11; Q-04)** tính được trước qua ba bước. Tháng tiền thuê → hạn đóng: trả trước là hạn đóng đầu tiên không trước ngày đầu của tháng tiền thuê, trả sau là hạn đóng đầu tiên sau ngày cuối của tháng tiền thuê. Hạn đóng → ngày phát hành theo bảng trên. Ngày phát hành → kỳ: kỳ gần nhất có ngày đọc không sau ngày phát hành. Vì ngày đọc và ngày phát hành đều cố định trong tháng, không kỳ nào có hai tháng tiền thuê và không tháng nào bị bỏ.
+- **Mỗi hợp đồng mỗi kỳ vẫn chỉ một hóa đơn kỳ.** Hóa đơn của một hợp đồng được **tính khi chốt kỳ mà nó được gán vào**, và được **phát hành từ ngày phát hành của nó** (Q-05). Khi người vận hành chốt kỳ N, trong cùng giao dịch, Cho thuê tính bản tính kỳ N cho mọi hợp đồng được tính, bất kể lịch đóng tiền; không có việc định kỳ nào lập hóa đơn lẻ. Bản tính gồm tiền thuê của các tháng tiền thuê được gán vào kỳ N (hoặc kỳ trước mà chưa tính), điện nước của kỳ N và của các kỳ trước chưa lên hóa đơn, mỗi kỳ một nhóm dòng riêng (Q-16), và phí của các tháng dương lịch chưa tính (quyết định 29/11; Q-14).
+- Mỗi bản tính mang ngày phát hành dự kiến và hạn đóng; Tài chính tạo hóa đơn nháp ngay. Nút "phát hành hàng loạt" chỉ phát hành các nháp đã tới ngày phát hành; phát hành sớm một hóa đơn thì làm từng cái, có hỏi xác nhận. Việc "hóa đơn chờ phát hành" chỉ đếm nháp đã tới ngày phát hành (Q-05).
+- Khi mọi hợp đồng của một cơ sở dùng bộ mặc định, mọi hóa đơn đến ngày phát hành cùng lúc và luồng chạy đúng như mục 8.2. Khi có hợp đồng dùng lịch riêng, hóa đơn nháp của nó có từ lúc chốt kỳ và nằm chờ đến ngày phát hành của nó; màn chốt kỳ hiện các hóa đơn theo ngày phát hành. Chốt kỳ trễ thì hóa đơn phát hành trễ; không còn trường hợp "đến ngày phát hành mà chưa có kỳ nào chốt", vì hóa đơn chưa tồn tại cho đến khi kỳ chốt (Q-05).
+- **Chống thu trùng (quyết định 29/11; Q-12):** mỗi dòng tiền thuê của một bản tính ghi khoảng ngày nó thu; cơ sở dữ liệu cấm hai dòng tiền thuê còn hiệu lực của cùng một hợp đồng chồng ngày. Mỗi bản tính thu tiếp từ ngày liền sau ngày cuối cùng đã tính, nên mỗi ngày ở được tính tiền thuê đúng một lần, kể cả giữa hóa đơn đầu, hóa đơn kỳ và quyết toán.
+- **Sửa lịch đóng tiền của một hợp đồng đang chạy (quyết định 29/11; Q-08):** quản trị đổi được mọi giá trị, kể cả trả trước sang trả sau và kiểu lịch. Lịch mới chỉ áp dụng cho các bản tính chưa tạo; bản tính đã có, kể cả đã phát hành, giữ lịch đã lưu trong nó. Không khoảng ngày nào bị tính hai lần hay bỏ sót, vì tiền thuê luôn tính tiếp từ ngày cuối cùng đã tính: phần lệch tự thành một dòng tiền thuê chia theo ngày, ghi rõ khoảng ngày. Trước khi lưu, giao diện cho xem trước hóa đơn kế tiếp sẽ thu gì.
 - Lịch nhắc đóng tiền (11b mục 3) tính theo hạn đóng của từng hóa đơn, nên không đổi.
-- Dịch vụ Cho thuê giữ lịch đóng tiền và gửi hạn đóng kèm sự kiện "khoản phải thu"; Tài chính không tự suy ra hạn.
+- Dịch vụ Cho thuê giữ lịch đóng tiền và gửi hạn đóng kèm sự kiện "khoản phải thu đã tính"; Tài chính không tự suy ra hạn từ lịch. Ngoại lệ duy nhất là phát hành trễ (Q-07): lúc phát hành, Tài chính ghi hạn đóng là ngày muộn hơn giữa hạn nhận được và ngày phát hành cộng 3 ngày. Ví dụ kỳ 11 chốt trễ, phát hành 04/12: hạn là 07/12 thay vì 05/12. Hóa đơn thay thế sau khi tính lại theo cùng quy tắc.
 
 Dữ liệu mẫu của các màn phác dùng bộ mặc định cho mọi hợp đồng.
 
-Mục này mới là khung. Những câu hỏi nó chưa trả lời (hóa đơn lẻ thuộc kỳ nào, hạn đóng theo ngày bắt đầu khi hợp đồng bắt đầu ngày 29–31, chốt kỳ trễ, tổ hợp nào của bốn giá trị được phép, đổi trả trước sang trả sau giữa chừng, lịch của hợp đồng nhập ở 8.1b, quyết toán ở 8.5 với hợp đồng trả sau) được liệt kê ở `docs/nghiep-vu/03-chu-ky-hang-thang.md` và `docs/nghiep-vu/README.md`, phải chốt trước kế hoạch 2.
+Những câu hỏi mục này từng để mở (hóa đơn của hợp đồng có lịch riêng thuộc kỳ nào, hợp đồng bắt đầu ngày 29–31, chốt kỳ trễ, tổ hợp nào được phép, đổi trả trước sang trả sau giữa chừng, lịch của hợp đồng nhập ở 8.1b, quyết toán ở 8.5 với hợp đồng trả sau) đã có lời đáp ở các mục Q-01 đến Q-10, Q-12 và Q-29 của tài liệu quyết định ngày 2026-11-29; phần chính đã chép ở trên, chi tiết và ví dụ số nằm ở tài liệu đó.
 
 ### 7.3 Cấu hình phí
 
@@ -242,10 +248,11 @@ Mỗi khoản phí có một kiểu tính:
 | Theo đồng hồ, bậc thang | Điện theo biểu giá ngành điện | Lượng dùng chia vào các bậc, mỗi bậc một đơn giá |
 | Theo đồng hồ, một giá | Nước theo khối | Lượng dùng nhân đơn giá |
 | Theo đầu người | Nước khoán, rác | Số người ở nhân đơn giá |
-| Cố định mỗi tháng | Internet, phí dịch vụ, gửi xe | Số tiền cố định |
+| Cố định mỗi tháng | Internet, phí dịch vụ, gửi xe | Đơn giá nhân số lượng. Số lượng đặt trên từng hợp đồng; cơ sở cho mỗi khoản một số lượng mặc định (phí dịch vụ 1, gửi xe 0); số lượng 0 thì không có dòng **(quyết định 29/11; Q-15)** |
 | Phát sinh một lần | Sửa chữa do khách, phụ thu | Nhập tay vào kỳ |
 
-- Bảng giá bậc thang có ngày hiệu lực, sửa được khi nhà nước đổi biểu giá.
+- Mọi đơn giá (bậc thang, một giá, theo đầu người, cố định) đều có ngày hiệu lực, cả ở cơ sở lẫn ở phần ghi đè của hợp đồng; đổi giá thì thêm đơn giá mới, không sửa đơn giá cũ. Một kỳ dùng đơn giá có hiệu lực tại ngày đọc cuối kỳ, không tách kỳ. Mỗi bản tính lưu đơn giá đã dùng; tính lại một kỳ cũ dùng đơn giá có hiệu lực tại ngày đọc của kỳ đó. Bỏ một khoản phí là "ngừng áp dụng từ ngày", không xóa; ghi đè của hợp đồng hết tác dụng theo **(quyết định 29/11; Q-17; bản trước chỉ cho bảng giá bậc thang có ngày hiệu lực)**.
+- Khoản phát sinh thuộc một hợp đồng và một kỳ, có diễn giải, số tiền (được âm khi là giảm trừ, bắt buộc lý do) và mã sự cố tùy chọn. Có một loại phát sinh "cọc bổ sung" mà Tài chính ghi vào cọc đang giữ, không vào doanh thu (Q-21).
 - Cấu hình mặc định đặt ở cấp cơ sở; từng hợp đồng có thể ghi đè (đổi kiểu tính, đổi đơn giá, bỏ khoản phí).
 - Tiền thuê là một khoản riêng, lấy từ giá thuê theo giai đoạn.
 - Hệ thống cho phép tách điện dùng chung thành một khoản phí dịch vụ riêng, đúng hướng quy định mới về giá điện. Hệ thống không tự kiểm tra tính hợp pháp của đơn giá; người vận hành chịu trách nhiệm về cấu hình.
@@ -259,7 +266,7 @@ Mỗi khoản phí có một kiểu tính:
 - **Giao dịch ngân hàng:** dòng gốc đọc từ tệp sao kê (hoặc từ một nguồn tự động cắm thêm sau này), nguồn, mã giao dịch, số tiền, nội dung, trạng thái khớp.
 - **Cọc:** theo hợp đồng; các biến động gồm nhận, trừ (kèm lý do), hoàn.
 - **Chi phí:** số tiền, ngày, loại, gắn với phòng hoặc cơ sở (suy ra chủ nhà), ảnh chứng từ.
-- **Sổ cái:** ghi kép, chỉ thêm. Mỗi bút toán gắn phòng, cơ sở, chủ nhà khi có. Các tài khoản tối thiểu: phải thu của khách, tiền mặt và ngân hàng, doanh thu, cọc đang giữ (nợ phải trả), tiền khách trả thừa (nợ phải trả), chi phí.
+- **Sổ cái:** ghi kép, chỉ thêm. Mỗi bút toán gắn phòng, cơ sở, chủ nhà khi có. Các tài khoản tối thiểu: phải thu của khách, tiền mặt và ngân hàng, doanh thu, cọc đang giữ (nợ phải trả), tiền khách trả thừa (nợ phải trả), chi phí, và số dư mở sổ, là tài khoản đối ứng của bút toán mở sổ khi nhập hợp đồng đang chạy ở 8.1b **(quyết định 29/11; Q-32)**.
 - **Số dư trả thừa:** theo hợp đồng. Tiền khách trả nhiều hơn số nợ được giữ ở đây và tự trừ vào hóa đơn kế tiếp khi phát hành; khi hợp đồng kết thúc thì hoàn cùng với cọc **(đề xuất)**. Mọi nghiệp vụ ở trên đều sinh bút toán trong cùng giao dịch.
 
 ## 8. Phần 1: các luồng nghiệp vụ
@@ -268,7 +275,14 @@ Mỗi khoản phí có một kiểu tính:
 
 1. Tạo khách thuê, tạo hợp đồng nháp cho một phòng.
 2. Kích hoạt hợp đồng: hệ thống ghi dòng lịch chiếm chỗ. Nếu chồng thời gian, cơ sở dữ liệu từ chối và người dùng thấy báo lỗi rõ ràng.
-3. Cho thuê tính các khoản của hóa đơn đầu và gửi kèm sự kiện "hợp đồng có hiệu lực"; Tài chính chỉ tạo hóa đơn từ các khoản đó, không tự tính. Hóa đơn đầu gồm tiền cọc và tiền thuê từ ngày bắt đầu đến hết tháng cuối cùng mà chu kỳ hàng tháng đã chạy qua. Ví dụ: cơ sở phát hành ngày 26; khách vào ngày 10 thì hóa đơn đầu tính đến hết tháng đó; khách vào ngày 28 thì hóa đơn đầu tính đến hết tháng sau, vì chu kỳ của tháng sau đã chạy rồi. Tháng không trọn tính theo số ngày ở chia số ngày của tháng đó **(đề xuất)**. Ví dụ này là cho lịch mặc định (trả trước, tháng dương lịch). Với hợp đồng trả sau, hóa đơn đầu chỉ có tiền cọc. Với hợp đồng trả trước mà tháng tiền thuê tính từ ngày bắt đầu hợp đồng, hóa đơn đầu gồm cọc và tiền thuê trọn tháng đầu, không phải chia ngày.
+3. Cho thuê tính các khoản của hóa đơn đầu và gửi sang Tài chính bằng sự kiện "khoản phải thu đã tính" loại hóa đơn đầu, cùng lúc với sự kiện hợp đồng mang trạng thái "có hiệu lực"; Tài chính chỉ tạo hóa đơn từ các khoản đó, không tự tính. Hóa đơn đầu **(quyết định 29/11; Q-13)**:
+   - Luôn có **dòng cọc**, một loại dòng riêng mà Tài chính ghi vào "cọc đang giữ"; không có "yêu cầu thu cọc" như một chứng từ riêng.
+   - Hợp đồng trả trước: thêm tiền thuê của tháng tiền thuê chứa ngày bắt đầu (tháng dương lịch thì chia theo ngày, tháng tính từ ngày bắt đầu thì trọn tháng), cộng mọi tháng tiền thuê sau đó **mà kỳ được gán cho nó (7.2b) đã chốt lúc kích hoạt**. Ví dụ với bộ mặc định (đọc ngày 25, phát hành ngày 26), giá 7.000.000: vào 28/11 và kích hoạt 28/11, khi kỳ 11 đã chốt, thì hóa đơn đầu gồm cọc, ba ngày 28–30/11 và trọn tháng 12, vì kỳ 11 lẽ ra thu tháng 12 đã chốt rồi; cũng hợp đồng đó nhưng kích hoạt 20/11 thì hóa đơn đầu chỉ có cọc và ba ngày cuối tháng 11, tháng 12 vào hóa đơn kỳ 11.
+   - Hợp đồng trả sau: chỉ có cọc, cộng các tháng tiền thuê đã kết thúc mà kỳ được gán đã chốt (chỉ xảy ra khi kích hoạt muộn).
+   - Không có phí và điện nước; chúng vào hóa đơn kỳ.
+   - Phát hành ngay khi Tài chính nhận, vì người vận hành đã xem các dòng trước khi bấm kích hoạt. Hạn đóng là ngày muộn hơn giữa ngày bắt đầu và ngày kích hoạt.
+
+   Tháng không trọn tính theo số ngày ở chia số ngày của tháng đó, đếm cả ngày đầu lẫn ngày cuối (Q-11).
 4. Lập biên bản nhận phòng: đồ đạc, ảnh, chỉ số điện nước đầu.
 5. Việc "đăng ký tạm trú" xuất hiện trong danh sách cần chú ý cho đến khi được đánh dấu xong.
 
@@ -277,32 +291,35 @@ Mỗi khoản phí có một kiểu tính:
 Tòa 12 phòng đã có khách đang ở, nên cần một đường nhập riêng, không đi qua luồng khách mới **(đề xuất)**:
 
 - Tạo hợp đồng với ngày bắt đầu thật trong quá khứ, kèm trạng thái mở đầu: số cọc đang giữ, chỉ số điện nước hiện tại, số còn nợ (nếu có), tiền thuê đã trả đến hết ngày nào.
-- Hệ thống không tạo yêu cầu thu cọc hay hóa đơn đầu cho các hợp đồng này. Nó ghi bút toán mở sổ cho cọc đang giữ và số còn nợ, rồi hợp đồng tham gia chu kỳ hàng tháng từ kỳ kế tiếp.
+- Hệ thống không thu lại cọc và không tạo hóa đơn đầu cho các hợp đồng này. Cho thuê phát sự kiện "số dư mở đầu được tạo, sửa" (6.5); Tài chính ghi bút toán mở sổ cho cọc đang giữ và số còn nợ, đối ứng với tài khoản "số dư mở sổ" (7.4), rồi hợp đồng tham gia chu kỳ hàng tháng từ kỳ kế tiếp. Số dư mở đầu sửa hoặc hủy được khi hợp đồng chưa có bản tính kỳ nào: Cho thuê phát lại sự kiện với phiên bản mới, Tài chính ghi đảo bản cũ rồi ghi bản mới **(quyết định 29/11; Q-32)**.
+- Hợp đồng nhập có lịch đóng tiền riêng như mọi hợp đồng (7.2b), điền sẵn bộ mặc định của cơ sở. Mốc "tiền thuê đã trả đến" phải là ngày cuối của một tháng tiền thuê theo lịch đó; phần lệch người vận hành cộng vào số còn nợ mở đầu, kèm diễn giải **(quyết định 29/11; Q-09, Q-31)**. Chỉ quản trị được nhập (Q-39).
 - Nhập bằng biểu mẫu từng hợp đồng là đủ cho 12 phòng; nhập hàng loạt từ tệp để lại cho người xây quyết định.
 
 ### 8.2 Chu kỳ hàng tháng
 
-Mỗi cơ sở cấu hình ngày đọc đồng hồ (mặc định ngày 25) và một lịch đóng tiền mặc định (7.2b; mặc định phát hành ngày 26, hạn đóng ngày 5 tháng sau). Các bước dưới đây tả trường hợp mọi hợp đồng dùng bộ mặc định; hợp đồng có lịch riêng đi qua cùng các bước 3 đến 6 vào ngày phát hành của nó.
+Mỗi cơ sở cấu hình ngày đọc đồng hồ (mặc định ngày 25) và một lịch đóng tiền mặc định (7.2b; mặc định phát hành ngày 26, hạn đóng ngày 5 tháng sau; "ngày 26" là một cài đặt lưu đúng như vậy, không suy ra từ "số ngày trước hạn", Q-02). Các bước dưới đây tả trường hợp mọi hợp đồng dùng bộ mặc định. Hợp đồng có lịch riêng đi qua bước 3 và 4 cùng lúc với mọi hợp đồng khác, khi kỳ chốt, còn bước 5 và 6 thì từ ngày phát hành của chính nó (Q-05).
 
-1. Đến ngày đọc: danh sách cần chú ý nhắc đọc đồng hồ. Người vận hành nhập chỉ số từng phòng trên điện thoại, kèm ảnh.
-2. Người vận hành chốt kỳ. Hệ thống không cho chốt khi còn phòng đang có hợp đồng mà thiếu chỉ số bắt buộc.
-3. Cho thuê tính các khoản của từng hợp đồng và phát sự kiện, mang khóa (hợp đồng, kỳ, số lần tính). Mỗi khóa chỉ được xử lý một lần.
-4. Tài chính tạo hóa đơn nháp. Người vận hành xem lại rồi phát hành hàng loạt **(đề xuất: có bước xem lại trước khi gửi, vì sai chỉ số là nguồn tranh chấp chính)**.
+1. Đến ngày đọc: Cho thuê mở kỳ, danh sách cần chú ý nhắc đọc đồng hồ. Người vận hành nhập chỉ số từng phòng trên điện thoại, kèm ảnh.
+2. Người vận hành chốt kỳ. Hệ thống không cho chốt khi còn phòng đang có hợp đồng mà thiếu chỉ số bắt buộc. Kỳ chốt theo thứ tự: chốt kỳ N đòi kỳ N−1 đã chốt; chốt sớm hay muộn so với ngày đọc đã cài đều được **(quyết định 29/11; Q-10)**.
+3. Trong cùng giao dịch với việc chốt, Cho thuê tính bản tính của mọi hợp đồng được tính, bất kể lịch đóng tiền (Q-05), và phát mỗi bản tính một sự kiện "khoản phải thu đã tính". Mỗi bản tính có một mã cố định, sinh một lần cho mỗi bộ (hợp đồng, loại, kỳ), loại là hóa đơn đầu, kỳ hoặc quyết toán; hai loại hóa đơn đầu và quyết toán để trống kỳ. Mỗi lần tính lại tăng số lần tính. Khóa xử lý ở Tài chính là (mã bản tính, số lần tính), tức (hợp đồng, loại, kỳ, số lần tính); mỗi khóa chỉ được xử lý một lần **(quyết định 29/11; Q-06; bản trước chỉ có khóa (hợp đồng, kỳ, số lần tính))**.
+4. Tài chính tạo hóa đơn nháp. Người vận hành xem lại rồi phát hành hàng loạt các nháp đã tới ngày phát hành **(đề xuất: có bước xem lại trước khi gửi, vì sai chỉ số là nguồn tranh chấp chính)**.
+
+Hợp đồng nào được tính: hợp đồng "có hiệu lực" hoặc "đã báo kết thúc" có ít nhất một khoản chưa tính (tháng tiền thuê được gán vào kỳ này trở về trước, điện nước của phòng, hoặc tháng phí) **(quyết định 29/11; Q-22)**, trừ hai trường hợp chủ dự án đã duyệt: hợp đồng đã báo trả phòng mà tiền thuê đã tính đến ngày ra, hoặc ngày ra trước ngày phát hành của hóa đơn kỳ đó, thì không có hóa đơn kỳ và mọi khoản còn lại dồn vào quyết toán (Q-23); hợp đồng đã qua ngày kết thúc mà chưa gia hạn, chưa báo trả thì bị kỳ bỏ qua (Q-25, xem 8.4).
 
 Sửa sai **(đề xuất)**:
 
-- **Trước khi phát hành:** người vận hành sửa chỉ số hoặc khoản phát sinh của một hợp đồng và bấm tính lại. Cho thuê phát sự kiện với số lần tính tăng thêm một; Tài chính thay hóa đơn nháp cũ bằng bản mới. Không cần mở lại cả kỳ.
-- **Sau khi phát hành:** cũng thao tác tính lại đó. Tài chính ghi đảo hóa đơn đã phát hành và tạo hóa đơn nháp mới; tiền đã thu của hóa đơn cũ chuyển thành số dư trả thừa của hợp đồng và tự trừ vào hóa đơn mới.
+- **Trước khi phát hành:** người vận hành sửa chỉ số hoặc khoản phát sinh của một hợp đồng và bấm tính lại. Cho thuê phát sự kiện với số lần tính tăng thêm một; Tài chính thay hóa đơn nháp cũ bằng bản mới. Không cần mở lại cả kỳ. Khi một thao tác khác đổi dữ liệu của hợp đồng (giai đoạn giá, ghi đè phí, lịch, số người, gia hạn), Cho thuê tự tính lại mọi bản tính chưa phát hành của hợp đồng đó trong cùng giao dịch **(quyết định 29/11; Q-30)**.
+- **Sau khi phát hành:** cũng thao tác tính lại đó, nhưng chỉ quản trị làm được (Q-39) và bắt buộc nhập lý do **(quyết định 29/11; Q-30)**. Tài chính ghi đảo hóa đơn đã phát hành và tạo hóa đơn nháp mới; tiền đã thu của hóa đơn cũ chuyển thành số dư trả thừa của hợp đồng và tự trừ vào hóa đơn mới.
 - Tại mọi thời điểm, mỗi hợp đồng mỗi kỳ có tối đa một hóa đơn còn hiệu lực.
 
-Tính cho tháng không trọn **(đề xuất)**:
+Tính cho tháng không trọn **(đề xuất; cách đếm ngày và làm tròn theo Q-11, chủ dự án duyệt 29/11)**:
 
-- Tiền thuê, phí cố định, phí theo đầu người: nhân với số ngày ở chia số ngày của tháng.
-- Khoản theo đồng hồ: tính đúng lượng dùng thực tế. Ngưỡng các bậc thang không chia theo ngày.
+- Tiền thuê, phí cố định, phí theo đầu người: nhân với số ngày ở chia số ngày của tháng. Số ngày ở đếm cả ngày đầu lẫn ngày cuối; "tháng" là tháng dương lịch, hoặc tháng tiền thuê với kiểu lịch theo ngày bắt đầu. Ví dụ: 7.000.000 × 22 ÷ 31 = 4.967.741,94, làm tròn thành 4.967.742 ₫.
+- Khoản theo đồng hồ: tính đúng lượng dùng thực tế. Ngưỡng các bậc thang không chia theo ngày. Khi nhiều kỳ dồn vào một lần thu (thu bù, quyết toán), mỗi kỳ là một nhóm dòng riêng, tính bậc thang riêng với ngưỡng đầy đủ; cách này không bao giờ làm khách trả nhiều hơn so với gộp (Q-16).
 5. Thông báo gửi đường link hóa đơn cho khách có email. Với Zalo, phần 1 cung cấp nút sao chép tin nhắn và đường link để người vận hành tự gửi.
 6. Qua hạn đóng: hóa đơn chuyển quá hạn, xuất hiện trong danh sách cần chú ý.
 
-Nội dung một hóa đơn tháng: tiền thuê theo lịch đóng tiền của hợp đồng (trả trước thì là tháng sắp ở, trả sau thì là tháng vừa ở), cộng điện, nước và các phí của kỳ đọc đồng hồ vừa chốt. Trả trước hay trả sau là một cài đặt (7.2b); mặc định trả trước là đề xuất của người viết.
+Nội dung một hóa đơn tháng: tiền thuê theo lịch đóng tiền của hợp đồng (trả trước thì là tháng sắp ở, trả sau thì là tháng vừa ở), cộng điện, nước của kỳ đọc đồng hồ vừa chốt và phí của tháng dương lịch chứa ngày đọc của kỳ đó, cùng các kỳ và các tháng trước nếu còn sót chưa tính (7.2b). Trả trước hay trả sau là một cài đặt (7.2b); mặc định trả trước là đề xuất của người viết.
 
 ### 8.3 Thu tiền
 
@@ -323,16 +340,21 @@ Nội dung một hóa đơn tháng: tiền thuê theo lịch đóng tiền của
 ### 8.4 Gia hạn và tăng giá
 
 - Gia hạn: lùi ngày kết thúc của hợp đồng và dòng lịch tương ứng, vẫn chịu ràng buộc chống chồng.
-- Tăng giá: thêm một giai đoạn giá thuê mới có ngày áp dụng.
-- Hợp đồng còn 30 ngày là hết hạn: xuất hiện trong danh sách cần chú ý.
+- Tăng giá: thêm một giai đoạn giá thuê mới có ngày áp dụng. Ngày áp dụng phải là ngày đầu của một tháng tiền thuê của hợp đồng (ngày 1 với tháng dương lịch, ngày 16 với hợp đồng tính từ ngày 16), nên không tháng nào có hai giá. Chỉ quản trị thêm giai đoạn giá. Ngày áp dụng trong quá khứ được phép; hệ thống liệt kê các bản tính bị ảnh hưởng, không tự tính lại (Q-20).
+- Tăng giá không tự thu thêm cọc. Muốn thu thì thêm một khoản phát sinh loại "cọc bổ sung" vào hóa đơn kế tiếp; Tài chính ghi nó vào cọc đang giữ, không vào doanh thu (Q-21).
+- Hợp đồng còn 30 ngày là hết hạn: xuất hiện trong danh sách cần chú ý. Thông báo tự tính việc này từ ngày kết thúc trong bản sao hợp đồng **(quyết định 29/11; Q-36)**.
+- Hợp đồng qua ngày kết thúc mà không gia hạn, không báo trả (Q-25): giữ trạng thái "có hiệu lực", không tự gia hạn, dòng lịch vẫn kết thúc ở ngày kết thúc. **Không tính tiền thuê sau ngày kết thúc**: từ ngày sau ngày kết thúc, hợp đồng bị kỳ bỏ qua, điện nước và phí tích lại. Việc cần chú ý chuyển từ "sắp hết hạn" sang "đã hết hạn, chưa xử lý" và ở lại cho đến khi người vận hành gia hạn hoặc báo trả với ngày ra thật; khi đó các khoản tích lại được thu ở hóa đơn kế tiếp hoặc ở quyết toán.
+- Rút ngắn ngày kết thúc được, nhưng không sớm hơn hôm nay và không sớm hơn ngày cuối cùng đã tính tiền thuê; kết thúc sớm hơn nữa phải đi qua báo trả phòng **(quyết định 29/11; Q-26)**.
 
 ### 8.5 Khách trả phòng
 
 1. Ghi nhận báo trả phòng và ngày ra.
-2. Ngày ra: lập biên bản trả phòng, so với biên bản nhận phòng, đọc chỉ số cuối.
-3. Cho thuê tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, các khoản bồi thường nhập tay.
-4. Người vận hành chốt quyết toán. Trong cùng một giao dịch, Cho thuê đóng dòng lịch ở ngày ra (phòng trống từ hôm sau, không chờ hoàn cọc), chuyển hợp đồng sang "chờ xử lý cọc" và phát sự kiện "quyết toán trả phòng đã chốt".
-5. Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách (hoặc khách đóng thêm nếu thiếu).
+2. Ngày ra: lập biên bản trả phòng, so với biên bản nhận phòng, đọc chỉ số cuối. Biên bản khóa sau khi khách ký; khách vắng mặt thì người vận hành khóa với ghi chú "khách không ký" **(quyết định 29/11; Q-29, Q-48)**.
+3. Cho thuê tính quyết toán, một quy tắc cho cả hợp đồng trả trước lẫn trả sau **(quyết định 29/11; Q-29)**: tiền thuê từ ngày liền sau ngày cuối cùng đã tính đến ngày ra, chia theo ngày ở tháng không trọn; điện nước của mọi kỳ chưa lên hóa đơn và của đoạn từ lần đọc gần nhất đến chỉ số ngày ra, mỗi kỳ và đoạn cuối là một nhóm dòng riêng, tính bậc thang riêng (Q-16); phí của các tháng chưa tính đến tháng chứa ngày ra, chia theo ngày; các khoản bồi thường và dòng nhập tay.
+   - Hợp đồng đã báo trả phòng mà tiền thuê đã tính đến ngày ra, hoặc ngày ra trước ngày phát hành của hóa đơn kỳ, thì không có hóa đơn kỳ đó; điện nước và phí của kỳ dồn vào quyết toán (Q-23).
+   - Trả phòng trước hạn (Q-24): hệ thống **không** tự tính phạt và **không** tự hoàn tiền thuê đã thu cho những ngày không ở. Màn quyết toán hiện tiền thuê đã thu đến ngày nào, số ngày chưa ở và số tiền nếu chia theo ngày; người vận hành tự thêm dòng "hoàn" (số điền sẵn, sửa được) hoặc dòng "phạt", cả hai bắt buộc lý do. Không ràng buộc số ngày báo trước; hệ thống lưu ngày báo để đối chiếu.
+4. Người vận hành chốt quyết toán. Chốt bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (người vận hành phát hành nó trước, sớm hơn ngày phát hành cũng được) **(quyết định 29/11; Q-29)**. Trong cùng một giao dịch, Cho thuê đóng dòng lịch ở ngày ra (phòng trống từ hôm sau, không chờ hoàn cọc), chuyển hợp đồng sang "chờ xử lý cọc" và phát sự kiện "khoản phải thu đã tính" loại quyết toán cùng sự kiện hợp đồng mang trạng thái mới. Sau khi chốt quyết toán, hợp đồng không còn bản tính kỳ nào.
+5. Tài chính tạo hóa đơn cuối, phát hành ngay khi nhận **(quyết định 29/11; Q-29)**, và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách (hoặc khách đóng thêm nếu thiếu).
 6. Người vận hành ghi nhận đã hoàn cọc (hoặc khách đóng đủ phần thiếu). Tài chính phát sự kiện "cọc đã xử lý xong"; Cho thuê nhận và chuyển hợp đồng sang đã kết thúc.
 
 ### 8.6 Danh sách cần chú ý

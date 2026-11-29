@@ -25,7 +25,7 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 | Phòng, khách, thời hạn hợp đồng, biên bản trả phòng | Cho thuê | |
 | Dòng trạng thái: hợp đồng chờ xử lý cọc, phòng trống từ ngày nào | Cho thuê: trạng thái hợp đồng, dòng lịch đã đóng | |
 | Thanh 5 bước kèm ngày hoàn thành | Cho thuê (bước 1–3, 5), Tài chính (bước 4) | Báo trả phòng · Biên bản và chỉ số cuối · Chốt quyết toán · Xử lý cọc · Kết thúc hợp đồng |
-| Các khoản còn phải trả: điện, nước, phí dịch vụ, bồi thường, tiền thuê | Trước khi chốt: Cho thuê tính. Sau khi chốt: các dòng của hóa đơn cuối ở Tài chính | Dòng theo đồng hồ kèm chỉ số đầu, cuối và khoảng ngày |
+| Các khoản còn phải trả: điện, nước, phí dịch vụ, bồi thường, tiền thuê | Trước khi chốt: Cho thuê tính. Sau khi chốt: các dòng của hóa đơn cuối ở Tài chính | Điện, nước: mỗi kỳ chưa lên hóa đơn một nhóm dòng, đoạn từ lần đọc gần nhất đến ngày ra một nhóm riêng (Q-16). Mỗi dòng kèm tên kỳ hoặc "đoạn cuối", lượng dùng, chỉ số đầu, cuối và khoảng ngày |
 | Mã hóa đơn cuối, tổng còn phải trả | Tài chính: hóa đơn cuối | |
 | Dòng "Quyết toán đã chốt ngày ..." | Cho thuê | Thay cho nút thêm khoản phát sinh |
 | Xử lý tiền cọc: cọc đang giữ, trừ các khoản, số dư trả thừa, số hoàn cho khách | Tài chính: cọc, số dư trả thừa, phiếu xử lý cọc (mục 7.4) | |
@@ -45,6 +45,8 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 ## Quy tắc và kiểm tra
 
 - Cho thuê tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, bồi thường nhập tay (mục 8.5, bước 3).
+- Điện nước của quyết toán chia theo kỳ: mỗi kỳ đã đọc mà chưa lên hóa đơn là một nhóm dòng riêng; đoạn từ lần đọc gần nhất đến chỉ số ngày ra là một nhóm riêng. Bậc thang tính riêng cho từng nhóm với ngưỡng đầy đủ, không cộng dồn lượng dùng giữa các nhóm và không chia ngưỡng theo ngày (quyết định Q-16 trong `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`, chủ dự án duyệt 29/11/2026; mục 8.2). Khoản một giá (nước) cũng tách dòng theo nhóm, tổng tiền không đổi.
+- Tổng còn phải trả bằng tổng mọi dòng; số điện không được tính lại trên tổng lượng dùng của cả khoảng.
 - Khi chốt, trong cùng một giao dịch: Cho thuê đóng dòng lịch ở ngày ra, chuyển hợp đồng sang "chờ xử lý cọc", phát sự kiện "quyết toán trả phòng đã chốt". Phòng trống từ hôm sau, không chờ hoàn cọc (mục 8.5, bước 4).
 - Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách, hoặc khách đóng thêm nếu thiếu (mục 8.5, bước 5).
 - Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận sự kiện "cọc đã xử lý xong" từ Tài chính (mục 8.5, bước 6).

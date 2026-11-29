@@ -36,7 +36,7 @@ Thuộc phần 1b: xây ngay sau phần 1 và trước phần 2, vì dọn phòn
 | 7 | Bảo trì (việc định kỳ) | Sự cố quá 3 ngày chưa xong | Đánh dấu quá hạn | Sự cố quá 3 ngày (không có trong 6.5) |
 | 8 | Người vận hành | Đóng: ghi chi phí (có thể bằng 0) và ảnh sau khi sửa | Bảo trì: sự cố "đã xong" | Sự cố đã đóng, kèm chi phí và phòng |
 | 9 | Tài chính | Nếu có chi phí: ghi một khoản chi gắn với phòng | Tài chính: chi phí, bút toán | Không |
-| 10 | Người vận hành | Nếu lỗi do khách: thêm một khoản phát sinh vào kỳ tính tiền của hợp đồng (thao tác tay ở Cho thuê) | Cho thuê: khoản phát sinh của kỳ | Không; khoản đi theo "Khoản phải thu của kỳ đã chốt" |
+| 10 | Người vận hành | Nếu lỗi do khách: thêm một khoản phát sinh vào kỳ tính tiền của hợp đồng (thao tác tay ở Cho thuê) | Cho thuê: khoản phát sinh của kỳ | Không; khoản đi theo "Khoản phải thu đã tính" của kỳ |
 
 ## Sơ đồ trạng thái
 
@@ -58,7 +58,7 @@ mới nhận ──giao người xử lý──> đã giao ──bắt đầu l�
 - Trạng thái: mới nhận → đã giao → đang xử lý → đã xong (phần 1b) (không nhãn).
 - Người xử lý chỉ ghi tên và điện thoại, chưa cần tài khoản (phần 1b) (không nhãn).
 - Đóng sự cố có chi phí thì phát sự kiện để Tài chính ghi một khoản chi gắn với phòng (phần 1b) (không nhãn).
-- Lỗi do khách: người vận hành thêm khoản phát sinh vào kỳ tính tiền; hệ thống không tự làm (phần 1b) (không nhãn).
+- Lỗi do khách: người vận hành thêm khoản phát sinh vào kỳ tính tiền; hệ thống không tự làm (phần 1b) (không nhãn). Cho thuê không nhận sự kiện tự động nào từ Bảo trì; khoản phát sinh mang mã sự cố tùy chọn để truy lại, và nhập sau khi kỳ đã chốt thì vào kỳ đang mở (Q-21; chủ dự án duyệt 29/11).
 - Mọi sự cố của một phòng xem được ở một chỗ (phần 1b) (không nhãn).
 - Sự cố mới và sự cố quá 3 ngày chưa xong vào danh sách cần chú ý (phần 1b) (không nhãn).
 - Tải lên không đăng nhập: mỗi ảnh tối đa 5 MB; chỉ JPEG, PNG, HEIC; tối đa 5 ảnh mỗi lần báo; 10 lần báo mỗi ngày cho một đường link (6.8) (đề xuất).
@@ -66,7 +66,7 @@ mới nhận ──giao người xử lý──> đã giao ──bắt đầu l�
 - Bảo trì giữ bản sao phòng, cơ sở, chủ nhà từ Tài sản và bản sao hợp đồng đang chạy (phòng, tên khách, điện thoại, email) từ Cho thuê; không gọi HTTP sang dịch vụ khác (6.5) (không nhãn).
 - Chức năng của khách nằm trên nhóm đường dẫn công khai riêng ở cổng (6.3, 11b "Hướng tới ứng dụng cho người thuê") (không nhãn).
 - Ảnh của Bảo trì nằm ở tiền tố riêng trong kho tệp; dịch vụ khác không đọc (6.8) (đề xuất).
-- Khoản phát sinh do lỗi của khách là khoản của kỳ đọc đồng hồ, không phải của tiền thuê: nó lên hóa đơn tháng kế tiếp của hợp đồng cùng điện, nước, phí của kỳ đó, giống nhau với hợp đồng trả trước lẫn trả sau. Hợp đồng có hạn đóng theo ngày bắt đầu thì khoản này lên hóa đơn lẻ vào ngày phát hành của hợp đồng đó, không theo đợt phát hành chung của cơ sở (7.2b, 11b phần 1b; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Khoản phát sinh do lỗi của khách là khoản của kỳ đọc đồng hồ, không phải của tiền thuê: nó lên hóa đơn kỳ của hợp đồng cùng điện, nước, phí của kỳ đó, giống nhau với hợp đồng trả trước lẫn trả sau. Hóa đơn kỳ của mọi hợp đồng được tính lúc chốt kỳ; hợp đồng có lịch đóng tiền riêng thì hóa đơn đó được phát hành từ ngày phát hành của chính nó, không theo đợt phát hành chung của cơ sở (7.2b, 11b phần 1b; cài đặt đã chốt; Q-05, Q-21, chủ dự án duyệt 29/11).
 
 ## Sự kiện giữa các dịch vụ
 
@@ -127,7 +127,7 @@ Bảo trì là dịch vụ ra đời sau: bước đầu tiên khi đưa vào ch
 3. Hủy hoặc gộp sự cố báo trùng, báo nhầm. (đề xuất) Thêm kết cục "đã hủy" kèm lý do, khách thấy qua đường link.
 4. Có cho nhảy thẳng "mới nhận" → "đã xong" (người vận hành tự sửa ngay) và mở lại sự cố đã xong không? (đề xuất) Cho nhảy tới; không mở lại, khách báo sự cố mới và lịch sử theo phòng nối chúng lại.
 5. Sửa chi phí sau khi đóng. (đề xuất) Bảo trì phát lại sự kiện với số phiên bản mới; Tài chính ghi đảo khoản chi cũ và ghi khoản mới.
-6. "Ai chịu" (chủ nhà hay khách) có là một trường của sự cố không? Dữ liệu mẫu có, bản thiết kế không. (đề xuất) Có; khi chọn "khách chịu", giao diện nhắc và dẫn sang thêm khoản phát sinh ở Cho thuê. Vẫn không có sự kiện tự động, đúng bản thiết kế.
+6. **Phần của Cho thuê đã chốt (Q-21; chủ dự án duyệt 29/11):** Cho thuê không nhận sự kiện tự động từ Bảo trì; khoản phát sinh do người vận hành nhập tay và mang mã sự cố tùy chọn. **Còn mở, thuộc Bảo trì:** "ai chịu" (chủ nhà hay khách) có là một trường của sự cố không? Dữ liệu mẫu có, bản thiết kế không. (đề xuất) Có; khi chọn "khách chịu", giao diện nhắc và dẫn sang thêm khoản phát sinh ở Cho thuê.
 7. Ai sinh mã của đường link theo hợp đồng: Cho thuê (gửi kèm sự kiện hợp đồng) hay Bảo trì (tự sinh khi nhận bản sao)? (đề xuất) Bảo trì tự sinh; giao diện lấy đường link từ Bảo trì để hiển thị ở Chi tiết hợp đồng.
 8. Báo cho khách khi trạng thái đổi. Bản thiết kế chỉ nói khách tự xem. (đề xuất) Giữ vậy ở phần 1b.
 9. Mốc "3 ngày" tính theo ngày lịch hay 72 giờ, và có cấu hình được không? (đề xuất) Ngày lịch, cố định ở phần 1b.

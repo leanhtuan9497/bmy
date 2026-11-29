@@ -38,16 +38,17 @@ Hai phần khác nhau về cách dựng:
 
 | Việc | Mở khi | Đóng khi | Nguồn |
 |---|---|---|---|
-| Đến ngày đọc đồng hồ | "Đến ngày đọc đồng hồ" | "Kỳ đã chốt" | Cho thuê |
-| Kỳ chưa chốt | "Đến ngày đọc đồng hồ" | "Kỳ đã chốt" | Cho thuê |
-| Hóa đơn chờ phát hành | "Hóa đơn nháp đã tạo" | "Hóa đơn đã phát hành" | Tài chính |
+| Đến ngày đọc đồng hồ | "Kỳ được mở, chốt" với trạng thái mở | "Kỳ được mở, chốt" với trạng thái đã chốt | Cho thuê |
+| Kỳ chưa chốt | "Kỳ được mở, chốt" với trạng thái mở | "Kỳ được mở, chốt" với trạng thái đã chốt | Cho thuê |
+| Hóa đơn chờ phát hành | "Hóa đơn nháp đã tạo", khi nháp đã tới ngày phát hành dự kiến; việc chỉ đếm các nháp đã tới ngày (Q-05) | "Hóa đơn đã phát hành" | Tài chính |
 | Hóa đơn quá hạn | "Hóa đơn quá hạn" | "Hóa đơn đã thu đủ" | Tài chính |
 | Tiền về cần đối soát | "Tiền về chưa khớp được" | Chưa có sự kiện đóng trong 6.5 | Tài chính |
-| Hợp đồng sắp hết hạn | "Hợp đồng sắp hết hạn" | "Hợp đồng được tạo, sửa" với ngày kết thúc mới hoặc trạng thái khác "có hiệu lực" | Cho thuê |
-| Cọc chờ hoàn | "Quyết toán trả phòng đã chốt" | "Cọc đã xử lý xong" | Cho thuê mở, Tài chính đóng |
-| Tạm trú chưa đăng ký | "Hợp đồng có hiệu lực" | "Tạm trú đã đăng ký" | Cho thuê |
+| Hợp đồng sắp hết hạn | Thông báo tự tính từ ngày kết thúc trong bản sao hợp đồng: còn 30 ngày (Q-36) | "Hợp đồng được tạo, sửa" với ngày kết thúc mới hoặc trạng thái khác "có hiệu lực"; hoặc chuyển thành việc dưới khi qua ngày kết thúc | Thông báo (bản sao từ Cho thuê) |
+| Hợp đồng đã hết hạn, chưa xử lý | Thông báo tự tính: hợp đồng "có hiệu lực" đã qua ngày kết thúc (Q-25) | "Hợp đồng được tạo, sửa" với ngày kết thúc mới (gia hạn) hoặc trạng thái khác "có hiệu lực" (báo trả) | Thông báo (bản sao từ Cho thuê) |
+| Cọc chờ hoàn | "Hợp đồng được tạo, sửa" với trạng thái "chờ xử lý cọc" (Q-36) | "Cọc đã xử lý xong" | Cho thuê mở, Tài chính đóng |
+| Tạm trú chưa đăng ký | "Hợp đồng được tạo, sửa" với trạng thái "có hiệu lực" mà tạm trú chưa đăng ký (Q-36) | "Hợp đồng được tạo, sửa" với tạm trú đã đăng ký | Cho thuê |
 | Sự cố mới; sự cố quá 3 ngày chưa xong | Sự kiện của Bảo trì (không có trong bảng 6.5) | Sự cố được giao; sự cố xong | Bảo trì |
-| Lệch số hóa đơn nháp so với số hợp đồng đã tính | Tài chính phát hiện khi tạo hóa đơn nháp (6.5) | Chưa nêu | Tài chính |
+| Lệch số hóa đơn nháp so với số bản tính của kỳ | Tài chính phát hiện khi so với số bản tính trong "Kỳ được mở, chốt" (6.5; Q-05) | Chưa nêu | Tài chính |
 
 ### C. Tổng quan
 
@@ -72,6 +73,10 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 
 - Việc tự biến mất khi điều kiện không còn (8.6) (không nhãn).
 - Danh sách gồm: đến ngày đọc đồng hồ, kỳ chưa chốt, hóa đơn chờ phát hành, hóa đơn quá hạn, tiền về cần đối soát, hợp đồng sắp hết hạn, cọc chờ hoàn, tạm trú chưa đăng ký (8.6) (không nhãn).
+- Hợp đồng qua ngày kết thúc mà chưa gia hạn, chưa báo trả: việc "sắp hết hạn" chuyển thành "đã hết hạn, chưa xử lý" và ở lại cho đến khi xử lý (8.4; Q-25; chủ dự án duyệt 29/11).
+- Thông báo tự tính việc "sắp hết hạn" và "đã hết hạn, chưa xử lý" từ ngày kết thúc trong bản sao hợp đồng; việc "đăng ký tạm trú" và "cọc chờ hoàn" mở và đóng theo trạng thái trong "Hợp đồng được tạo, sửa"; không có sự kiện riêng cho từng việc đó (6.5, 6.8; Q-36; quyết định 29/11).
+- Việc "hóa đơn chờ phát hành" chỉ đếm hóa đơn nháp đã tới ngày phát hành dự kiến; nháp của hợp đồng có lịch riêng chưa tới ngày thì chưa tính (7.2b; Q-05; chủ dự án duyệt 29/11).
+- Tỷ lệ thu và các số "theo kỳ" gom hóa đơn theo mã kỳ mà hóa đơn mang; hóa đơn của hợp đồng có lịch riêng mang mã kỳ mà tháng tiền thuê của nó được gán vào (Q-04; quyết định 29/11).
 - Sự cố mới và sự cố quá 3 ngày chưa xong cũng vào danh sách chung (phần 1b) (không nhãn; tính năng báo sự cố đã chốt ở 11b mục 8).
 - Tổng quan theo cơ sở và toàn bộ: phòng đang thuê và trống, doanh thu đã thu trong tháng, công nợ, chi phí trong tháng (8.7) (không nhãn).
 - Tổng quan có tỷ lệ thu và công nợ chia theo tuổi nợ 1–15, 16–30, trên 30 ngày (11b mục 1) (đã chốt).
@@ -81,26 +86,24 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 - Bên nhận chịu được sự kiện trùng và sai thứ tự (6.5) (không nhãn).
 - Số sự kiện chờ gửi, tuổi sự kiện chờ lâu nhất và số sự kiện trong hàng đợi lỗi được đo; vượt ngưỡng thì cảnh báo (6.5) (không nhãn).
 - Nhân viên thấy mọi cơ sở; chưa phân quyền theo cơ sở (mục 4, 6.6) (không nhãn).
-- Việc cần chú ý và các con số tổng quan phải đúng khi hợp đồng trong một cơ sở có lịch đóng tiền khác nhau. "Hóa đơn chờ phát hành" và "hóa đơn quá hạn" tính theo ngày phát hành và hạn đóng của từng hóa đơn, dù hạn là ngày cố định hay theo ngày bắt đầu hợp đồng; hóa đơn lẻ của hợp đồng có lịch riêng cũng mở và đóng việc như hóa đơn của đợt chung. "Doanh thu đã thu trong tháng" là tiền thu được trong tháng đó, không phải tiền thuê của tháng đó: với bộ mặc định, tiền thu trong tháng 12 của hợp đồng trả trước phần lớn là tiền thuê tháng 12, của hợp đồng trả sau là tiền thuê tháng 11 (7.2b, 8.6, 8.7; cài đặt đã chốt, cách tổ chức là đề xuất).
+- Việc cần chú ý và các con số tổng quan phải đúng khi hợp đồng trong một cơ sở có lịch đóng tiền khác nhau. "Hóa đơn chờ phát hành" và "hóa đơn quá hạn" tính theo ngày phát hành và hạn đóng của từng hóa đơn, dù hạn là ngày cố định hay theo ngày bắt đầu hợp đồng; hóa đơn của hợp đồng có lịch riêng được tính cùng lúc chốt kỳ nhưng chỉ vào việc "chờ phát hành" khi tới ngày phát hành của nó. "Doanh thu đã thu trong tháng" là tiền thu được trong tháng đó, không phải tiền thuê của tháng đó: với bộ mặc định, tiền thu trong tháng 12 của hợp đồng trả trước phần lớn là tiền thuê tháng 12, của hợp đồng trả sau là tiền thuê tháng 11 (7.2b, 8.6, 8.7; cài đặt đã chốt, cách tổ chức là đề xuất).
 
 ## Sự kiện giữa các dịch vụ
 
 | Sự kiện | Dịch vụ phát | Dịch vụ nghe | Nghe để làm gì |
 |---|---|---|---|
-| Hợp đồng có hiệu lực / Tạm trú đã đăng ký | Cho thuê | Thông báo | Mở, đóng việc "đăng ký tạm trú" |
-| Đến ngày đọc đồng hồ / kỳ đã chốt | Cho thuê | Thông báo | Mở, đóng việc "đọc đồng hồ", "chốt kỳ" |
-| Hợp đồng sắp hết hạn | Cho thuê | Thông báo | Tạo việc cần chú ý |
-| Quyết toán trả phòng đã chốt | Cho thuê | Thông báo | Tạo việc "cọc chờ hoàn" |
+| Hợp đồng được tạo, sửa (`leasing.contract.upserted.v1`; trạng thái, ngày kết thúc, trạng thái tạm trú) | Cho thuê | Thông báo | Bản sao hợp đồng; mở, đóng việc "đăng ký tạm trú"; mở việc "cọc chờ hoàn" khi sang "chờ xử lý cọc"; tự tính "sắp hết hạn" và "đã hết hạn, chưa xử lý" từ ngày kết thúc |
+| Kỳ được mở, chốt (`leasing.billing-period.upserted.v1`) | Cho thuê | Thông báo | Mở, đóng việc "đọc đồng hồ", "chốt kỳ" |
 | Cọc đã xử lý xong | Tài chính | Thông báo | Đóng việc "cọc chờ hoàn" |
 | Hóa đơn nháp đã tạo / đã phát hành | Tài chính | Thông báo | Mở, đóng việc "hóa đơn chờ phát hành" |
 | Hóa đơn đã thu đủ / quá hạn | Tài chính | Thông báo | Cập nhật việc quá hạn |
 | Tiền về chưa khớp được | Tài chính | Thông báo | Tạo việc "cần đối soát" |
-| Chủ nhà / cơ sở / phòng được tạo, sửa; Hợp đồng được tạo, sửa | Tài sản, Cho thuê | Thông báo | Bản sao, để việc hiện đúng tên phòng và tên khách |
+| Chủ nhà / cơ sở / phòng được tạo, sửa | Tài sản | Thông báo | Bản sao, để việc hiện đúng tên phòng |
 
 ## Ngoại lệ và sửa sai
 
 - **Việc không chịu biến mất:** thường do sự kiện đóng nằm trong hàng đợi lỗi của Thông báo. Xem hàng đợi lỗi, sửa nguyên nhân, cho chạy lại (6.5).
-- **Việc thiếu:** sự kiện mở chưa được gửi (bảng chờ gửi ứ) hoặc Thông báo ra đời sau dịch vụ nguồn. Gọi "phát lại toàn bộ" ở dịch vụ nguồn (6.5). Lưu ý: phát lại chỉ gửi lại trạng thái đối tượng, xem điểm còn mở 4.
+- **Việc thiếu:** sự kiện mở chưa được gửi (bảng chờ gửi ứ) hoặc Thông báo ra đời sau dịch vụ nguồn. Gọi "phát lại toàn bộ" ở dịch vụ nguồn (6.5). Phát lại của Cho thuê gửi trạng thái hiện tại của mọi hợp đồng, kỳ, số dư mở đầu và bản tính hiện hành (Q-38), nên mọi việc do Cho thuê mở đều dựng lại được; với việc do Tài chính mở bằng sự kiện một lần ("tiền về chưa khớp") thì xem điểm còn mở 4.
 - **Số trên tổng quan của hai dịch vụ lệch nhau vài giây:** chấp nhận; mỗi dịch vụ trả số của mình tại thời điểm gọi.
 - **Một dịch vụ không trả lời:** phần tổng quan của dịch vụ đó hiện trạng thái lỗi, phần còn lại vẫn hiện (xem màn Trạng thái lỗi và trống).
 - **Hóa đơn quá hạn bị ghi đảo:** không có sự kiện đóng trong 6.5; xem điểm còn mở 3.
@@ -116,7 +119,9 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 - Mỗi loại việc: sự kiện mở tạo đúng một việc; sự kiện mở đến hai lần vẫn một việc; sự kiện đóng làm việc biến mất.
 - Sự kiện đóng đến trước sự kiện mở: cuối cùng không còn việc treo.
 - Hai hóa đơn quá hạn của cùng một khách: hai việc, hoặc một việc gộp, theo cách màn hình quy định; thu đủ một hóa đơn chỉ đóng phần của hóa đơn đó.
-- Hợp đồng gia hạn: việc "sắp hết hạn" đóng; đến hạn mới lại mở.
+- Hợp đồng gia hạn: việc "sắp hết hạn" đóng; đến hạn mới lại mở. Hợp đồng qua ngày kết thúc mà vẫn "có hiệu lực": việc đổi thành "đã hết hạn, chưa xử lý"; gia hạn hoặc báo trả thì việc đóng.
+- Việc tạm trú và việc cọc chờ hoàn mở, đóng đúng chỉ từ sự kiện hợp đồng; sự kiện hợp đồng phiên bản cũ đến sau không mở lại việc đã đóng.
+- Hóa đơn nháp của hợp đồng có lịch riêng, chưa tới ngày phát hành: không được đếm vào việc "hóa đơn chờ phát hành"; tới ngày thì được đếm.
 - Tuổi nợ: trễ đúng 1, 15, 16, 30, 31 ngày rơi đúng nhóm; hóa đơn hạn hôm nay là "chưa đến hạn"; hóa đơn thu một phần chỉ tính số còn nợ.
 - Tổng các nhóm tuổi nợ bằng tổng công nợ, và bằng số dư tài khoản "phải thu của khách" trên sổ cái.
 - Doanh thu đã thu trong tháng: không gồm cọc, không gồm tiền "không liên quan", không gồm khoản đã ghi đảo; khoản thu lúc 23:59 ngày cuối tháng và 00:00 ngày 1 rơi đúng tháng theo giờ Việt Nam.
@@ -137,10 +142,10 @@ Mọi số liệu xem được theo từng cơ sở và toàn bộ (8.7).
 1. Bảng 6.5 thiếu sự kiện để đóng việc "tiền về cần đối soát", và thiếu hẳn sự kiện của Bảo trì (sự cố mới, đã giao, đã xong). (đề xuất) Thêm "Tiền về đã đối soát xong" ở Tài chính và "Sự cố được tạo, sửa" (mang toàn bộ trạng thái) ở Bảo trì.
 2. Tỷ lệ thu chưa có công thức. (đề xuất) Theo kỳ: số tiền đã thu của các hóa đơn kỳ đó chia tổng đã phát hành của kỳ đó, tính cả thu một phần. Dữ liệu mẫu đang tính theo các hóa đơn đã thu đủ (98.299.000 / 112.004.500 = 88%); hai cách cho số khác nhau khi có thu một phần, cần chọn một.
 3. Hóa đơn bị ghi đảo khi đang quá hạn hoặc đang chờ phát hành: không có sự kiện để đóng việc. (đề xuất) Thêm "Hóa đơn đã ghi đảo".
-4. "Phát lại toàn bộ" chỉ phát trạng thái hiện tại của đối tượng. Việc mở bằng sự kiện một lần ("đến ngày đọc đồng hồ", "tiền về chưa khớp") không dựng lại được. (đề xuất) Các sự kiện mở việc cũng mang trạng thái của đối tượng (kỳ, giao dịch ngân hàng) và nằm trong phạm vi phát lại.
+4. **Phần của Cho thuê đã chốt (Q-34, Q-38; quyết định 29/11):** việc "đọc đồng hồ" và "chốt kỳ" mở bằng sự kiện "Kỳ được mở, chốt", mang toàn bộ trạng thái của kỳ và nằm trong phạm vi "phát lại toàn bộ" của Cho thuê, nên dựng lại được. **Còn mở, thuộc Tài chính:** việc mở bằng sự kiện một lần "tiền về chưa khớp" chưa dựng lại được. (đề xuất) Sự kiện đó cũng mang trạng thái của giao dịch ngân hàng và nằm trong phạm vi phát lại; để kế hoạch 3 chốt.
 5. Việc quá 3 ngày của sự cố do ai tính: Bảo trì phát sự kiện hay Thông báo tự đếm từ ngày tạo? (đề xuất) Bảo trì, bằng việc định kỳ của nó, đúng nguyên tắc 6.8.
 6. "Doanh thu đã thu" là tiền thực thu, còn tài khoản "doanh thu" trên sổ cái ghi khi phát hành hóa đơn (dữ liệu mẫu mục 12). Hai số khác nhau và cùng mang chữ "doanh thu". (đề xuất) Trên giao diện gọi là "Đã thu trong tháng"; tài liệu API ghi rõ nguồn là các bút toán thu tiền.
 7. Tổng quan có tính hóa đơn cuối và hóa đơn đầu vào tỷ lệ thu của kỳ không? (đề xuất) Không; tỷ lệ thu chỉ tính hóa đơn kỳ.
 8. Thứ tự và mức ưu tiên của các việc trong danh sách: để tài liệu màn hình quyết.
-9. Tỷ lệ thu và các số "theo kỳ" gom hóa đơn theo kỳ của cơ sở. Hóa đơn lẻ của hợp đồng có lịch đóng tiền riêng (7.2b) thuộc kỳ nào thì chưa rõ; xem [03](03-chu-ky-hang-thang.md) điểm còn mở 13. (đề xuất) Gom theo kỳ đọc mà hóa đơn lấy điện nước, cùng quy ước với khóa sự kiện.
-10. Việc "hóa đơn chờ phát hành" hiện mở khi có hóa đơn nháp của đợt chung. Hóa đơn lẻ sắp đến ngày phát hành có cần một việc nhắc trước không, hay chỉ mở việc khi hóa đơn nháp đã được lập? 7.2b không nói. (đề xuất) Chỉ mở khi hóa đơn nháp đã lập; mỗi cơ sở một việc, đếm số hóa đơn đang chờ.
+9. **Đã chốt (Q-04; quyết định 29/11):** mọi hóa đơn kỳ mang mã kỳ N; tỷ lệ thu và các số "theo kỳ" gom theo mã này. Hóa đơn của hợp đồng có lịch đóng tiền riêng mang mã kỳ mà tháng tiền thuê của nó được gán vào (cũng là kỳ nó lấy điện nước).
+10. **Đã chốt (Q-05; chủ dự án duyệt 29/11):** hóa đơn nháp của mọi hợp đồng có từ lúc chốt kỳ; việc "hóa đơn chờ phát hành" chỉ đếm nháp đã tới ngày phát hành dự kiến, nên nháp của hợp đồng có lịch riêng tự vào việc này khi tới ngày của nó. Không có việc nhắc trước riêng.

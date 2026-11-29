@@ -117,4 +117,4 @@ Tài chính không phát sự kiện nào cho chi phí. Không dịch vụ nào 
 6. Chi phí chung của nhiều cơ sở hoặc không thuộc cơ sở nào (phần mềm, kế toán). 7.4 bắt gắn phòng hoặc cơ sở. (đề xuất) Phần 1 không nhận; để phần 3 quyết cách phân bổ cho chủ nhà.
 7. Dòng tiền ra trong sao kê hiện bị bỏ qua khi nạp ([04](04-thu-tien-va-doi-soat.md)); chi phí không được đối chiếu với ngân hàng. (đề xuất) Giữ vậy ở phần 1; ghi rõ là số dư tài khoản ngân hàng trên sổ cái có thể lệch sao kê.
 8. Sửa các trường không ảnh hưởng tiền (diễn giải, ảnh, loại) có cần ghi đảo không? (đề xuất) Sửa trực tiếp được với diễn giải và ảnh; đổi loại, phòng, số tiền, ngày thì phải ghi đảo. Nhân viên sửa được phần không ảnh hưởng tiền.
-9. Khoản phát sinh thu lại từ khách có thể lớn hơn hoặc nhỏ hơn chi phí thật; không có liên kết giữa hai bên. (đề xuất) Lưu mã sự cố trên khoản phát sinh ở Cho thuê để truy lại, không ràng buộc số tiền.
+9. **Đã chốt (Q-21; chủ dự án duyệt 29/11):** khoản phát sinh ở Cho thuê mang mã sự cố tùy chọn để truy lại; không ràng buộc số tiền giữa khoản thu lại từ khách và chi phí thật.

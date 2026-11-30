@@ -32,7 +32,7 @@ Kết thúc một hợp đồng cho sạch: biết ngày ra, có biên bản tr�
 | 7 | Thông báo | Mở việc "cọc chờ hoàn" khi bản sao hợp đồng sang "chờ xử lý cọc" (Q-36) | Việc cần chú ý | Không |
 | 8a | Người vận hành | **Còn dư:** chuyển tiền cho khách ngoài hệ thống, rồi ghi nhận đã hoàn | Tài chính: biến động cọc "hoàn", bút toán Nợ cọc đang giữ / Có ngân hàng hoặc tiền mặt | "Cọc đã xử lý xong" |
 | 8b | Khách, người vận hành | **Cọc không đủ:** khách đóng phần thiếu, ghi nhận theo [04](04-thu-tien-va-doi-soat.md) | Tài chính: thanh toán, bút toán | "Cọc đã xử lý xong" khi đủ |
-| 9 | Cho thuê | Nhận sự kiện, hợp đồng sang "đã kết thúc" | Cho thuê: hợp đồng | "Hợp đồng được tạo, sửa" |
+| 9 | Cho thuê | Nhận sự kiện, hợp đồng "chờ xử lý cọc" sang "đã kết thúc", lưu ngày cọc xử lý xong (kế hoạch 2d việc 8). Hợp đồng đã "đã kết thúc": không làm gì. Không có hợp đồng hay hợp đồng ở trạng thái khác: bỏ qua, ghi cảnh báo (chỉ mã), không báo lỗi | Cho thuê: hợp đồng (trạng thái, ngày kết thúc thật) | "Hợp đồng được tạo, sửa" mang trạng thái "đã kết thúc" |
 | 10 | Thông báo, Bảo trì | Đóng việc "cọc chờ hoàn"; đường link báo sự cố của hợp đồng hết hiệu lực sau 30 ngày | Việc cần chú ý, bản sao | Không |
 
 ### Quyết toán gồm gì (bước 3 và 4)
@@ -126,7 +126,7 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 - Ngày ra được phép sau ngày kết thúc của hợp đồng; dòng lịch lùi đến ngày ra trong cùng giao dịch, chịu ràng buộc chống chồng, và quyết toán thu các ngày thêm theo giá của giai đoạn cuối (Q-26; quyết định 29/11).
 - Cho thuê tính; Tài chính tạo hóa đơn cuối và phiếu xử lý cọc từ kết quả đó (8.5 bước 5; phân vai ở 6.3 là đề xuất).
 - Cọc trừ số còn nợ và bồi thường, còn lại hoàn; thiếu thì khách đóng thêm (8.5 bước 5) (không nhãn).
-- Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận "cọc đã xử lý xong" từ Tài chính (8.5 bước 6, 6.5) (không nhãn; mục có sửa 28/11).
+- Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận "cọc đã xử lý xong" từ Tài chính (8.5 bước 6, 6.5) (không nhãn; mục có sửa 28/11). Chỉ từ "chờ xử lý cọc"; ngày cọc xử lý xong được lưu trên hợp đồng; tin trùng hay tin đến sau khi đã kết thúc không đổi gì; tin cho hợp đồng không có hay ở trạng thái khác bị bỏ qua kèm cảnh báo, không báo lỗi; tin hỏng hay thiếu ngày sang hàng đợi lỗi sau 3 lần thử (kế hoạch 2d việc 8; cách xử lý tin lạ là mặc định của nhóm xây).
 - Số dư trả thừa hoàn cùng với cọc khi hợp đồng kết thúc (7.4) (đề xuất).
 - Tiền cọc không bao giờ là doanh thu. Phần cọc bị trừ vào nợ làm giảm "cọc đang giữ" và "phải thu"; doanh thu sinh từ hóa đơn cuối, không từ cọc (mục 5, 7.4) (không nhãn).
 - Mỗi lần trừ cọc có lý do (7.4) (không nhãn).
@@ -188,7 +188,8 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 - Hợp đồng trả sau ra giữa tháng: tiền thuê từ T + 1 đến ngày ra, chia theo ngày; tháng liền trước chưa có bản tính thì cũng nằm trong quyết toán, không sót, không trùng với hóa đơn đã phát hành. Ca mẫu: giá 6.000.000, ra 10/12, tháng 11 đã thu ở kỳ 11: tiền thuê 1.935.484 ₫, phí tháng 12 là 96.774 ₫.
 - Hợp đồng đóng theo ngày bắt đầu (tháng tiền thuê 16–15) ra ngày 15, ngày 20 và ngày 10: ranh giới tháng cuối và số ngày chia theo tháng tiền thuê của hợp đồng, không theo tháng dương lịch.
 - Bút toán: tổng "cọc đang giữ" của hợp đồng về 0 sau khi hoàn; doanh thu không chứa đồng cọc nào ngoài phần đã thành hóa đơn cuối.
-- "Cọc đã xử lý xong" đến trước khi Cho thuê xử lý xong bước 5 (sai thứ tự): hợp đồng cuối cùng vẫn "đã kết thúc".
+- "Cọc đã xử lý xong" đến trước khi Cho thuê xử lý xong bước 5 (sai thứ tự): hợp đồng cuối cùng vẫn "đã kết thúc". Ghi chú kế hoạch 2d việc 8: trong kiến trúc hiện tại thứ tự này không xảy ra được, vì Tài chính chỉ lập phiếu xử lý cọc sau khi nhận bản tính quyết toán, mà Cho thuê chỉ gửi bản tính đó (qua bảng chờ gửi) sau khi giao dịch chốt quyết toán đã xong. Tin "cọc đã xử lý xong" đến khi hợp đồng còn "đã báo kết thúc" bị bỏ qua kèm cảnh báo (theo brief việc 8), không thử lại; test `settledForNoticeGivenContractIsIgnoredWithWarn`. Nếu Tài chính về sau phát tin này theo đường khác (ví dụ phát lại toàn bộ trước khi Cho thuê có dữ liệu), cần xem lại.
+- "Cọc đã xử lý xong" gửi hai lần (cùng mã tin), hay một tin khác đến sau khi hợp đồng đã kết thúc: hợp đồng đổi đúng một lần, ngày kết thúc thật giữ ngày của tin đầu, một sự kiện "Hợp đồng được tạo, sửa" (kế hoạch 2d việc 8).
 - Biên bản trả phòng đã ký: không sửa được; chỉ số cuối không nhỏ hơn chỉ số kỳ trước.
 - Đường link báo sự cố: còn dùng được ở ngày thứ 30 sau kết thúc, hết ở ngày thứ 31.
 - Tài sản: phòng không ngừng dùng được khi hợp đồng "đã báo kết thúc"; ngừng dùng được khi hợp đồng đã sang "chờ xử lý cọc", vì phòng đã trống (Q-47; xem [10](10-tai-san-va-chu-nha.md)).

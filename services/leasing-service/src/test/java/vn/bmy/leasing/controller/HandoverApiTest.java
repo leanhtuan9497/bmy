@@ -224,7 +224,9 @@ class HandoverApiTest extends IntegrationTestBase {
         expectConflict(create(draft, "CHECK_IN", "2026-12-01"), "CONTRACT_NOT_ACTIVE");
         expectConflict(create(draft, "CHECK_OUT", "2026-12-01"), "CONTRACT_NOT_ACTIVE");
         for (String state : new String[] {"CANCELLED", "DEPOSIT_PENDING", "ENDED"}) {
-            jdbc.update("update contract set status = ? where id = ?", state, draft);
+            // contract_ended_on_ck (V19): ended_on có đúng khi ENDED.
+            jdbc.update("update contract set status = ?, ended_on = case when ? = 'ENDED' then date '2026-12-01' end "
+                    + "where id = ?", state, state, draft);
             expectConflict(create(draft, "CHECK_IN", "2026-12-01"), "CONTRACT_NOT_ACTIVE");
         }
         assertThat(data.count("select count(*) from handover")).isZero();
@@ -371,7 +373,7 @@ class HandoverApiTest extends IntegrationTestBase {
     @Test void appendixAndReadsWorkOnEndedContract() throws Exception {
         String main = createOk("CHECK_IN");
         lock(main, "Khách không ký", 0).andExpect(status().isOk());
-        jdbc.update("update contract set status = 'ENDED' where id = ?", contractId);
+        jdbc.update("update contract set status = 'ENDED', ended_on = '2026-12-01' where id = ?", contractId);
 
         appendix(main).andExpect(status().isCreated());
         mvc.perform(get("/v1/contracts/" + contractId + "/handovers").with(TestJwt.withRoles("STAFF")))

@@ -1175,3 +1175,27 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 - Các điều kiện chặn `READING_ORDER_INVALID`, `RATE_MISSING_AT_MOVE_OUT`, `READING_CHAIN_BROKEN` và phán quyết R7 là đề xuất của nhóm xây; chủ dự án chưa duyệt.
 - Bản tính kỳ bị Tài chính hủy (`VOIDED`) vẫn tính là "chưa phát hành" cho điều kiện `PERIOD_RECEIVABLE_NOT_ISSUED`; giữ nguyên, để chủ dự án hoặc kế hoạch 3 quyết.
 - Nhập chỉ số kỳ mở (không khóa hợp đồng) chạy song song với chốt quyết toán vẫn có một cửa sổ hẹp: lần đọc mới của kỳ mở (ngày đọc không sau X) có thể ghi vào sau khi chốt đã kiểm. Kỳ đó chốt sau không thu hợp đồng nữa, nhưng tính lại quyết toán sau khi kỳ đó chốt sẽ thấy lần đọc ấy. Không thêm khóa (luật "không thêm khóa").
+
+## Kế hoạch 2d, việc 8: kết thúc hợp đồng khi cọc đã xử lý xong (2026-11-30)
+
+**Đã làm:**
+- `V19__contract_ended_on.sql`: `contract.ended_on date`, ràng buộc `contract_ended_on_ck` (có khi và chỉ khi `status = 'ENDED'`). `Contract.end(settledOn)`, `getEndedOn`; hợp đồng đầy đủ (`ContractResponse`) có thêm `endedOn`.
+- `MessagingConfig`: gắn thêm `finance.deposit.settled.v1` vào hàng đợi có sẵn `leasing.finance-invoice` (không mở hàng đợi mới).
+- `FinanceInvoiceListener`: bảng `type` → nhánh có thêm nhánh `DepositSettled`. Phần đọc tin thành chung cho hai loại (kiểu phong bì, điều kiện hợp lệ, câu báo lỗi). Tin hỏng, thiếu `contractId` hay `settledOn`: ném lỗi, thử 3 lần rồi sang `leasing.finance-invoice.dlq`.
+- `MoveOutService.endAfterDepositSettled(contractId, settledOn)`, chạy trong giao dịch của `IdempotentConsumer.runOnce`: `ContractRepository.findForUpdate` (lần nạp đầu, không khóa gì khác); `DEPOSIT_PENDING` → `ENDED`, `ended_on`, `ContractService.commit` (phiên bản + 1, một `ContractUpserted`). Trả trạng thái trước tin để bên nghe ghi log: không có hợp đồng hay trạng thái khác thì `WARN` chỉ có mã; đã `ENDED` thì `INFO`; không lỗi.
+- Tài liệu: `docs/dich-vu/leasing-service.md` (mục mới "Kết thúc hợp đồng khi cọc đã xử lý xong", bảng `contract`, hợp đồng đầy đủ, hàng đợi của mục "Trạng thái hóa đơn từ Tài chính", cấu trúc mã, số test), `docs/dich-vu/libs-events.md` (dòng `DepositSettled`), `docs/nghiep-vu/06-tra-phong-va-xu-ly-coc.md` (bước 9, quy tắc, kiểm thử).
+
+**Cách chạy và kiểm:** test viết trước.
+- Đỏ: `DepositSettledListenerTest` 8/8 hỏng: năm test chờ hết 15 giây (khóa chưa gắn, tin không tới; tin hỏng không sang hàng đợi lỗi), hai test lỗi SQL "column ended_on does not exist", `unknownContractIsIgnoredWithWarn` không thấy dòng `WARN`. `FinanceInvoiceListenerBindingsTest` hỏng: hàng đợi chỉ gắn `finance.invoice.upserted.v1`.
+- Xanh: `DepositSettledListenerTest` 8, `FinanceInvoiceListenerBindingsTest` 1, `FinanceInvoiceListenerTest` 13 (nhánh hóa đơn không đổi hành vi), `HandoverApiTest` 21, `PeriodReadingApiTest` 18.
+- `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 519 test (511 + 8), `BUILD SUCCESS`.
+
+**Quyết định:**
+1. Không so `aggregateVersion` của `DepositSettled`: đó là bộ đếm của Tài chính, và `ENDED` là trạng thái cuối nên mọi tin đến sau, cũ hay mới, đều không đổi gì (`ended_on` giữ ngày của tin đầu). Tin trùng do `runOnce` chặn.
+2. Hợp đồng còn `NOTICE_GIVEN` (hay trạng thái khác, hay không có) thì bỏ qua kèm `WARN`, không thử lại, theo brief. Thứ tự ngược không xảy ra được trong kiến trúc hiện tại: Tài chính chỉ lập phiếu xử lý cọc sau khi nhận bản tính quyết toán, mà bản tính đó chỉ rời bảng chờ gửi sau khi giao dịch chốt đã xong (ghi chú ở `nghiep-vu/06`, mục kiểm thử).
+3. Đặt thao tác ở `MoveOutService` (vòng đời trả phòng) và dùng `ContractService.commit` như các thao tác báo trả; không mở hàng đợi mới, không thêm lớp nghe mới.
+4. Ràng buộc `contract_ended_on_ck` chặt hai chiều. Ba test cũ đặt `status = 'ENDED'` bằng SQL (`HandoverApiTest` hai chỗ, `PeriodReadingApiTest` một chỗ) nay ghi thêm `ended_on`.
+
+**Còn treo:**
+- Nhập dữ liệu cũ (2e) phải ghi `ended_on` cho hợp đồng đã kết thúc.
+- Cách xử lý tin lạ (bỏ qua kèm cảnh báo) là mặc định của nhóm xây theo brief; chủ dự án chưa duyệt riêng.

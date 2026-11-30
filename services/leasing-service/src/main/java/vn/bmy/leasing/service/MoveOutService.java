@@ -3,6 +3,7 @@ package vn.bmy.leasing.service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.Occupancy;
 import vn.bmy.leasing.entity.ReceivableKind;
+import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.SettlementLineRepository;
 import vn.bmy.leasing.service.ContractService.Change;
@@ -22,6 +24,7 @@ import vn.bmy.leasing.service.ContractService.Change;
 /**
  * Báo trả phòng (8.5 bước 1), sửa và hủy báo trả (Q-27). Dùng chung khóa, phiên bản và phát sự kiện với các thao tác
  * sửa hợp đồng đang chạy của {@link ContractService}: dòng hợp đồng → dòng bản sao phòng → khóa cơ sở → tính lại.
+ * Thêm: kết thúc hợp đồng khi Tài chính báo cọc đã xử lý xong (8.5 bước 6, {@link #endAfterDepositSettled}).
  *
  * <p>Dòng lịch: ngày kết thúc E, ngày ra X. Hợp đồng có thời hạn và X sau E: dòng lịch phủ {@code [start, X]} (Q-26,
  * chịu chống chồng); còn lại (X không sau E, hay không thời hạn) dòng lịch phủ đúng thời hạn hợp đồng, nghĩa là giữ
@@ -38,16 +41,42 @@ public class MoveOutService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final ContractService contracts;
+    private final ContractRepository contractRows;
     private final ReceivableRepository receivables;
     private final SettlementLineRepository settlementLines;
     private final Clock clock;
 
-    public MoveOutService(ContractService contracts, ReceivableRepository receivables,
+    public MoveOutService(ContractService contracts, ContractRepository contractRows, ReceivableRepository receivables,
             SettlementLineRepository settlementLines, Clock clock) {
         this.contracts = contracts;
+        this.contractRows = contractRows;
         this.receivables = receivables;
         this.settlementLines = settlementLines;
         this.clock = clock;
+    }
+
+    /**
+     * Tài chính báo cọc đã xử lý xong (8.5 bước 6, Q-35; kế hoạch 2d, việc 8), gọi từ bên nghe trong giao dịch của
+     * {@code IdempotentConsumer.runOnce}. Khóa dòng hợp đồng ({@code findForUpdate}, lần nạp đầu; không khóa gì khác).
+     * {@code DEPOSIT_PENDING} → {@code ENDED}, {@code ended_on} = {@code settledOn}, phiên bản + 1, một
+     * {@code ContractUpserted}. Dòng lịch giữ nguyên ({@code [start, X]} từ lúc chốt quyết toán). Trạng thái khác (kể
+     * cả {@code ENDED}): không ghi gì.
+     *
+     * @return trạng thái của hợp đồng trước tin (để bên nghe ghi log); rỗng nếu không có hợp đồng
+     */
+    @Transactional
+    public Optional<ContractStatus> endAfterDepositSettled(UUID contractId, LocalDate settledOn) {
+        Optional<Contract> found = contractRows.findForUpdate(contractId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Contract contract = found.get();
+        ContractStatus before = contract.getStatus();
+        if (before == ContractStatus.DEPOSIT_PENDING) {
+            contract.end(settledOn);
+            contracts.commit(contract, true);
+        }
+        return Optional.of(before);
     }
 
     /**

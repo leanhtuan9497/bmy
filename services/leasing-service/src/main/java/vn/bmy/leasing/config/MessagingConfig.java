@@ -23,11 +23,15 @@ public class MessagingConfig {
                 RoutingKeys.UNIT_UPSERTED, RoutingKeys.UNIT_ITEMS_REPLACED);
     }
 
-    /** Trạng thái hóa đơn từ Tài chính (Q-35, Q-37); khóa gắn ở đây phải có nhánh trong {@code FinanceInvoiceListener}. */
+    /**
+     * Tin của Tài chính: trạng thái hóa đơn (Q-35, Q-37) và "cọc đã xử lý xong" (8.5 bước 6; kế hoạch 2d, việc 8). Khóa
+     * gắn ở đây phải có nhánh trong {@code FinanceInvoiceListener}.
+     */
     public static final String FINANCE_INVOICE_QUEUE = "leasing.finance-invoice";
 
     @Bean
     Declarables financeInvoiceQueues() {
-        return ConsumerQueues.declare(FINANCE_INVOICE_QUEUE, RoutingKeys.INVOICE_UPSERTED);
+        return ConsumerQueues.declare(FINANCE_INVOICE_QUEUE, RoutingKeys.INVOICE_UPSERTED,
+                RoutingKeys.DEPOSIT_SETTLED);
     }
 }

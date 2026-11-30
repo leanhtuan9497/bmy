@@ -45,7 +45,7 @@ Khai báo trước khi dịch vụ Tài chính ra đời (Q-35) để Cho thuê 
 | Bản ghi | Routing key | aggregateId | Trường |
 |---|---|---|---|
 | `InvoiceUpserted` | `finance.invoice.upserted.v1` | `invoiceId` | `invoiceId, receivableId, calcNo, status (DRAFT/ISSUED/VOIDED)`. Tài chính phải tăng `aggregateVersion` của phong bì mỗi lần hóa đơn đổi (Q-37): Cho thuê xếp các sự kiện cùng `calcNo` theo số này, không theo thứ tự giao tin |
-| `DepositSettled` | `finance.deposit.settled.v1` | `contractId` | `contractId, settledOn` |
+| `DepositSettled` | `finance.deposit.settled.v1` | `contractId` | `contractId, settledOn` (cả hai bắt buộc). Cho thuê nghe từ kế hoạch 2d việc 8 (hàng đợi `leasing.finance-invoice`): hợp đồng `DEPOSIT_PENDING` sang `ENDED`, `ended_on` = `settledOn`; tin đến sau cho hợp đồng đã `ENDED` không đổi gì, nên `aggregateVersion` không được so (xem `leasing-service.md`) |
 
 `RoutingKeys.EXCHANGE = "bmy.events"`, `RoutingKeys.DEAD_LETTER_EXCHANGE = "bmy.events.dlx"`. Tiền tính bằng đồng (`long`).
 

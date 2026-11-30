@@ -254,7 +254,7 @@ class PeriodReadingApiTest extends IntegrationTestBase {
         UUID oldContract = data.activeContract(unit, data.tenant("Khách cũ", "0903000111"), "2026-01-01");
         UUID p10 = data.closedPeriod(propertyId, "2026-10", "2026-10-25");
         data.periodReading(p10, meter, oldContract, 2700, 500L, "2026-10-25");
-        jdbc.update("update contract set status = 'ENDED' where id = ?", oldContract);
+        jdbc.update("update contract set status = 'ENDED', ended_on = '2026-11-15' where id = ?", oldContract);
         jdbc.update("delete from occupancy where source_id = ?", oldContract);
 
         UUID contract = data.activeContract(unit, tenantId, "2026-11-16");

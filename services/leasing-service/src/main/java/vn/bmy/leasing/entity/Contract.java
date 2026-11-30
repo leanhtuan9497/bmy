@@ -78,6 +78,10 @@ public class Contract extends Auditable {
     @Column(name = "notice_given_on")
     private LocalDate noticeGivenOn;
 
+    /** Ngày Tài chính báo cọc đã xử lý xong (8.5 bước 6, Q-35); có đúng khi {@code ENDED}. */
+    @Column(name = "ended_on")
+    private LocalDate endedOn;
+
     @Column(name = "deposit_vnd", nullable = false)
     private long depositVnd;
 
@@ -271,6 +275,15 @@ public class Contract extends Auditable {
         this.status = ContractStatus.DEPOSIT_PENDING;
     }
 
+    /**
+     * Chờ xử lý cọc sang đã kết thúc (8.5 bước 6): Tài chính báo cọc đã xử lý xong ngày {@code settledOn} (kế hoạch
+     * 2d, việc 8); người gọi đã kiểm trạng thái. Ngày ra, ngày báo giữ nguyên.
+     */
+    public void end(LocalDate settledOn) {
+        this.status = ContractStatus.ENDED;
+        this.endedOn = settledOn;
+    }
+
     /** Nháp sang đã hủy; người gọi đã kiểm trạng thái. */
     public void cancel() {
         this.status = ContractStatus.CANCELLED;
@@ -308,6 +321,7 @@ public class Contract extends Auditable {
     public LocalDate getEndDate() { return endDate; }
     public LocalDate getMoveOutDate() { return moveOutDate; }
     public LocalDate getNoticeGivenOn() { return noticeGivenOn; }
+    public LocalDate getEndedOn() { return endedOn; }
     public long getDepositVnd() { return depositVnd; }
     public PaymentSchedule getSchedule() { return schedule.toSchedule(); }
     public boolean isScheduleCustomized() { return scheduleCustomized; }

@@ -15,7 +15,10 @@ import vn.bmy.common.test.IntegrationTestBase;
 import vn.bmy.events.RoutingKeys;
 import vn.bmy.leasing.config.MessagingConfig;
 
-/** Mỗi routing key gắn vào {@code leasing.finance-invoice} phải có nhánh xử lý trong {@link FinanceInvoiceListener}. */
+/**
+ * Mỗi routing key gắn vào {@code leasing.finance-invoice} phải có nhánh xử lý trong {@link FinanceInvoiceListener}:
+ * trạng thái hóa đơn và "cọc đã xử lý xong" (kế hoạch 2d, việc 8).
+ */
 class FinanceInvoiceListenerBindingsTest extends IntegrationTestBase {
 
     @Autowired List<Declarables> declarables;
@@ -29,7 +32,7 @@ class FinanceInvoiceListenerBindingsTest extends IntegrationTestBase {
                         && b.getExchange().equals(RoutingKeys.EXCHANGE))
                 .map(Binding::getRoutingKey)
                 .collect(Collectors.toSet());
-        assertThat(bound).containsExactlyInAnyOrder(RoutingKeys.INVOICE_UPSERTED);
+        assertThat(bound).containsExactlyInAnyOrder(RoutingKeys.INVOICE_UPSERTED, RoutingKeys.DEPOSIT_SETTLED);
         assertThat(listener.handledTypes())
                 .as("routing key gắn vào hàng đợi mà bên nhận không có nhánh xử lý")
                 .containsAll(bound);

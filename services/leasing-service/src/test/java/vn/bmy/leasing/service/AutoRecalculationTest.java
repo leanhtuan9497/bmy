@@ -324,6 +324,178 @@ class AutoRecalculationTest extends IntegrationTestBase {
         assertThat(events(RoutingKeys.RECEIVABLE_CALCULATED)).isZero();
     }
 
+    /** Hợp đồng không đồng hồ, không phí, kết thúc giữa tháng; kỳ 11 đã chốt. */
+    record ShortContract(UUID propertyId, UUID contractId, UUID p11, UUID r11) {
+    }
+
+    /**
+     * Villa: hợp đồng 01/11/2026–15/12/2026, 6.200.000, kích hoạt hôm nay (hóa đơn đầu: cọc, tháng 11); kỳ 11 mở và chốt:
+     * bản tính kỳ 11 thu 01/12–15/12 = 6.200.000 × 15 ÷ 31 = 3.000.000.
+     */
+    private ShortContract shortContract() throws Exception {
+        UUID propertyId = data.property("Villa", true);
+        UUID unit = data.unit(propertyId, "VILLA");
+        UUID tenant = data.tenant("Gia đình ông Park", "0903000999");
+        UUID contract = data.draft(unit, tenant, "2026-11-01", "2026-12-15", 6_200_000);
+        data.activate(contract);
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        data.close(p11, 0).andExpect(status().isOk());
+        return new ShortContract(propertyId, contract, p11, data.periodReceivableOf(contract, p11));
+    }
+
+    private List<String> rentLines(UUID receivable) {
+        return jdbc.queryForList("select concat(period_from, ' ', period_to, ' ', amount_vnd) from receivable_line "
+                + "where receivable_id = ? and type = 'RENT' order by position", String.class, receivable);
+    }
+
+    @Test void periodRecalcKeepsStoredRentRangeAfterExtension() throws Exception {
+        ShortContract s = shortContract();
+        assertThat(rentLines(s.r11())).containsExactly("2026-12-01 2026-12-15 3000000");
+        data.markIssued(s.r11());
+
+        // Gia hạn: bản tính kỳ 11 đã phát hành giữ khoảng ngày đã lưu nên không khác đi.
+        mvc.perform(post("/v1/contracts/" + s.contractId() + "/extend").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"newEndDate\":\"2027-06-30\",\"version\":" + contractVersion(s.contractId()) + "}"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.affectedReceivables.length()").value(0));
+        // Kỳ 12 (chốt sớm, Q-10): thu tiếp từ T = 15/12: 16/12–31/12 và tháng 1.
+        UUID p12 = data.openPeriod(s.propertyId(), "2026-12");
+        data.close(p12, 0).andExpect(status().isOk());
+        UUID r12 = data.periodReceivableOf(s.contractId(), p12);
+        assertThat(rentLines(r12)).containsExactly("2026-12-16 2026-12-31 3200000", "2027-01-01 2027-01-31 6200000");
+
+        // Quản trị tính lại kỳ 11 (có khoản phát sinh mới chèn thẳng): khoảng ngày giữ nguyên, không chồng kỳ 12.
+        jdbc.update("""
+                insert into one_off_charge (id, contract_id, period_id, kind, description, amount_vnd, version,
+                                            created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 'ONE_OFF', 'Dọn vệ sinh thêm', 120000, 0, now(), 't', now(), 't')""",
+                UUID.randomUUID(), s.contractId(), s.p11());
+        mvc.perform(post("/v1/receivables/" + s.r11() + "/recalculate").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON).content("{\"reason\":\"Quên khoản phát sinh\"}"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.calcNo").value(2))
+           .andExpect(jsonPath("$.totalVnd").value(3_120_000));
+        assertThat(rentLines(s.r11())).containsExactly("2026-12-01 2026-12-15 3000000");
+        assertThat(rentLines(r12)).containsExactly("2026-12-16 2026-12-31 3200000", "2027-01-01 2027-01-31 6200000");
+        assertThat(calcNo(r12)).isEqualTo(1);
+    }
+
+    @Test void retroactiveRentPeriodRepricesStoredRanges() throws Exception {
+        ShortContract s = shortContract();
+        data.markIssued(s.r11());
+        mvc.perform(post("/v1/contracts/" + s.contractId() + "/extend").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"newEndDate\":\"2027-06-30\",\"version\":" + contractVersion(s.contractId()) + "}"))
+           .andExpect(status().isOk());
+        UUID p12 = data.openPeriod(s.propertyId(), "2026-12");
+        data.close(p12, 0).andExpect(status().isOk());
+        UUID r12 = data.periodReceivableOf(s.contractId(), p12);
+
+        // Giá 6.820.000 từ 01/12: kỳ 12 (chưa phát hành) giữ hai khoảng ngày, tính lại giá: 16/31 và trọn tháng.
+        addRentPeriod(s.contractId(), "2026-12-01", 6_820_000)
+           .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.affectedReceivables.length()").value(1))
+           .andExpect(jsonPath("$.affectedReceivables[0].receivableId").value(s.r11().toString()));
+        assertThat(calcNo(r12)).isEqualTo(2);
+        assertThat(rentLines(r12)).containsExactly("2026-12-16 2026-12-31 3520000", "2027-01-01 2027-01-31 6820000");
+        assertThat(rentLines(s.r11())).containsExactly("2026-12-01 2026-12-15 3000000");
+        assertThat(needsRecalc(s.r11())).isTrue();
+    }
+
+    @Test void confirmAnomalyInClosedPeriodFollowsIssuedRule() throws Exception {
+        PeriodTestData.P203 h = history();
+        jdbc.update("update meter_reading set anomaly = true where period_id = ?", h.p11());
+        UUID water = jdbc.queryForObject("select id from meter_reading where period_id = ? and meter_id = ?",
+                UUID.class, h.p11(), h.water());
+        UUID electricity = jdbc.queryForObject("select id from meter_reading where period_id = ? and meter_id = ?",
+                UUID.class, h.p11(), h.electricity());
+
+        // Bản tính kỳ 11 chưa phát hành: nhân viên xác nhận được.
+        confirm(water, "STAFF").andExpect(status().isOk()).andExpect(jsonPath("$.reading.anomalyConfirmed").value(true));
+        // Đã phát hành: chỉ quản trị.
+        data.markIssued(h.r11());
+        confirm(electricity, "STAFF").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(jdbc.queryForObject("select anomaly_confirmed_by from meter_reading where id = ?", String.class,
+                electricity)).isNull();
+        confirm(electricity, "ADMIN").andExpect(status().isOk());
+        assertThat(calcNo(h.r11())).isEqualTo(1);
+    }
+
+    private ResultActions confirm(UUID reading, String role) throws Exception {
+        return mvc.perform(post("/v1/meter-readings/" + reading + "/confirm-anomaly").with(TestJwt.withRoles(role))
+                .contentType(APPLICATION_JSON).content("{\"version\":0}"));
+    }
+
+    private ResultActions addOneOff(UUID contract, UUID period, String role) throws Exception {
+        return mvc.perform(post("/v1/contracts/" + contract + "/one-off-charges").with(TestJwt.withRoles(role))
+                .contentType(APPLICATION_JSON)
+                .content("{\"kind\":\"ONE_OFF\",\"description\":\"Thay bản lề tủ, lỗi do khách\",\"amountVnd\":120000"
+                        + ",\"periodId\":\"" + period + "\"}"));
+    }
+
+    @Test void oneOffAddedToClosedPeriodRecalculates() throws Exception {
+        PeriodTestData.P203 h = history();
+        long total = total(h.r11());
+        jdbc.update("delete from outbox_event");
+
+        // Q-21: muốn đưa vào kỳ đã chốt thì gửi kỳ đó; bản tính kỳ đó tự tính lại.
+        addOneOff(h.contractId(), h.p11(), "STAFF")
+           .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.periodId").value(h.p11().toString()));
+        assertThat(calcNo(h.r11())).isEqualTo(2);
+        assertThat(total(h.r11())).isEqualTo(total + 120_000);
+        assertThat(amountOf(h.r11(), "ONE_OFF")).isEqualTo(120_000);
+        assertThat(events(RoutingKeys.RECEIVABLE_CALCULATED)).isEqualTo(1);
+    }
+
+    @Test void oneOffAddedToClosedPeriodFollowsIssuedRule() throws Exception {
+        PeriodTestData.P203 h = history();
+        data.markIssued(h.r11());
+        jdbc.update("delete from outbox_event");
+
+        addOneOff(h.contractId(), h.p11(), "STAFF")
+           .andExpect(status().isForbidden())
+           .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(data.count("select count(*) from one_off_charge")).isZero();
+        addOneOff(h.contractId(), h.p11(), "ADMIN").andExpect(status().isCreated());
+        assertThat(data.count("select count(*) from one_off_charge where period_id = ?", h.p11())).isEqualTo(1);
+        assertThat(calcNo(h.r11())).isEqualTo(1);
+        assertThat(needsRecalc(h.r11())).isTrue();
+        assertThat(events(RoutingKeys.RECEIVABLE_CALCULATED)).isZero();
+    }
+
+    @Test void oneOffAddedToPeriodOfAnotherPropertyOrSkippedPeriodIsRejected() throws Exception {
+        PeriodTestData.P203 h = history();
+        UUID other = data.property("Villa", true);
+        UUID otherPeriod = data.closedPeriod(other, "2026-11", "2026-11-25");
+        addOneOff(h.contractId(), otherPeriod, "ADMIN")
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        addOneOff(h.contractId(), UUID.randomUUID(), "ADMIN")
+           .andExpect(status().isNotFound())
+           .andExpect(jsonPath("$.code").value("PERIOD_NOT_FOUND"));
+
+        // Kỳ đã chốt mà hợp đồng không có bản tính ở kỳ đó: không có gì để tính lại, đưa vào kỳ đang mở.
+        UUID p9 = data.closedPeriod(h.propertyId(), "2026-09", "2026-09-25");
+        addOneOff(h.contractId(), p9, "ADMIN")
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
+        assertThat(data.count("select count(*) from one_off_charge")).isZero();
+    }
+
+    @Test void needsRecalcClearedWhenIssuedReceivableIsIdenticalAgain() throws Exception {
+        PeriodTestData.P203 h = history();
+        data.markIssued(h.r11());
+        putReading(h.p11(), h.electricity(), 4317, readingVersion(h.p11(), h.electricity()), "ADMIN")
+           .andExpect(status().isOk());
+        assertThat(needsRecalc(h.r11())).isTrue();
+        putReading(h.p11(), h.electricity(), 4327, readingVersion(h.p11(), h.electricity()), "ADMIN")
+           .andExpect(status().isOk());
+        assertThat(needsRecalc(h.r11())).isFalse();
+        assertThat(calcNo(h.r11())).isEqualTo(1);
+    }
+
     @Test void contractEventAndReceivableEventAreBothInOutboxOrNeither() throws Exception {
         PeriodTestData.P203 h = data.p203History(List.of(PER_HEAD), contract -> { });
         // Ép lỗi ở bước tính lại: lần đọc kỳ 11 có lượng dùng mà không có mốc (đồng hồ cũ không có lần đọc trước).

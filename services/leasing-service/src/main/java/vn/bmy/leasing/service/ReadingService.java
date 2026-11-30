@@ -253,10 +253,22 @@ public class ReadingService {
 
     /**
      * Xác nhận cờ bất thường (Q-19): lưu người và lúc xác nhận. Đã xác nhận thì không đổi gì. Lần đọc không có cờ: 409
-     * {@code READING_NOT_ANOMALOUS}.
+     * {@code READING_NOT_ANOMALOUS}. Lần đọc của kỳ đã chốt (việc 10): theo quy tắc phát hành như sửa chỉ số kỳ đã
+     * chốt (bản tính phủ kỳ đã phát hành thì chỉ quản trị, nhân viên 403 {@code FORBIDDEN}), cùng thứ tự khóa: kỳ (chia
+     * sẻ) → dòng hợp đồng → khóa cơ sở và các bản tính → dòng lần đọc. Xác nhận không đổi số tiền nên không tính lại.
      */
     @Transactional
     public PeriodMeterResponse confirmAnomaly(UUID readingId, long version) {
+        MeterReadingRepository.ReadingRef ref = readings.findRef(readingId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "READING_NOT_FOUND", "Không tìm thấy lần đọc"));
+        if (ref.getPeriodId() != null) {
+            BillingPeriod period = periods.findForShare(ref.getPeriodId()).orElseThrow();
+            if (period.getStatus() != PeriodStatus.OPEN) {
+                Contract contract = contracts.findForUpdate(ref.getContractId()).orElseThrow(
+                        () -> new IllegalStateException("Lần đọc trỏ tới hợp đồng không tồn tại: " + readingId));
+                recalculation.lockForPeriodData(contract, List.of(period.getPeriodMonth()));
+            }
+        }
         MeterReading reading = readings.findForUpdate(readingId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "READING_NOT_FOUND", "Không tìm thấy lần đọc"));
         if (reading.getVersion() != version) {

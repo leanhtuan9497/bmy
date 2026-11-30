@@ -86,6 +86,15 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
             group by r.meterId""")
     List<String> firstPeriodMonths(@Param("contractId") UUID contractId);
 
+    /** Kỳ và hợp đồng của một lần đọc, đọc giá trị (không nạp thực thể, để lần nạp đầu là lần nạp dưới khóa). */
+    interface ReadingRef {
+        UUID getPeriodId();
+        UUID getContractId();
+    }
+
+    @Query("select r.periodId as periodId, r.contractId as contractId from MeterReading r where r.id = :id")
+    Optional<ReadingRef> findRef(@Param("id") UUID id);
+
     /** Tải và khóa dòng lần đọc ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from MeterReading r where r.id = :id")

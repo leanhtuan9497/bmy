@@ -26,6 +26,7 @@ import vn.bmy.leasing.entity.Tenant;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.OneOffChargeRepository;
+import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
@@ -43,16 +44,18 @@ public class OneOffChargeService {
     private final BillingPeriodRepository periods;
     private final TenantRepository tenants;
     private final UnitCopyRepository units;
+    private final ReceivableRepository receivables;
     private final RecalculationService recalculation;
 
     public OneOffChargeService(OneOffChargeRepository charges, ContractRepository contracts,
             BillingPeriodRepository periods, TenantRepository tenants, UnitCopyRepository units,
-            RecalculationService recalculation) {
+            ReceivableRepository receivables, RecalculationService recalculation) {
         this.charges = charges;
         this.contracts = contracts;
         this.periods = periods;
         this.tenants = tenants;
         this.units = units;
+        this.receivables = receivables;
         this.recalculation = recalculation;
     }
 
@@ -63,6 +66,9 @@ public class OneOffChargeService {
      */
     @Transactional
     public OneOffChargeResponse add(UUID contractId, OneOffChargeRequest request) {
+        if (request.periodId() != null) {
+            return addToPeriod(contractId, request);
+        }
         Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
         Normalized value = Normalized.of(request);
@@ -73,6 +79,44 @@ public class OneOffChargeService {
         BillingPeriod period = lockLatestOpenPeriod(contract.getPropertyId());
         OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
                 value.description(), value.amountVnd(), value.reason(), value.ticketId()));
+        return OneOffChargeResponse.of(charge);
+    }
+
+    /**
+     * Thêm vào kỳ {@code periodId} chỉ định (Q-21: "muốn đưa vào kỳ đã chốt thì tính lại bản tính kỳ đó"). Thứ tự: kỳ
+     * có (404 {@code PERIOD_NOT_FOUND}; kỳ nạp lần đầu dưới khóa chia sẻ); hợp đồng có (404), giá trị (400), hợp đồng
+     * {@code ACTIVE} (409 {@code CONTRACT_NOT_ACTIVE}); kỳ thuộc cơ sở của hợp đồng (400 {@code VALIDATION_FAILED}). Kỳ
+     * còn mở: như thêm thường. Kỳ đã chốt: hợp đồng khóa {@code for update} (thứ tự như sửa kỳ đã chốt: kỳ → hợp đồng →
+     * khóa cơ sở); hợp đồng không có bản tính ở đúng kỳ đó (bị bỏ vì rỗng, Q-51): 409 {@code PERIOD_CLOSED}, không có
+     * gì để tính lại, thêm vào kỳ đang mở; rồi quy tắc phát hành ({@link RecalculationService#lockForPeriodData}: đã
+     * phát hành thì chỉ quản trị), lưu, tự tính lại bản tính đó.
+     */
+    private OneOffChargeResponse addToPeriod(UUID contractId, OneOffChargeRequest request) {
+        BillingPeriod period = lockPeriod(request.periodId());
+        boolean closed = period.getStatus() != PeriodStatus.OPEN;
+        Contract contract = (closed ? contracts.findForUpdate(contractId) : contracts.findById(contractId))
+                .orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND",
+                        "Không tìm thấy hợp đồng"));
+        Normalized value = Normalized.of(request);
+        if (contract.getStatus() != ContractStatus.ACTIVE) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
+                    "Chỉ thêm được khoản phát sinh cho hợp đồng đang có hiệu lực");
+        }
+        if (!period.getPropertyId().equals(contract.getPropertyId())) {
+            throw invalid("Kỳ không thuộc cơ sở của hợp đồng");
+        }
+        if (closed) {
+            if (!receivables.existsByContractIdAndPeriodId(contractId, period.getId())) {
+                throw new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED",
+                        "Kỳ đã chốt mà hợp đồng không có hóa đơn kỳ đó; hãy thêm khoản vào kỳ đang mở");
+            }
+            recalculation.lockForPeriodData(contract, Set.of(period.getPeriodMonth()));
+        }
+        OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
+                value.description(), value.amountVnd(), value.reason(), value.ticketId()));
+        if (closed) {
+            recalculation.afterPeriodDataChange(contract, Set.of(period.getPeriodMonth()), Set.of());
+        }
         return OneOffChargeResponse.of(charge);
     }
 

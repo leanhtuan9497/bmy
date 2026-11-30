@@ -101,22 +101,17 @@ public class PeriodInputAssembler {
     }
 
     /**
-     * Đầu vào để tính lại bản tính kỳ {@code receivable} của kỳ {@code period} (việc 10; phán quyết R1; Q-08, Q-30):
-     * lịch đã lưu trong bản tính; con trỏ phí nó đã bắt đầu từ ({@code fees_through_before}); T = muộn hơn giữa T nó
-     * đã bắt đầu từ ({@code rent_through_before}) và {@code period_to} lớn nhất của dòng tiền thuê thuộc các bản tính
-     * đứng trước nó (hóa đơn đầu, bản tính kỳ trước), để bản tính trước vừa được tính lại dài thêm (gia hạn) không bị
-     * thu chồng; điện nước và khoản phát sinh của các kỳ sau bản tính kỳ đứng trước nó (kể cả bản đã hủy) đến hết kỳ
-     * của nó. Dữ liệu còn lại (giá thuê, phí, ghi đè, số người, ngày kết thúc) là dữ liệu hiện tại.
+     * Đầu vào để tính lại bản tính kỳ {@code receivable} của kỳ {@code period} (việc 10; phán quyết R1, R5; Q-08,
+     * Q-30): lịch đã lưu trong bản tính; con trỏ phí nó đã bắt đầu từ ({@code fees_through_before}); điện nước và khoản
+     * phát sinh của các kỳ sau bản tính kỳ đứng trước nó (kể cả bản đã hủy) đến hết kỳ của nó. T đưa vào là
+     * {@code rent_through_before}, nhưng người gọi bỏ các dòng tiền thuê bộ tính trả ra và giữ khoảng ngày đã lưu
+     * ({@link RecalculationService}). Dữ liệu còn lại (giá, phí, ghi đè, số người, ngày kết thúc) là dữ liệu hiện tại.
      */
     public PeriodInput assembleAsOf(Contract contract, BillingPeriod period, Receivable receivable) {
-        UUID contractId = contract.getId();
-        String month = period.getPeriodMonth().toString();
-        LocalDate rentThrough = later(receivable.getRentThroughBefore(),
-                receivables.rentCalculatedThroughBefore(contractId, month));
-        String billedThrough = Optional.ofNullable(receivables.lastPeriodBilledBefore(contractId, month))
-                .orElse(BEFORE_ALL);
-        return assemble(contract, period, receivable.getSchedule(), rentThrough, receivable.getFeesThroughBefore(),
-                billedThrough);
+        String billedThrough = Optional.ofNullable(receivables.lastPeriodBilledBefore(contract.getId(),
+                period.getPeriodMonth().toString())).orElse(BEFORE_ALL);
+        return assemble(contract, period, receivable.getSchedule(), receivable.getRentThroughBefore(),
+                receivable.getFeesThroughBefore(), billedThrough);
     }
 
     private PeriodInput assemble(Contract contract, BillingPeriod period, PaymentSchedule schedule,
@@ -134,13 +129,6 @@ public class PeriodInputAssembler {
         return new PeriodInput(period.getPeriodMonth(), period.getReadingDate(), readingDay, schedule,
                 contract.getStartDate(), contract.getEndDate(), rentThrough, feesThrough, contract::rentAt,
                 1 + contract.getOccupants().size(), utilities, fees.monthlyCharges(), charges);
-    }
-
-    private static LocalDate later(LocalDate a, LocalDate b) {
-        if (a == null) {
-            return b;
-        }
-        return b == null || !b.isAfter(a) ? a : b;
     }
 
     /** Mỗi lần đọc kỳ chưa lên hóa đơn có lượng dùng và có khoản phí áp dụng: một {@link MeterUsage}. */

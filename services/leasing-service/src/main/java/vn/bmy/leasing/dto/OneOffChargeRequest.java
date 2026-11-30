@@ -10,8 +10,9 @@ import jakarta.validation.groups.Default;
 import vn.bmy.leasing.entity.OneOffKind;
 
 /**
- * Thân thêm và sửa khoản phát sinh. {@code version} chỉ bắt buộc khi sửa (nhóm {@link OnUpdate}). Các quy tắc về
- * dấu của số tiền và lý do kiểm ở {@code OneOffChargeService}.
+ * Thân thêm và sửa khoản phát sinh. {@code version} chỉ bắt buộc khi sửa (nhóm {@link OnUpdate}). {@code periodId}
+ * chỉ dùng khi thêm (Q-21): bỏ trống là kỳ đang mở mới nhất; có thì là kỳ đó, kể cả kỳ đã chốt; khi sửa bị bỏ qua (kỳ
+ * của khoản cố định). Các quy tắc về dấu của số tiền và lý do kiểm ở {@code OneOffChargeService}.
  */
 public record OneOffChargeRequest(
         @NotNull(message = "Thiếu loại khoản")
@@ -25,7 +26,8 @@ public record OneOffChargeRequest(
         String reason,
         UUID ticketId,
         @NotNull(groups = OnUpdate.class, message = "Thiếu số phiên bản")
-        Long version) {
+        Long version,
+        UUID periodId) {
 
     /** Nhóm kiểm khi sửa; gồm cả nhóm mặc định. */
     public interface OnUpdate extends Default {

@@ -86,18 +86,8 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     @Query("select r.contractId from Receivable r where r.id = :id")
     Optional<UUID> findContractId(@Param("id") UUID id);
 
-    /**
-     * T trước bản tính kỳ {@code periodMonth} của hợp đồng: {@code period_to} lớn nhất của dòng {@code RENT} thuộc hóa
-     * đơn đầu và các bản tính kỳ của kỳ trước {@code periodMonth}; null nếu không có.
-     */
-    @Query("""
-            select max(l.periodTo) from ReceivableLine l join l.receivable r
-              left join BillingPeriod p on p.id = r.periodId
-            where r.contractId = :contractId and l.type = 'RENT'
-              and (r.kind = vn.bmy.leasing.entity.ReceivableKind.FIRST
-                   or (r.kind = vn.bmy.leasing.entity.ReceivableKind.PERIOD and p.periodMonth < :periodMonth))""")
-    LocalDate rentCalculatedThroughBefore(@Param("contractId") UUID contractId,
-            @Param("periodMonth") String periodMonth);
+    /** Hợp đồng có bản tính ở đúng kỳ này chưa (kỳ bị bỏ vì rỗng thì không, Q-51). */
+    boolean existsByContractIdAndPeriodId(UUID contractId, UUID periodId);
 
     /**
      * Kỳ của bản tính {@code PERIOD} mới nhất của hợp đồng trước kỳ {@code periodMonth}, kể cả bản đã hủy (bản đã hủy

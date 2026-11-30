@@ -171,6 +171,29 @@ class RecalculationApiTest extends IntegrationTestBase {
         assertThat(receivableEvents()).isZero();
     }
 
+    @Test void settlementReceivableIsNotRecalculatedYet() throws Exception {
+        PeriodTestData.P203 h = history();
+        UUID settlement = UUID.randomUUID();
+        jdbc.update("""
+                insert into receivable (id, contract_id, kind, period_id, calc_no, issue_date, due_date,
+                                        issue_immediately, voided, schedule_kind, due_day, rent_timing, issue_day,
+                                        total_vnd, created_at, created_by, updated_at, updated_by)
+                values (?, ?, 'SETTLEMENT', null, 1, '2026-11-25', '2026-11-25', true, false, 'FIXED_DAY', 5,
+                        'PREPAID', 26, 0, now(), 't', now(), 't')""", settlement, h.contractId());
+        jdbc.update("delete from outbox_event");
+
+        recalculate(settlement, "ADMIN", "{\"reason\":\"x\"}")
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("RECEIVABLE_KIND_NOT_SUPPORTED"));
+        // Đường tự tính lại bỏ qua bản tính quyết toán, không lỗi.
+        mvc.perform(post("/v1/contracts/" + h.contractId() + "/extend").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"newEndDate\":\"2027-10-31\",\"version\":"
+                        + data.count("select version from contract where id = ?", h.contractId()) + "}"))
+           .andExpect(status().isOk());
+        assertThat(calcNo(settlement)).isEqualTo(1);
+        assertThat(receivableEvents()).isZero();
+    }
+
     @Test void unknownReceivableIs404AndViewerIsForbidden() throws Exception {
         recalculate(UUID.randomUUID(), "ADMIN", "{\"reason\":\"x\"}")
            .andExpect(status().isNotFound())

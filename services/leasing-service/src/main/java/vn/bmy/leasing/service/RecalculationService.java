@@ -38,10 +38,12 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
  * giao dịch của thao tác đổi dữ liệu ({@link #recalculateUnissued}, {@link #afterPeriodDataChange}).
  *
  * <ul>
- *   <li>Tính lại dùng lịch đã lưu trong bản tính, giữ ngày phát hành, hạn đóng và khoảng ngày tiền thuê; số tiền theo
- *       dữ liệu hiện tại. Hóa đơn đầu: giữ khoảng ngày của từng dòng {@code RENT}, giá tại ngày đầu dòng, cọc theo hợp
- *       đồng. Bản tính kỳ: chạy lại {@link PeriodCalculator} với hai con trỏ nó đã bắt đầu từ
- *       ({@link PeriodInputAssembler#assembleAsOf}).</li>
+ *   <li>Tính lại dùng lịch đã lưu trong bản tính, giữ ngày phát hành, hạn đóng và khoảng ngày của từng dòng
+ *       {@code RENT} (Q-12, Q-30); số tiền theo dữ liệu hiện tại: mỗi dòng tiền thuê lấy giá tại ngày đầu dòng, chia
+ *       ngày theo tháng tiền thuê của lịch đã lưu. Hóa đơn đầu: thêm cọc theo hợp đồng. Bản tính kỳ: điện nước, phí
+ *       tháng, khoản phát sinh tính lại bằng {@link PeriodCalculator} với lịch và con trỏ phí đã lưu
+ *       ({@link PeriodInputAssembler#assembleAsOf}); dòng tiền thuê bộ tính trả ra bị bỏ. Ngày thêm vào sau gia hạn
+ *       ngoài khoảng đã lưu thuộc bản tính kỳ sau (theo T), không bao giờ do tính lại một bản cũ.</li>
  *   <li>Kết quả giống hệt (các dòng theo thứ tự và tổng): không ghi, không tăng {@code calcNo}, không sự kiện (chỉ
  *       tắt cờ cần tính lại nếu đang bật). Khác: thay cả bộ dòng, {@code calcNo} + 1, ghi lý do, tắt cờ, phát một
  *       {@code ReceivableCalculated}. Rỗng: bản tính thành hủy, vẫn tăng và phát với {@code voided} (Q-30).</li>
@@ -58,6 +60,7 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
 public class RecalculationService {
 
     static final String RECEIVABLE_NOT_FOUND = "RECEIVABLE_NOT_FOUND";
+    static final String RECEIVABLE_KIND_NOT_SUPPORTED = "RECEIVABLE_KIND_NOT_SUPPORTED";
 
     private final ReceivableRepository receivables;
     private final ContractRepository contracts;
@@ -105,6 +108,11 @@ public class RecalculationService {
             }
         }
         Receivable receivable = receivables.findById(receivableId).orElseThrow(RecalculationService::notFound);
+        if (!supported(receivable)) {
+            // Quyết toán: cách tính và tính lại thuộc kế hoạch 2d.
+            throw new DomainException(HttpStatus.CONFLICT, RECEIVABLE_KIND_NOT_SUPPORTED,
+                    "Chưa tính lại được bản tính loại " + receivable.getKind());
+        }
         boolean changed = apply(contract, receivable, compute(contract, receivable), why);
         return response(receivable, contract, wasIssued && !changed);
     }
@@ -119,16 +127,33 @@ public class RecalculationService {
         Map<UUID, Boolean> issued = lock(contract);
         List<Receivable> affected = new ArrayList<>();
         for (Receivable receivable : load(receivables.idsInOrder(contract.getId()))) {
-            List<ReceivableLine.Value> lines = compute(contract, receivable);
-            if (!issued.getOrDefault(receivable.getId(), false)) {
-                apply(contract, receivable, lines, reason);
-            } else if (!receivable.sameAs(lines)) {
-                receivable.markNeedsRecalc();
+            if (recalculateOrFlag(contract, receivable, issued.getOrDefault(receivable.getId(), false), reason)) {
                 affected.add(receivable);
             }
         }
         receivables.flush();
         return affected;
+    }
+
+    /**
+     * Chưa phát hành: tính lại. Đã phát hành: không đụng dòng; sẽ khác đi thì đánh dấu cần tính lại (trả {@code true}),
+     * giống hệt thì tắt cờ. Loại chưa tính lại được (quyết toán, kế hoạch 2d) bị bỏ qua.
+     */
+    private boolean recalculateOrFlag(Contract contract, Receivable receivable, boolean issued, String reason) {
+        if (!supported(receivable)) {
+            return false;
+        }
+        List<ReceivableLine.Value> lines = compute(contract, receivable);
+        if (!issued) {
+            apply(contract, receivable, lines, reason);
+            return false;
+        }
+        if (receivable.sameAs(lines)) {
+            receivable.clearNeedsRecalc();
+            return false;
+        }
+        receivable.markNeedsRecalc();
+        return true;
     }
 
     /**
@@ -163,12 +188,7 @@ public class RecalculationService {
         Map<UUID, Boolean> issued = lock(contract);
         Set<UUID> recalc = covering(contract.getId(), recalcMonths);
         for (Receivable receivable : load(recalc)) {
-            List<ReceivableLine.Value> lines = compute(contract, receivable);
-            if (!issued.getOrDefault(receivable.getId(), false)) {
-                apply(contract, receivable, lines, null);
-            } else if (!receivable.sameAs(lines)) {
-                receivable.markNeedsRecalc();
-            }
+            recalculateOrFlag(contract, receivable, issued.getOrDefault(receivable.getId(), false), null);
         }
         for (UUID id : covering(contract.getId(), flagMonths)) {
             if (!recalc.contains(id)) {
@@ -232,36 +252,51 @@ public class RecalculationService {
         return ids.stream().map(byId::get).toList();
     }
 
-    /** Các dòng mà bản tính sẽ có nếu tính lại bây giờ. */
-    private List<ReceivableLine.Value> compute(Contract contract, Receivable receivable) {
-        if (receivable.getKind() == ReceivableKind.FIRST) {
-            return firstLines(contract, receivable);
-        }
-        if (receivable.getKind() == ReceivableKind.PERIOD) {
-            BillingPeriod period = periods.findById(receivable.getPeriodId()).orElseThrow(
-                    () -> new IllegalStateException("Bản tính trỏ tới kỳ không tồn tại: " + receivable.getId()));
-            return PeriodCalculator.calculate(assembler.assembleAsOf(contract, period, receivable)).lines();
-        }
-        throw new IllegalStateException("Chưa tính lại được bản tính loại " + receivable.getKind());
+    /** Loại bản tính tính lại được ở đây; quyết toán ({@code SETTLEMENT}) là của kế hoạch 2d. */
+    private static boolean supported(Receivable receivable) {
+        return receivable.getKind() == ReceivableKind.FIRST || receivable.getKind() == ReceivableKind.PERIOD;
     }
 
     /**
-     * Hóa đơn đầu (Q-12, Q-13, Q-30): cọc theo hợp đồng; mỗi dòng {@code RENT} đã lưu giữ khoảng ngày, tính lại số
-     * tiền theo giá tại ngày đầu dòng, chia ngày theo tháng tiền thuê của lịch đã lưu.
+     * Các dòng mà bản tính sẽ có nếu tính lại bây giờ (Q-12, Q-30: khoảng ngày tiền thuê đã lưu giữ nguyên, chỉ tính
+     * lại số tiền). Chỉ gọi với loại {@link #supported}.
      */
-    private static List<ReceivableLine.Value> firstLines(Contract contract, Receivable receivable) {
-        RentCalendar calendar = new RentCalendar(receivable.getSchedule(), contract.getStartDate());
-        List<FirstInvoice.Line> lines = new ArrayList<>();
-        FirstInvoice.Line deposit = FirstInvoiceCalculator.depositLine(contract.getDepositVnd());
-        if (deposit != null) {
-            lines.add(deposit);
+    private List<ReceivableLine.Value> compute(Contract contract, Receivable receivable) {
+        List<ReceivableLine.Value> lines = new ArrayList<>();
+        if (receivable.getKind() == ReceivableKind.FIRST) {
+            FirstInvoice.Line deposit = FirstInvoiceCalculator.depositLine(contract.getDepositVnd());
+            if (deposit != null) {
+                lines.add(value(deposit));
+            }
+            lines.addAll(storedRent(contract, receivable));
+            return lines;
         }
-        receivable.getLines().stream().map(ReceivableLine::toValue)
+        BillingPeriod period = periods.findById(receivable.getPeriodId()).orElseThrow(
+                () -> new IllegalStateException("Bản tính trỏ tới kỳ không tồn tại: " + receivable.getId()));
+        lines.addAll(storedRent(contract, receivable));
+        // Bộ tính cho điện nước, phí tháng và khoản phát sinh của các kỳ, tháng bản tính này phủ; dòng tiền thuê của nó
+        // bị bỏ: tiền thuê là các khoảng ngày đã lưu (ngày thêm vào sau gia hạn thuộc bản tính kỳ sau, theo T).
+        PeriodCalculator.calculate(assembler.assembleAsOf(contract, period, receivable)).lines().stream()
+                .filter(v -> !PeriodCalculator.RENT.equals(v.type())).forEach(lines::add);
+        return lines;
+    }
+
+    /**
+     * Mỗi dòng {@code RENT} đã lưu giữ khoảng ngày, số tiền tính lại theo giá tại ngày đầu dòng, chia ngày theo tháng
+     * tiền thuê chứa ngày đó của lịch đã lưu (trọn tháng thì trọn giá; Q-11), cùng quy tắc với bộ tính.
+     */
+    private static List<ReceivableLine.Value> storedRent(Contract contract, Receivable receivable) {
+        RentCalendar calendar = new RentCalendar(receivable.getSchedule(), contract.getStartDate());
+        return receivable.getLines().stream().map(ReceivableLine::toValue)
                 .filter(v -> FirstInvoiceCalculator.RENT.equals(v.type()))
-                .forEach(v -> lines.add(FirstInvoiceCalculator.rentLine(calendar.monthContaining(v.periodFrom()),
-                        v.periodFrom(), v.periodTo(), contract::rentAt)));
-        return lines.stream().map(l -> new ReceivableLine.Value(l.type(), l.description(), l.quantity(),
-                l.unitPriceVnd(), l.amountVnd(), l.periodFrom(), l.periodTo(), null, null, null)).toList();
+                .map(v -> value(FirstInvoiceCalculator.rentLine(calendar.monthContaining(v.periodFrom()),
+                        v.periodFrom(), v.periodTo(), contract::rentAt)))
+                .toList();
+    }
+
+    private static ReceivableLine.Value value(FirstInvoice.Line l) {
+        return new ReceivableLine.Value(l.type(), l.description(), l.quantity(), l.unitPriceVnd(), l.amountVnd(),
+                l.periodFrom(), l.periodTo(), null, null, null);
     }
 
     /**

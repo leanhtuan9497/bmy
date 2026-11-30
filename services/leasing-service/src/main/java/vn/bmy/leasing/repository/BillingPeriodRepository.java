@@ -28,9 +28,14 @@ public interface BillingPeriodRepository extends JpaRepository<BillingPeriod, UU
     /** Kỳ mới nhất của cơ sở (mã kỳ dạng {@code yyyy-MM} nên thứ tự chữ là thứ tự tháng). */
     Optional<BillingPeriod> findFirstByPropertyIdOrderByPeriodMonthDesc(UUID propertyId);
 
-    /** Kỳ có trạng thái {@code status} mới nhất của cơ sở (khoản phát sinh gắn vào kỳ {@code OPEN} mới nhất). */
-    Optional<BillingPeriod> findFirstByPropertyIdAndStatusOrderByPeriodMonthDesc(UUID propertyId,
-            PeriodStatus status);
+    /**
+     * Mã của kỳ có trạng thái {@code status} mới nhất của cơ sở (khoản phát sinh gắn vào kỳ {@code OPEN} mới nhất).
+     * Chỉ trả mã, không nạp thực thể: thực thể phải được nạp lần đầu dưới khóa ({@link #findForShare}), nếu không
+     * Hibernate trả lại bản đã nạp từ trước với trạng thái cũ.
+     */
+    @Query("select b.id from BillingPeriod b where b.propertyId = :propertyId and b.status = :status "
+            + "order by b.periodMonth desc limit 1")
+    Optional<UUID> findLatestIdByStatus(@Param("propertyId") UUID propertyId, @Param("status") PeriodStatus status);
 
     Page<BillingPeriod> findByPropertyIdOrderByPeriodMonthDesc(UUID propertyId, Pageable pageable);
 

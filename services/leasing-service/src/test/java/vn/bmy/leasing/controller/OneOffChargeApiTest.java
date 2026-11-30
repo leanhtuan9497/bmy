@@ -38,6 +38,7 @@ class OneOffChargeApiTest extends IntegrationTestBase {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource dataSource;
 
     PeriodTestData data;
     UUID propertyId;
@@ -247,6 +248,44 @@ class OneOffChargeApiTest extends IntegrationTestBase {
         assertThat(data.count("select count(*) from one_off_charge")).isZero();
         remove(id, 0L).andExpect(status().isNotFound())
            .andExpect(jsonPath("$.code").value("ONE_OFF_NOT_FOUND"));
+    }
+
+    /**
+     * Kỳ chốt xen giữa lúc tìm kỳ mở và lúc khóa kỳ: một kết nối giữ khóa ghi dòng kỳ (như việc chốt kỳ), luồng thêm
+     * khoản đã tìm xong kỳ và đứng chờ khóa chia sẻ; kết nối kia chốt kỳ rồi nhả khóa. Khoản không được vào kỳ đã chốt.
+     */
+    @Test void periodClosedBetweenLookupAndLockIsNoOpenPeriod() throws Exception {
+        UUID period = data.openPeriod(propertyId, "2026-11");
+        try (var closer = dataSource.getConnection()) {
+            closer.setAutoCommit(false);
+            try (var st = closer.prepareStatement("select id from billing_period where id = ? for update")) {
+                st.setObject(1, period);
+                st.executeQuery();
+            }
+            var adding = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return add(contractId, body("ONE_OFF", HINGE, 120_000, null, null)).andReturn().getResponse();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            long deadline = System.currentTimeMillis() + 10_000;
+            while (data.count("select count(*) from pg_stat_activity where wait_event_type = 'Lock'") == 0) {
+                assertThat(System.currentTimeMillis()).isLessThan(deadline);
+                Thread.sleep(20);
+            }
+            try (var st = closer.prepareStatement("update billing_period set status = 'CLOSED', closed_at = now(), "
+                    + "receivable_count = 0, version = version + 1 where id = ?")) {
+                st.setObject(1, period);
+                st.executeUpdate();
+            }
+            closer.commit();
+
+            var response = adding.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat((String) JsonPath.read(response.getContentAsString(), "$.code")).isEqualTo("NO_OPEN_PERIOD");
+        }
+        assertThat(data.count("select count(*) from one_off_charge")).isZero();
     }
 
     @Test void listOfUnknownPeriodIs404AndViewerCannotWrite() throws Exception {

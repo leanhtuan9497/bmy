@@ -65,10 +65,7 @@ public class OneOffChargeService {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
                     "Chỉ thêm được khoản phát sinh cho hợp đồng đang có hiệu lực");
         }
-        BillingPeriod open = periods.findFirstByPropertyIdAndStatusOrderByPeriodMonthDesc(contract.getPropertyId(),
-                PeriodStatus.OPEN).orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "NO_OPEN_PERIOD",
-                        "Cơ sở chưa có kỳ nào đang mở để nhận khoản phát sinh"));
-        BillingPeriod period = lockPeriod(open.getId());
+        BillingPeriod period = lockLatestOpenPeriod(contract.getPropertyId());
         requireEditable(period);
         OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
                 value.description(), value.amountVnd(), value.reason(), value.ticketId()));
@@ -131,6 +128,32 @@ public class OneOffChargeService {
             throw new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED",
                     "Kỳ đã chốt, không sửa được khoản phát sinh của kỳ này");
         }
+    }
+
+    /**
+     * Kỳ {@code OPEN} mới nhất của cơ sở, đã giữ khóa chia sẻ. Tìm chỉ lấy mã rồi mới nạp thực thể dưới khóa, nên
+     * trạng thái đọc được là trạng thái sau mọi lần chốt đang chạy. Nếu kỳ vừa bị chốt trong lúc chờ khóa thì tìm lại
+     * một lần kỳ mở mới hơn; không còn kỳ mở: 409 {@code NO_OPEN_PERIOD}.
+     */
+    private BillingPeriod lockLatestOpenPeriod(UUID propertyId) {
+        UUID id = periods.findLatestIdByStatus(propertyId, PeriodStatus.OPEN).orElseThrow(
+                OneOffChargeService::noOpenPeriod);
+        BillingPeriod period = lockPeriod(id);
+        if (period.getStatus() == PeriodStatus.OPEN) {
+            return period;
+        }
+        UUID newer = periods.findLatestIdByStatus(propertyId, PeriodStatus.OPEN).orElseThrow(
+                OneOffChargeService::noOpenPeriod);
+        period = lockPeriod(newer);
+        if (period.getStatus() != PeriodStatus.OPEN) {
+            throw noOpenPeriod();
+        }
+        return period;
+    }
+
+    private static DomainException noOpenPeriod() {
+        return new DomainException(HttpStatus.CONFLICT, "NO_OPEN_PERIOD",
+                "Cơ sở chưa có kỳ nào đang mở để nhận khoản phát sinh");
     }
 
     private BillingPeriod lockPeriod(UUID periodId) {

@@ -948,11 +948,10 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 - `monthly()` trả null khi số lượng 0 trước khi kiểm số ngày; hậu tố ` (N/M ngày)` ở dòng phí là chữ khách nhìn thấy (căn lại tài liệu màn hình); test thiếu các ca 128, 133, 118, 156, 101 và đúng 201 ở bậc 3; chưa có test tràn số; bậc cuối mở duy nhất ghi "(trên 0)"; `flat` nhận đơn giá 0 còn `tiered` từ chối.
 
 ### Việc 4
-- Thứ tự khóa khác nhau giữa báo xong ảnh mới và `DELETE` ảnh cũ (hiếm: bế tắc, 500); test giá trị sai chỉ kiểm mã trạng thái; không có `GET` bộ lần đọc nhận phòng của một hợp đồng. (Đã xong ở việc 12: danh sách test và tổng ở `leasing-service.md` có `MeterApiTest`.)
+- Thứ tự khóa khác nhau giữa báo xong ảnh mới và `DELETE` ảnh cũ (hiếm: bế tắc, 500); test giá trị sai chỉ kiểm mã trạng thái. (Đã xong ở việc 12: danh sách test và tổng ở `leasing-service.md` có `MeterApiTest`.)
 
 ### Việc 5
-- Lần đọc giữ `contract_id` cũ trong khi màn hình ghép với hợp đồng hiện tại (hai khách trong một kỳ mở; chưa xảy ra được tới 2d, quyết ở 2d); phòng phải đọc của kỳ đã chốt dựng lại từ hợp đồng hiện tại (việc 11 đã xử lý ở tóm tắt); thiếu `version` khi sửa trả 409 thay vì 400; chưa có test chỉ đổi ngày đọc mà giữ xác nhận; Javadoc và chú thích của `MeterService` cũ về cách tính lại. Câu "271 test, `clean verify`" trong `leasing-service.md` (`clean` khi đó không chạy được) đã thay bằng số của lần chạy `clean verify` thật ở việc 12.
-- Chuyển tiếp: Hợp đồng `NOTICE_GIVEN` (Q-22, Q-23) phải xét thêm ở kỳ phải đọc và ở chốt kỳ: 2d.
+- Phòng phải đọc của kỳ đã chốt dựng lại từ hợp đồng hiện tại (việc 11 đã xử lý ở tóm tắt); thiếu `version` khi sửa trả 409 thay vì 400; chưa có test chỉ đổi ngày đọc mà giữ xác nhận; Javadoc và chú thích của `MeterService` cũ về cách tính lại. Câu "271 test, `clean verify`" trong `leasing-service.md` (`clean` khi đó không chạy được) đã thay bằng số của lần chạy `clean verify` thật ở việc 12.
 
 ### Việc 6
 - Danh sách test và tổng ở `leasing-service.md` thiếu `OneOffChargeApiTest` (đã xong ở việc 12); `unitCode`, `tenantName` null trong phản hồi `POST`/`PUT`; kiểm `description` bằng biểu thức chính quy.
@@ -963,7 +962,7 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 
 ### Việc 8
 - Khoản phí tải lại cho từng hợp đồng (N+1); lý do bỏ qua theo Q-25 viết hai nơi (`PeriodCloseService` và bộ tính); chưa có test hủy giữa chừng khi chốt (đã thêm một ở vòng sửa); test `PERIOD_NOT_READY` chưa kiểm loại nội dung và `instance`; chưa có test đua mở hai tháng khác nhau; test tháng thu bù không phân biệt "giá ngày cuối tháng" với "giá ngày đọc" (cả hai ra 250.000); chưa có test ghi đè phí tháng chưa hiệu lực phải lùi về giá cơ sở.
-- Chuyển tiếp cho 2d: hợp đồng `NOTICE_GIVEN` (Q-23) ở chốt kỳ; `lastPeriodBilled` đã đếm cả bản đã hủy (quy tắc "bản tính của kỳ P phủ (kỳ của bản tính `PERIOD` trước nó, P]" đã giữ ở việc 10).
+- Chuyển tiếp cho 2d: `lastPeriodBilled` đã đếm cả bản đã hủy (quy tắc "bản tính của kỳ P phủ (kỳ của bản tính `PERIOD` trước nó, P]" đã giữ ở việc 10).
 
 ### Việc 9
 - Bên nghe không đổi `updated_at`, `updated_by` (đã ghi ở tài liệu); `leasing-service.md` từng ghi `@Version` trên `Receivable` (không có; đã sửa); `FinanceInvoiceListener.apply` trả `boolean` không dùng.
@@ -985,13 +984,13 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 - Thông báo 409 khi thêm khoản phát sinh vào kỳ đã chốt mà hợp đồng không có bản tính đúng kỳ đó chỉ sang "kỳ đang mở", dù có bản tính của kỳ sau phủ kỳ ấy.
 - Chưa có chỉ mục dẫn đầu bằng `period_id` trên `receivable` và `meter_reading`.
 - Cho kế hoạch 3: Tài chính phải nhận được "hủy rồi sống lại" của một bản tính, và tăng `aggregateVersion` đều qua cả lần hủy và thay hóa đơn.
-- Cho 2d: `NOTICE_GIVEN` khi chốt kỳ; `GET` các lần đọc nhận phòng của hợp đồng; quy tắc khi phòng đổi khách trong một kỳ còn mở; quyết toán thu tiền thuê từ T + 1.
+- Cho 2d: quyết toán thu tiền thuê từ T + 1.
 - Cho 2e: hợp đồng kích hoạt muộn hoặc nhập từ ngoài cần chỉ số mở đầu và phải đặt sẵn hai con trỏ.
 - Người rà soát không phán xét, chủ dự án cần biết: chốt kỳ sớm trước ngày đọc ở cơ sở không có đồng hồ; đổi ngày đọc của cơ sở sau khi đã có kỳ làm đổi cách gán tháng tiền thuê (không thu trùng); sửa phí hay đơn giá ở cấp cơ sở không tự tính lại bản nháp; nhân viên xóa được ảnh đồng hồ của kỳ đã chốt hoặc đã phát hành; tổng bản tính có thể âm do điều chỉnh.
 - Ghi thêm ở đợt sửa: theo R6, bản tính đã phát hành bị đánh dấu vì "sẽ nối thêm" các ngày mà một bản tính chưa phát hành đứng sau nó thu ngay trong cùng lượt tự tính lại thì vẫn giữ cờ cho tới khi quản trị tính lại nó (khi đó giống hệt, cờ tắt).
 
 ### Để lại có chủ ý (theo kế hoạch 2c)
-- 2d: Q-23 (hợp đồng đã báo trả phòng ở chốt kỳ), đoạn điện nước cuối của quyết toán, tính lại `SETTLEMENT`. 2e: số dư và chỉ số mở đầu của hợp đồng nhập. Kế hoạch 3: hạn đóng khi phát hành trễ, nút phát hành, tên sự kiện của Tài chính.
+- 2d: đoạn điện nước cuối của quyết toán, tính lại `SETTLEMENT`. 2e: số dư và chỉ số mở đầu của hợp đồng nhập. Kế hoạch 3: hạn đóng khi phát hành trễ, nút phát hành, tên sự kiện của Tài chính.
 
 ## Kế hoạch 2d, việc 1: báo trả phòng, sửa và hủy báo trả (2026-11-30)
 **Đã làm:**
@@ -1003,3 +1002,14 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 **Cách chạy và kiểm:** test viết trước (`MoveOutNoticeApiTest`, 17). Đỏ (`-Dtest=MoveOutNoticeApiTest`): 17 hỏng, đều vì đường chưa có (404 thay vì 200/400/409). Xanh sau khi viết. `./mvnw -B -pl services/leasing-service -am clean verify` (`clean` chạy được): libs/events 13, libs/common 136, leasing-service 381 (364 + 17).
 **Quyết định:** `noticeGivenOn` bỏ trống khi sửa thì giữ ngày đã lưu (khi báo mới thì hôm nay). Không so ngày ra với ngày báo (ghi muộn một lần khách đã đi là hợp lệ). Kiểm `SETTLEMENT` bằng câu đọc không khóa dưới khóa dòng hợp đồng: bản tính quyết toán chỉ được tạo trong giao dịch giữ cùng khóa đó (việc sau), nên không đua. Cả ba thao tác lấy khóa `unit_copy` và khóa cơ sở khi có thay đổi, kể cả khi dòng lịch không đổi. `noticeGivenOn` không vào sự kiện (thân `ContractUpserted` không đổi). Tự tính lại (Q-30) được gọi nhưng hiện không đổi gì: báo trả không đổi dữ liệu mà tính lại đọc; quy tắc Q-23 đến ở việc 2.
 **Còn treo:** chốt kỳ hiện chỉ lấy hợp đồng `ACTIVE`, nên hợp đồng `NOTICE_GIVEN` bị bỏ hẳn khỏi kỳ cho tới việc 2 (Q-23). Màn Báo trả phòng có "lý do" và "ghi chú" mà API chưa lưu (brief không có).
+
+## Kế hoạch 2d, việc 2: chốt kỳ với hợp đồng đã báo trả, phòng đổi khách trong kỳ, đọc lần đọc nhận phòng (2026-11-30)
+**Đã làm:**
+- `PeriodCalculator.effectiveEnd` (ngày ra nếu đã báo trả, kể cả sau ngày kết thúc; không thì ngày kết thúc) và `goesToSettlement` (Q-23: T ≥ X hoặc X trước ngày phát hành của bản tính kỳ theo lịch hiện tại, dùng chung hàm ngày phát hành của bộ tính). `PeriodInputAssembler` là nơi duy nhất đặt `PeriodInput.endDate` bằng `effectiveEnd`, nên chốt kỳ và tính lại giống nhau.
+- `PeriodCloseService`: xét `ACTIVE` và `NOTICE_GIVEN` (`ContractRepository.findByPropertyIdAndStatusInOrderById`); hợp đồng `goesToSettlement` bị bỏ qua trước khi gom đầu vào, `skipped` lý do mới `MOVE_OUT_SETTLEMENT`, con trỏ giữ nguyên; `EXPIRED_UNHANDLED` chỉ với `ACTIVE`. Chặn chốt thêm lý do "chỉ số là của khách trước".
+- Hợp đồng đang ở tại ngày đọc (Q-22): `ContractRepository.findOccupying` (`ACTIVE`/`NOTICE_GIVEN`, bắt đầu không sau, ngày ra null hoặc không trước ngày đọc), dùng ở `ReadingService.requiredUnits`. `ReadingService.isStale`: lần đọc đã lưu mang hợp đồng khác là của khách trước, coi như chưa đọc ở màn kỳ (`PeriodMeterResponse.staleReading`, `staleReadingVersion`), `missingReadings`, chặn chốt, tóm tắt kỳ. `enter` luôn dùng hợp đồng đang ở: ghi đè lần đọc cũ (phiên bản của dòng cũ) và gắn lại hợp đồng (`MeterReading.belongTo`, cột `contract_id` thôi `updatable = false`, bỏ xác nhận bất thường cũ).
+- `GET /v1/contracts/{id}/move-in-readings` (`MeterService.moveInReadingsOf`, `MoveInReadingResponse`).
+- Tài liệu: `docs/dich-vu/leasing-service.md` (Đồng hồ và lần đọc, Kỳ và chỉ số, Hóa đơn kỳ quy tắc 8, 9, Chốt kỳ, Tính lại, Báo trả phòng, Tóm tắt kỳ, danh sách test và tổng), `docs/man-hinh/03-billing.md`, `04-meter.md`. Bỏ các mục đã xong ở "Kế hoạch 2c, còn treo" (`NOTICE_GIVEN` ở chốt kỳ và kỳ phải đọc, `GET` lần đọc nhận phòng, phòng đổi khách trong kỳ mở). Mục "Còn treo" của việc 1 về `NOTICE_GIVEN` ở chốt kỳ đã xong ở việc này.
+**Cách chạy và kiểm:** test viết trước: `PeriodCalculatorTest` +2, `PeriodCloseNoticeApiTest` (7, mới), `PeriodReadingApiTest` +2, `MeterApiTest` +1. Đỏ: biên dịch hỏng (hai hàm mới), rồi với hàm giả ném lỗi: 2 lỗi ở bộ tính, 7/7 hỏng ở chốt kỳ (P.201 không có trong kỳ, `READING_NOT_REQUIRED`, không có `skipped`, không tính lại), 2 hỏng ở chỉ số (thiếu `staleReading`, lần đọc khách cũ vẫn hiện), 1 hỏng ở đồng hồ (405). Xanh sau khi viết. `./mvnw -B -pl services/leasing-service -am clean verify`: libs/events 13, libs/common 136, leasing-service 393 (381 + 12). `PeriodCloseRaceTest` chạy riêng 3 lần, xanh cả 3.
+**Quyết định:** ngày ra sau ngày kết thúc thì ngày ra là ngày kết thúc hiệu dụng (brief viết "ngày sớm hơn", nhưng ví dụ Q-23 P.201 ra 10/12 với kết thúc 30/11 thu 01/12–10/12). Q-23 chỉ quyết lúc chốt; tính lại bản tính đã có của hợp đồng vừa báo trả giữ khoảng tiền thuê đã lưu (Q-24) và chia phí tháng đến ngày ra. `GET` lần đọc nhận phòng của nháp, đã hủy: 409 `CONTRACT_NOT_ACTIVE`. Màn kỳ trả thêm `staleReadingVersion` (brief không có) để giao diện gửi được `version` khi nhập lại. Không migration, không khóa mới. Test dựng hợp đồng đã qua ngày kết thúc bằng cách kích hoạt với kết thúc 31/12 rồi lùi ngày kết thúc và dòng lịch bằng SQL (kích hoạt hợp đồng đã hết hạn bị chặn); lịch sử P.201 đánh dấu hóa đơn đầu và kỳ 10 đã phát hành, vì bản tính kỳ 10 chèn bằng SQL mà chưa phát hành thì báo trả tự tính lại nó và nối tháng 11 vào (R6).
+**Còn treo:** `PeriodOpener` chỉ tự mở kỳ cho cơ sở có hợp đồng `ACTIVE` (cơ sở chỉ còn hợp đồng đã báo trả không tự mở). Ảnh của lần đọc khách trước vẫn gắn với dòng bị ghi đè cho tới khi chụp ảnh mới. `GET` lần đọc nhận phòng không trả mã lần đọc (đúng brief), nên giao diện chưa tải ảnh nhận phòng từ đó được.

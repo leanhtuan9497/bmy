@@ -65,6 +65,8 @@ import vn.bmy.leasing.service.PeriodInput.OneOff;
  *   <li>Phí tháng: mọi khoản {@code FIXED}, {@code PER_HEAD} của cơ sở trừ khoản hợp đồng bỏ; số lượng của ghi đè nếu
  *       có; đơn giá tại một ngày = ghi đè hiệu lực tại ngày đó, không thì của cơ sở; null khi khoản đã ngừng.</li>
  *   <li>Số người = khách đứng tên + người ở cùng đang ghi trên hợp đồng.</li>
+ *   <li>Ngày kết thúc đưa vào bộ tính là ngày kết thúc hiệu dụng ({@link PeriodCalculator#effectiveEnd}): ngày ra của
+ *       hợp đồng đã báo trả, không thì ngày kết thúc.</li>
  * </ul>
  */
 @Component
@@ -142,8 +144,10 @@ public class PeriodInputAssembler {
         List<OneOff> charges = oneOffs.findBetween(contractId, billedThrough, through).stream()
                 .map(o -> new OneOff(o.getKind().name(), o.getDescription(), o.getAmountVnd())).toList();
 
+        // Ngày kết thúc hiệu dụng (Q-23, Q-26): ngày ra nếu đã báo trả. Chỉ đặt ở đây, cho cả chốt kỳ lẫn tính lại.
+        LocalDate end = PeriodCalculator.effectiveEnd(contract.getEndDate(), contract.getMoveOutDate());
         return new PeriodInput(period.getPeriodMonth(), period.getReadingDate(), readingDay, schedule,
-                contract.getStartDate(), contract.getEndDate(), rentThrough, feesThrough, contract::rentAt,
+                contract.getStartDate(), end, rentThrough, feesThrough, contract::rentAt,
                 1 + contract.getOccupants().size(), utilities, fees.monthlyCharges(), charges);
     }
 

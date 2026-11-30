@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +61,10 @@ public class ReadingService {
 
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
 
+    /** Trạng thái của hợp đồng có thể đang ở phòng tại ngày đọc (Q-22). */
+    private static final Set<ContractStatus> OCCUPYING = EnumSet.of(ContractStatus.ACTIVE,
+            ContractStatus.NOTICE_GIVEN);
+
     /** Một phòng phải đọc trong kỳ: bản sao phòng, hợp đồng đang ở, các đồng hồ đang dùng (theo loại). */
     public record RequiredUnit(UnitCopyResponse unit, Contract contract, List<Meter> meters) {
     }
@@ -96,15 +101,17 @@ public class ReadingService {
     }
 
     /**
-     * Phòng phải đọc trong kỳ (Q-22): phòng đang dùng, có đồng hồ đang dùng, có hợp đồng {@code ACTIVE} của cơ sở bắt
-     * đầu không sau ngày đọc của kỳ (kể cả hợp đồng đã qua ngày kết thúc chưa xử lý). Theo mã phòng. Chạy trong giao
-     * dịch của người gọi.
+     * Phòng phải đọc trong kỳ (Q-22): phòng đang dùng, có đồng hồ đang dùng, có hợp đồng của cơ sở <b>đang ở</b> tại
+     * ngày đọc của kỳ: {@code ACTIVE} hoặc {@code NOTICE_GIVEN}, bắt đầu không sau ngày đọc, chưa có ngày ra hoặc ngày
+     * ra không trước ngày đọc (kể cả hợp đồng đã qua ngày kết thúc chưa xử lý). Hợp đồng này cũng là hợp đồng mà lần
+     * đọc kỳ của phòng thuộc về; lần đọc đã lưu mang hợp đồng khác là của khách trước ({@link #isStale}). Theo mã phòng.
+     * Chạy trong giao dịch của người gọi.
      */
     public List<RequiredUnit> requiredUnits(BillingPeriod period) {
         Map<UUID, Contract> byUnit = new HashMap<>();
-        for (Contract contract : contracts.findByPropertyIdAndStatusAndStartDateLessThanEqual(period.getPropertyId(),
-                ContractStatus.ACTIVE, period.getReadingDate())) {
-            // Bình thường mỗi phòng chỉ một hợp đồng như vậy (Q-25); nếu có hơn, lấy hợp đồng bắt đầu sau cùng.
+        for (Contract contract : contracts.findOccupying(period.getPropertyId(), OCCUPYING, period.getReadingDate())) {
+            // Ràng buộc chống chồng lịch cho mỗi phòng tối đa một hợp đồng như vậy; nếu có hơn, lấy hợp đồng bắt đầu
+            // sau cùng.
             byUnit.merge(contract.getUnitId(), contract, (a, b) -> a.getStartDate().isAfter(b.getStartDate()) ? a : b);
         }
         Map<UUID, UnitCopyResponse> copies = units.findAllById(byUnit.keySet());
@@ -120,6 +127,15 @@ public class ReadingService {
         });
         result.sort(Comparator.comparing((RequiredUnit u) -> u.unit().code()).thenComparing(u -> u.unit().id()));
         return result;
+    }
+
+    /**
+     * Lần đọc kỳ đã lưu của một đồng hồ phòng {@code unit} là của khách trước (phòng đổi khách trong kỳ): nó mang hợp
+     * đồng khác hợp đồng đang ở tại ngày đọc. Coi như chưa đọc: màn kỳ hiện {@code staleReading}, chốt kỳ bị chặn, nhập
+     * lại thì ghi đè và gắn hợp đồng đang ở.
+     */
+    public static boolean isStale(RequiredUnit unit, MeterReading reading) {
+        return reading != null && !unit.contract().getId().equals(reading.getContractId());
     }
 
     /**
@@ -164,14 +180,17 @@ public class ReadingService {
         if (existing == null ? request.version() != null : !existing.getVersion().equals(request.version())) {
             throw concurrentUpdate();
         }
-        UUID contractId = existing != null ? existing.getContractId() : required.contract().getId();
+        // Lần đọc thuộc hợp đồng đang ở tại ngày đọc. Lần đọc đã lưu của khách trước (phòng đổi khách trong kỳ) bị ghi
+        // đè và gắn hợp đồng này; mốc và lịch sử bất thường là của hợp đồng này.
+        UUID contractId = required.contract().getId();
         long value = request.value().longValueExact();
         Long oldFinal = replaced ? request.oldFinalValue().longValueExact() : null;
         Long newStart = replaced ? request.newStartValue().longValueExact() : null;
         // Tính trước khi sửa thực thể: các câu truy vấn của phép tính tự flush thực thể bẩn, sẽ tăng phiên bản hai lần.
         Assessment assessment = assess(period, contractId, meterId, value, oldFinal, newStart, null);
         MeterReading reading = existing != null ? existing : MeterReading.period(meterId, contractId, periodId);
-        boolean changed = reading.record(value, request.readingDate(), oldFinal, newStart);
+        boolean changed = reading.belongTo(contractId);
+        changed |= reading.record(value, request.readingDate(), oldFinal, newStart);
         changed |= reading.assess(assessment.usage(), assessment.anomaly());
         if (existing == null) {
             readings.save(reading);
@@ -427,12 +446,21 @@ public class ReadingService {
     private static PeriodMeterResponse view(Meter meter, Optional<Baseline> baseline, MeterReading reading) {
         return new PeriodMeterResponse(meter.getId(), meter.getType(),
                 baseline.map(b -> new PeriodMeterResponse.Previous(b.value(), b.date())).orElse(null),
-                reading == null ? null : PeriodReadingResponse.of(reading));
+                reading == null ? null : PeriodReadingResponse.of(reading), false, null);
     }
 
-    /** Dòng đồng hồ của màn kỳ, dùng chung với {@link BillingPeriodService#detail}. */
-    PeriodMeterResponse view(BillingPeriod period, UUID contractId, Meter meter, MeterReading reading) {
-        return view(meter, baseline(period, contractId, meter.getId()), reading);
+    /**
+     * Dòng đồng hồ của màn kỳ cho phòng phải đọc {@code unit}, dùng chung với {@link BillingPeriodService#detail}: mốc
+     * của hợp đồng đang ở; lần đọc của khách trước ({@link #isStale}) không hiện, chỉ có cờ và phiên bản của nó.
+     */
+    PeriodMeterResponse view(BillingPeriod period, RequiredUnit unit, Meter meter, MeterReading reading) {
+        Optional<Baseline> baseline = baseline(period, unit.contract().getId(), meter.getId());
+        if (isStale(unit, reading)) {
+            return new PeriodMeterResponse(meter.getId(), meter.getType(),
+                    baseline.map(b -> new PeriodMeterResponse.Previous(b.value(), b.date())).orElse(null), null,
+                    true, reading.getVersion());
+        }
+        return view(meter, baseline, reading);
     }
 
     private static DomainException decreased(String detail) {

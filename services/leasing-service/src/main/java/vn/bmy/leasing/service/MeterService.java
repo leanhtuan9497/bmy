@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +23,7 @@ import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.dto.MeterCreateRequest;
 import vn.bmy.leasing.dto.MeterReadingResponse;
 import vn.bmy.leasing.dto.MeterResponse;
+import vn.bmy.leasing.dto.MoveInReadingResponse;
 import vn.bmy.leasing.dto.MoveInReadingsRequest;
 import vn.bmy.leasing.dto.MoveInReadingsResponse;
 import vn.bmy.leasing.dto.UploadTicketResponse;
@@ -113,6 +115,28 @@ public class MeterService {
     @Transactional(readOnly = true)
     public List<Meter> activeMetersOf(UUID unitId) {
         return meters.findByUnitIdAndActiveTrueOrderByTypeAscIdAsc(unitId);
+    }
+
+    /**
+     * Lần đọc nhận phòng của hợp đồng (cả của đồng hồ đã ngừng dùng), theo loại đồng hồ rồi mã đồng hồ; chưa có thì
+     * rỗng. Không có hợp đồng: 404 {@code CONTRACT_NOT_FOUND}; nháp hoặc đã hủy (chưa từng kích hoạt): 409
+     * {@code CONTRACT_NOT_ACTIVE}. Hợp đồng đã báo trả, chờ xử lý cọc, đã kết thúc đều đọc được.
+     */
+    @Transactional(readOnly = true)
+    public List<MoveInReadingResponse> moveInReadingsOf(UUID contractId) {
+        Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        if (contract.getStatus() == ContractStatus.DRAFT || contract.getStatus() == ContractStatus.CANCELLED) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
+                    "Hợp đồng nháp hoặc đã hủy không có lần đọc nhận phòng");
+        }
+        List<MeterReading> list = readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_IN);
+        Map<UUID, Meter> meterOf = new HashMap<>();
+        meters.findAllById(list.stream().map(MeterReading::getMeterId).toList())
+                .forEach(m -> meterOf.put(m.getId(), m));
+        return list.stream().map(r -> MoveInReadingResponse.of(meterOf.get(r.getMeterId()), r))
+                .sorted(Comparator.comparing(MoveInReadingResponse::type).thenComparing(MoveInReadingResponse::meterId))
+                .toList();
     }
 
     /** Lần đọc làm mốc cho kỳ đầu của hợp đồng trên đồng hồ này; rỗng nếu chưa nhập. */

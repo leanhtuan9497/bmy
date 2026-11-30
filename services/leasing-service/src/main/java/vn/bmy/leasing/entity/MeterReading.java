@@ -35,7 +35,8 @@ public class MeterReading extends Auditable {
     @Column(nullable = false, updatable = false)
     private ReadingKind kind;
 
-    @Column(name = "contract_id", updatable = false)
+    /** Hợp đồng của lần đọc. Lần đọc kỳ đổi hợp đồng khi phòng đổi khách trong kỳ ({@link #belongTo}). */
+    @Column(name = "contract_id")
     private UUID contractId;
 
     @Column(name = "period_id", updatable = false)
@@ -125,6 +126,19 @@ public class MeterReading extends Auditable {
             clearConfirmation();
         }
         return changed;
+    }
+
+    /**
+     * Gắn lần đọc kỳ vào hợp đồng {@code newContractId} (hợp đồng đang ở tại ngày đọc, khi lần đọc đã lưu là của khách
+     * trước). Đổi thì bỏ xác nhận bất thường của khách trước. Trả {@code true} nếu có gì thay đổi.
+     */
+    public boolean belongTo(UUID newContractId) {
+        if (newContractId.equals(contractId)) {
+            return false;
+        }
+        contractId = newContractId;
+        clearConfirmation();
+        return true;
     }
 
     /** Đặt lượng dùng và cờ bất thường đã tính; đổi thì bỏ xác nhận cũ. Trả {@code true} nếu có gì thay đổi. */

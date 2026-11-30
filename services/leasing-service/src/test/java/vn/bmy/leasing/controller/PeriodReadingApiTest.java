@@ -459,4 +459,117 @@ class PeriodReadingApiTest extends IntegrationTestBase {
         assertThat(data.count("select usage from meter_reading where period_id = ?", period)).isEqualTo(20);
         assertThat(data.count("select version from meter_reading where period_id = ?", period)).isEqualTo(1);
     }
+
+    /** Báo trả phòng qua API (kế hoạch 2d, việc 1). */
+    private void notice(UUID contract, String moveOut) throws Exception {
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(post("/v1/contracts/" + contract + "/notice").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"moveOutDate\":\"" + moveOut + "\",\"version\":" + version + "}"))
+           .andExpect(status().isOk());
+    }
+
+    /**
+     * Hợp đồng của khách cũ từ 01/03/2026 kết thúc {@code end} (trước hôm nay). Kích hoạt hợp đồng đã qua ngày kết thúc
+     * bị chặn (quá khứ không tới được với đồng hồ cố định), nên kích hoạt với ngày kết thúc 31/12 rồi lùi ngày kết thúc
+     * và dòng lịch bằng SQL.
+     */
+    private UUID endedContract(UUID unit, String end) throws Exception {
+        UUID contract = data.draft(unit, tenantId, "2026-03-01", "2026-12-31", 6_000_000);
+        data.activate(contract);
+        jdbc.update("update contract set end_date = cast(? as date) where id = ?", end, contract);
+        jdbc.update("update occupancy set during = daterange(lower(during), cast(? as date), '[]') where source_id = ?",
+                end, contract);
+        return contract;
+    }
+
+    @Test void newTenantInSamePeriodStartsFromOwnMoveIn() throws Exception {
+        // P.201: khách cũ ra 10/11 (trước ngày đọc 25/11), khách mới vào 15/11. Lần đọc kỳ 11 thuộc hợp đồng đang ở tại
+        // ngày đọc; mốc trước là lần đọc nhận phòng của chính nó, không phải chỉ số kỳ 10 của khách cũ.
+        UUID unit = data.unit(propertyId, "P.201");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID old = endedContract(unit, "2026-11-10");
+        UUID p10 = data.closedPeriod(propertyId, "2026-10", "2026-10-25");
+        data.periodReading(p10, meter, old, 5210, 230L, "2026-10-25");
+        notice(old, "2026-11-10");
+        UUID newTenant = data.tenant("Ngô Bảo Trân", "0903000304");
+        UUID current = data.draft(unit, newTenant, "2026-11-15", "2027-11-14", 6_500_000);
+        data.activate(current);
+        data.moveIn(current, meter, 5300, "2026-11-15");
+        UUID period = data.openPeriod(propertyId, "2026-11");
+
+        mvc.perform(get("/v1/periods/" + period).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.units.length()").value(1))
+           .andExpect(jsonPath("$.units[0].contractId").value(current.toString()))
+           .andExpect(jsonPath("$.units[0].tenantName").value("Ngô Bảo Trân"))
+           .andExpect(jsonPath("$.units[0].meters[0].previous.value").value(5300))
+           .andExpect(jsonPath("$.units[0].meters[0].previous.date").value("2026-11-15"))
+           .andExpect(jsonPath("$.units[0].meters[0].reading").doesNotExist())
+           .andExpect(jsonPath("$.units[0].meters[0].staleReading").value(false))
+           .andExpect(jsonPath("$.missingReadings").value(1));
+
+        enter(period, meter, value(5350, "2026-11-25", null))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.previous.value").value(5300))
+           .andExpect(jsonPath("$.reading.usage").value(50))
+           .andExpect(jsonPath("$.reading.anomaly").value(false))
+           .andExpect(jsonPath("$.staleReading").value(false));
+        assertThat(jdbc.queryForObject("select contract_id from meter_reading where period_id = ?", UUID.class,
+                period)).isEqualTo(current);
+    }
+
+    @Test void readingOfPreviousTenantIsShownAsStaleAndMustBeReentered() throws Exception {
+        // Khách cũ hết hạn 24/11 chưa xử lý (vẫn phải đọc, Q-25): chỉ số 25/11 đã nhập cho nó. Sau đó báo trả ra 24/11 và
+        // khách mới vào 25/11: hợp đồng đang ở tại ngày đọc là hợp đồng mới, lần đọc đã lưu của khách cũ coi như chưa
+        // đọc; nhập lại thì ghi đè (theo phiên bản của dòng đã lưu) và gắn hợp đồng mới, mốc là lần đọc nhận phòng của nó,
+        // lịch sử bất thường chỉ của nó (230 kWh của khách cũ không làm 9 kWh thành bất thường).
+        UUID unit = data.unit(propertyId, "P.201");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID old = endedContract(unit, "2026-11-24");
+        UUID p10 = data.closedPeriod(propertyId, "2026-10", "2026-10-25");
+        data.periodReading(p10, meter, old, 5210, 230L, "2026-10-25");
+        UUID period = data.openPeriod(propertyId, "2026-11");
+        enter(period, meter, value(5440, "2026-11-25", null))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.reading.usage").value(230));
+
+        notice(old, "2026-11-24");
+        UUID newTenant = data.tenant("Ngô Bảo Trân", "0903000304");
+        UUID current = data.draft(unit, newTenant, "2026-11-25", "2027-11-24", 6_500_000);
+        data.activate(current);
+        data.moveIn(current, meter, 5441, "2026-11-25");
+
+        mvc.perform(get("/v1/periods/" + period).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.units[0].contractId").value(current.toString()))
+           .andExpect(jsonPath("$.units[0].meters[0].previous.value").value(5441))
+           .andExpect(jsonPath("$.units[0].meters[0].reading").doesNotExist())
+           .andExpect(jsonPath("$.units[0].meters[0].staleReading").value(true))
+           .andExpect(jsonPath("$.missingReadings").value(1));
+        data.close(period, 0)
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("PERIOD_NOT_READY"))
+           .andExpect(jsonPath("$.errors[0].field").value("P.201"));
+
+        // Dòng đã có: phải gửi đúng phiên bản của nó.
+        enter(period, meter, value(5450, "2026-11-25", null))
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"));
+        enter(period, meter, value(5450, "2026-11-25", 0L))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.previous.value").value(5441))
+           .andExpect(jsonPath("$.reading.value").value(5450))
+           .andExpect(jsonPath("$.reading.usage").value(9))
+           .andExpect(jsonPath("$.reading.anomaly").value(false))
+           .andExpect(jsonPath("$.reading.version").value(1))
+           .andExpect(jsonPath("$.staleReading").value(false));
+        assertThat(jdbc.queryForObject("select contract_id from meter_reading where period_id = ?", UUID.class,
+                period)).isEqualTo(current);
+        assertThat(data.count("select count(*) from meter_reading where period_id = ?", period)).isEqualTo(1);
+
+        mvc.perform(get("/v1/periods/" + period).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.units[0].meters[0].reading.value").value(5450))
+           .andExpect(jsonPath("$.units[0].meters[0].staleReading").value(false))
+           .andExpect(jsonPath("$.missingReadings").value(0));
+    }
 }

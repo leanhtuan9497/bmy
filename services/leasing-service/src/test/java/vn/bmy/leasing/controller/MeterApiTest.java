@@ -243,6 +243,48 @@ class MeterApiTest extends LeasingFilesTestBase {
            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CONTRACT_NOT_FOUND"));
     }
 
+    @Test void getMoveInReadings() throws Exception {
+        UUID electricity = createMeter(unitId, "ELECTRICITY");
+        UUID water = createMeter(unitId, "WATER");
+        UUID contract = activeContract(unitId, "2026-11-16");
+        String path = "/v1/contracts/" + contract + "/move-in-readings";
+
+        mvc.perform(get(path).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+
+        putMoveIn(contract, contractVersion(contract), "[" + reading(water, "198", "2026-11-16") + ","
+                + reading(electricity, "2740", "2026-11-16") + "]").andExpect(status().isOk());
+        // Theo loại đồng hồ: điện trước nước.
+        mvc.perform(get(path).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.length()").value(2))
+           .andExpect(jsonPath("$[0].meterId").value(electricity.toString()))
+           .andExpect(jsonPath("$[0].type").value("ELECTRICITY"))
+           .andExpect(jsonPath("$[0].value").value(2740))
+           .andExpect(jsonPath("$[0].readingDate").value("2026-11-16"))
+           .andExpect(jsonPath("$[0].hasPhoto").value(false))
+           .andExpect(jsonPath("$[0].version").value(0))
+           .andExpect(jsonPath("$[1].meterId").value(water.toString()))
+           .andExpect(jsonPath("$[1].type").value("WATER"))
+           .andExpect(jsonPath("$[1].value").value(198));
+
+        // Hợp đồng đã báo trả vẫn đọc được (biên bản trả phòng so với chỉ số lúc nhận).
+        mvc.perform(post("/v1/contracts/" + contract + "/notice").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"moveOutDate\":\"2027-01-31\",\"version\":" + contractVersion(contract) + "}"))
+           .andExpect(status().isOk());
+        mvc.perform(get(path).with(TestJwt.withRoles("ADMIN")))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+
+        UUID draft = draft(unitId, "2027-03-01");
+        mvc.perform(get("/v1/contracts/" + draft + "/move-in-readings").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONTRACT_NOT_ACTIVE"));
+        mvc.perform(get("/v1/contracts/" + UUID.randomUUID() + "/move-in-readings").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CONTRACT_NOT_FOUND"));
+        mvc.perform(get(path).with(TestJwt.withRoles("TENANT"))).andExpect(status().isForbidden());
+        mvc.perform(get(path).with(TestJwt.withRoles("OWNER_VIEWER"))).andExpect(status().isForbidden());
+    }
+
     @Test void moveInReadingDateOutOfWindowIs400() throws Exception {
         UUID electricity = createMeter(unitId, "ELECTRICITY");
         UUID contract = activeContract(unitId, "2026-11-16");

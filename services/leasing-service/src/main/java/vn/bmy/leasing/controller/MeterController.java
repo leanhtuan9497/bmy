@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.bmy.leasing.dto.MeterCreateRequest;
 import vn.bmy.leasing.dto.MeterDeactivateRequest;
 import vn.bmy.leasing.dto.MeterResponse;
+import vn.bmy.leasing.dto.MoveInReadingResponse;
 import vn.bmy.leasing.dto.MoveInReadingsRequest;
 import vn.bmy.leasing.dto.MoveInReadingsResponse;
 import vn.bmy.leasing.dto.UploadRequest;
@@ -49,6 +50,11 @@ public class MeterController {
     @PreAuthorize("hasRole('ADMIN')")
     public MeterResponse deactivate(@PathVariable UUID id, @Validated @RequestBody MeterDeactivateRequest request) {
         return service.deactivate(id, request.version());
+    }
+
+    @GetMapping("/v1/contracts/{contractId}/move-in-readings")
+    public List<MoveInReadingResponse> moveInReadings(@PathVariable UUID contractId) {
+        return service.moveInReadingsOf(contractId);
     }
 
     @PutMapping("/v1/contracts/{contractId}/move-in-readings")

@@ -81,6 +81,31 @@ public final class PeriodCalculator {
         return new PeriodResult(issueDate, dueDate, lines, total, rentThrough, feesThrough);
     }
 
+    /**
+     * Ngày kết thúc hiệu dụng của hợp đồng (kế hoạch 2d, Q-23, Q-26): đã báo trả (có ngày ra) thì ngày ra, kể cả khi
+     * ngày ra sau ngày kết thúc (khách ở và trả đến ngày ra); chưa báo trả thì ngày kết thúc ({@code null}: không thời
+     * hạn). Tiền thuê và phí tháng không vượt ngày này. Bên gom đầu vào ({@link PeriodInputAssembler}) là nơi duy nhất
+     * đặt {@link PeriodInput#endDate()} bằng hàm này, cho cả chốt kỳ lẫn tính lại.
+     */
+    public static LocalDate effectiveEnd(LocalDate endDate, LocalDate moveOutDate) {
+        return moveOutDate != null ? moveOutDate : endDate;
+    }
+
+    /**
+     * Q-23, quyết định lúc chốt kỳ: hợp đồng đã báo trả với ngày ra {@code moveOutDate} bị kỳ (ngày đọc
+     * {@code readingDate}) bỏ qua, mọi khoản dồn vào quyết toán, khi tiền thuê đã tính đến ngày ra (T ≥ X) hoặc ngày ra
+     * trước ngày phát hành của bản tính kỳ đó theo lịch {@code schedule} (cùng phép tính ngày phát hành với
+     * {@link #calculate}). Chưa báo trả ({@code moveOutDate} null): không bao giờ.
+     */
+    public static boolean goesToSettlement(PaymentSchedule schedule, LocalDate readingDate, LocalDate rentThrough,
+            LocalDate moveOutDate) {
+        if (moveOutDate == null) {
+            return false;
+        }
+        boolean rentReachesMoveOut = rentThrough != null && !rentThrough.isBefore(moveOutDate);
+        return rentReachesMoveOut || moveOutDate.isBefore(issueDate(readingDate, schedule.issueDay()));
+    }
+
     /** Ngày đầu tiên không trước {@code readingDate} mang số {@code issueDay} (1–28). */
     static LocalDate issueDate(LocalDate readingDate, int issueDay) {
         LocalDate sameMonth = readingDate.withDayOfMonth(issueDay);

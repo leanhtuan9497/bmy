@@ -359,6 +359,59 @@ class PeriodCalculatorTest {
         assertThat(r.totalVnd()).isEqualTo(6_300_000);
     }
 
+    @Test void effectiveEndIsEarlierOfEndDateAndMoveOut() {
+        // Hợp đồng đã báo trả (có ngày ra X): ngày kết thúc hiệu dụng là X, kể cả khi X sau ngày kết thúc (Q-26: khách
+        // ở và trả đến ngày ra); chưa báo trả: ngày kết thúc.
+        assertThat(PeriodCalculator.effectiveEnd(d(2027, 4, 30), d(2026, 12, 10))).isEqualTo(d(2026, 12, 10));
+        assertThat(PeriodCalculator.effectiveEnd(d(2026, 11, 30), d(2026, 12, 10))).isEqualTo(d(2026, 12, 10));
+        assertThat(PeriodCalculator.effectiveEnd(d(2027, 4, 30), null)).isEqualTo(d(2027, 4, 30));
+        assertThat(PeriodCalculator.effectiveEnd(null, null)).isNull();
+
+        // Q-23: P.201 ra 10/12, kỳ 11: thuê 01/12–10/12 = 6.000.000 × 10 ÷ 31 = 1.935.483,87 → 1.935.484; điện nước
+        // kỳ 11 (230 kWh = 540.000, 12 m³ = 204.000); phí tháng 11 trọn.
+        In in = new In(d(2026, 3, 1), PeriodCalculator.effectiveEnd(d(2026, 11, 30), d(2026, 12, 10)), 6_000_000,
+                d(2026, 11, 30), P10);
+        in.utilities.add(elec11(5_210, 5_440));
+        in.utilities.add(water11(402, 414));
+        PeriodResult r = in.calc();
+
+        assertThat(ofType(r, "RENT")).containsExactly(rent("Tiền thuê 01/12/2026–10/12/2026 (10/31 ngày)",
+                6_000_000, 1_935_484, d(2026, 12, 1), d(2026, 12, 10)));
+        assertThat(sum(ofType(r, "ELECTRICITY"))).isEqualTo(540_000);
+        assertThat(sum(ofType(r, "WATER"))).isEqualTo(204_000);
+        assertThat(ofType(r, "FIXED_FEE")).containsExactly(fee("FIXED_FEE", "Phí dịch vụ tháng 11/2026", 1, 300_000,
+                300_000, d(2026, 11, 1), d(2026, 11, 30)));
+        assertThat(r.totalVnd()).isEqualTo(2_979_484);
+        assertThat(r.rentCalculatedThrough()).isEqualTo(d(2026, 12, 10));
+        assertThat(r.feesChargedThrough()).isEqualTo(P11);
+    }
+
+    @Test void moveOutGoesToSettlementWhenRentReachesItOrBeforeIssueDate() {
+        // Q-23, kỳ 11 đọc 25/11, lịch mặc định phát hành 26/11.
+        LocalDate reading = d(2026, 11, 25);
+        PaymentSchedule postpaid = new PaymentSchedule(FIXED_DAY, 5, POSTPAID, 26);
+        // P.201: T = 30/11 ≥ X = 30/11.
+        assertThat(PeriodCalculator.goesToSettlement(PaymentSchedule.DEFAULT, reading, d(2026, 11, 30),
+                d(2026, 11, 30))).isTrue();
+        // Ra 10/12: T = 30/11 < X, X không trước 26/11: kỳ 11 lập hóa đơn.
+        assertThat(PeriodCalculator.goesToSettlement(PaymentSchedule.DEFAULT, reading, d(2026, 11, 30),
+                d(2026, 12, 10))).isFalse();
+        // Trả sau ra 30/11: T = 31/10 < X, X sau 26/11: kỳ 11 thu tháng 11.
+        assertThat(PeriodCalculator.goesToSettlement(postpaid, reading, d(2026, 10, 31), d(2026, 11, 30))).isFalse();
+        // X trước ngày phát hành (25/11 < 26/11), X đúng ngày phát hành thì không.
+        assertThat(PeriodCalculator.goesToSettlement(postpaid, reading, d(2026, 10, 31), d(2026, 11, 25))).isTrue();
+        assertThat(PeriodCalculator.goesToSettlement(postpaid, reading, d(2026, 10, 31), d(2026, 11, 26))).isFalse();
+        // Lịch riêng phát hành ngày 7: kỳ 11 phát hành 07/12; ra 05/12 thì bỏ qua dù T = 15/11 < X.
+        PaymentSchedule day7 = new PaymentSchedule(START_DAY, null, PREPAID, 7);
+        assertThat(PeriodCalculator.goesToSettlement(day7, reading, d(2026, 11, 15), d(2026, 12, 5))).isTrue();
+        assertThat(PeriodCalculator.goesToSettlement(day7, reading, d(2026, 11, 15), d(2026, 12, 7))).isFalse();
+        // Chưa tính tiền thuê nào (T null): chỉ so với ngày phát hành. Chưa báo trả: không bao giờ.
+        assertThat(PeriodCalculator.goesToSettlement(PaymentSchedule.DEFAULT, reading, null, d(2026, 12, 1)))
+                .isFalse();
+        assertThat(PeriodCalculator.goesToSettlement(PaymentSchedule.DEFAULT, reading, d(2026, 11, 30), null))
+                .isFalse();
+    }
+
     @Test void fixedFeeQuantityAndEndedFee() {
         // Q-15: gửi xe 2 × 100.000 = 200.000; khoản đã ngừng (rateAt null) và khoản số lượng 0 không có dòng.
         // Phí đầu người 2 người × 50.000 = 100.000.

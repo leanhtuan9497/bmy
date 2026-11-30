@@ -1,9 +1,9 @@
 package vn.bmy.leasing.service;
 
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -63,14 +63,16 @@ public class PeriodSummaryService {
     }
 
     private ReadingProgress openProgress(BillingPeriod period) {
-        Set<UUID> required = new HashSet<>();
+        Map<UUID, ReadingService.RequiredUnit> required = new HashMap<>();
         for (ReadingService.RequiredUnit unit : readingService.requiredUnits(period)) {
-            unit.meters().forEach((Meter m) -> required.add(m.getId()));
+            unit.meters().forEach((Meter m) -> required.put(m.getId(), unit));
         }
         int entered = 0;
         int unconfirmed = 0;
         for (MeterReading reading : readings.findByPeriodId(period.getId())) {
-            if (!required.contains(reading.getMeterId())) {
+            ReadingService.RequiredUnit unit = required.get(reading.getMeterId());
+            // Đồng hồ không phải đọc, hay lần đọc của khách trước (phòng đổi khách trong kỳ): không tính là đã đọc.
+            if (unit == null || ReadingService.isStale(unit, reading)) {
                 continue;
             }
             entered++;

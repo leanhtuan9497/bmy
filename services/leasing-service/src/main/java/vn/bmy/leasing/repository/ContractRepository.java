@@ -31,12 +31,20 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     /** Khách đứng tên có hợp đồng trong một trong các trạng thái {@code statuses}. */
     boolean existsByTenantIdAndStatusIn(UUID tenantId, Collection<ContractStatus> statuses);
 
-    /** Hợp đồng của cơ sở ở trạng thái {@code status}, bắt đầu không sau {@code date} (phòng phải đọc của kỳ, Q-22). */
-    List<Contract> findByPropertyIdAndStatusAndStartDateLessThanEqual(UUID propertyId, ContractStatus status,
-            LocalDate date);
+    /**
+     * Hợp đồng của cơ sở đang ở phòng tại ngày {@code date} (Q-22; phòng phải đọc của kỳ và hợp đồng mà lần đọc kỳ
+     * thuộc về): trạng thái trong {@code statuses} ({@code ACTIVE}, {@code NOTICE_GIVEN}), bắt đầu không sau
+     * {@code date}, chưa có ngày ra hoặc ngày ra không trước {@code date}.
+     */
+    @Query("""
+            select c from Contract c
+            where c.propertyId = :propertyId and c.status in :statuses and c.startDate <= :date
+              and (c.moveOutDate is null or c.moveOutDate >= :date)""")
+    List<Contract> findOccupying(@Param("propertyId") UUID propertyId,
+            @Param("statuses") Collection<ContractStatus> statuses, @Param("date") LocalDate date);
 
-    /** Hợp đồng của cơ sở ở trạng thái {@code status}, theo mã (chốt kỳ tính lần lượt theo thứ tự này). */
-    List<Contract> findByPropertyIdAndStatusOrderById(UUID propertyId, ContractStatus status);
+    /** Hợp đồng của cơ sở có trạng thái trong {@code statuses}, theo mã (chốt kỳ tính lần lượt theo thứ tự này). */
+    List<Contract> findByPropertyIdAndStatusInOrderById(UUID propertyId, Collection<ContractStatus> statuses);
 
     /** Có hợp đồng khác {@code exceptId} của phòng ở trạng thái {@code status}, ngày kết thúc trước {@code date}. */
     boolean existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(UUID unitId, ContractStatus status, LocalDate date,

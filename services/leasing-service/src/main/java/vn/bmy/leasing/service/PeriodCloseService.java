@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,9 +43,11 @@ import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
- * Chốt kỳ (8.2 bước 2–4; Q-05, Q-06, Q-10, Q-22, Q-25, Q-51, Q-55), một giao dịch: lấy khóa cơ sở, khóa dòng kỳ, kiểm,
- * tính bản tính kỳ của mọi hợp đồng {@code ACTIVE} của cơ sở bằng {@link PeriodCalculator}, lưu bản tính và con trỏ
- * phí, đánh dấu kỳ {@code CLOSED}, phát {@code BillingPeriodUpserted} rồi từng {@code ReceivableCalculated}.
+ * Chốt kỳ (8.2 bước 2–4; Q-05, Q-06, Q-10, Q-22, Q-23, Q-25, Q-51, Q-55), một giao dịch: lấy khóa cơ sở, khóa dòng
+ * kỳ, kiểm, tính bản tính kỳ của mọi hợp đồng {@code ACTIVE} và {@code NOTICE_GIVEN} của cơ sở bằng
+ * {@link PeriodCalculator} (hợp đồng đã báo trả mà tiền thuê đã tính đến ngày ra, hoặc ngày ra trước ngày phát hành của
+ * bản tính kỳ này, bị bỏ qua: {@code MOVE_OUT_SETTLEMENT}, Q-23), lưu bản tính và con trỏ phí, đánh dấu kỳ
+ * {@code CLOSED}, phát {@code BillingPeriodUpserted} rồi từng {@code ReceivableCalculated}.
  *
  * <p>Thứ tự khóa: khóa cơ sở ({@link PropertyLock}) rồi dòng kỳ ({@code for update}). Kích hoạt lấy dòng hợp đồng, dòng
  * bản sao phòng rồi khóa cơ sở; nhập chỉ số và thêm khoản phát sinh chỉ giữ khóa chia sẻ trên dòng kỳ. Kỳ được nạp lần
@@ -55,6 +58,17 @@ public class PeriodCloseService {
 
     static final String EXPIRED_UNHANDLED = "EXPIRED_UNHANDLED";
     static final String NOTHING_TO_CHARGE = "NOTHING_TO_CHARGE";
+    static final String MOVE_OUT_SETTLEMENT = "MOVE_OUT_SETTLEMENT";
+
+    /** Trạng thái hợp đồng được chốt kỳ xét (Q-22). */
+    private static final Set<ContractStatus> BILLED = EnumSet.of(ContractStatus.ACTIVE, ContractStatus.NOTICE_GIVEN);
+
+    /**
+     * Kết quả của một hợp đồng trong lượt chốt, trước khi ghi: lý do bỏ qua ({@code skipReason}, khi đó không có bản
+     * tính), hoặc đầu vào và kết quả của bộ tính. Bỏ qua theo Q-23 thì không gom đầu vào.
+     */
+    private record Plan(Contract contract, PeriodInput input, PeriodResult result, String skipReason) {
+    }
 
     /** Số mã phòng tối đa nêu trong {@code detail} của {@code PERIOD_NOT_READY}. */
     static final int UNITS_IN_DETAIL = 10;
@@ -122,17 +136,21 @@ public class PeriodCloseService {
         }
         List<FieldViolation> errors = readinessErrors(period);
 
-        List<Contract> active = contracts.findByPropertyIdAndStatusOrderById(propertyId, ContractStatus.ACTIVE);
+        List<Contract> considered = contracts.findByPropertyIdAndStatusInOrderById(propertyId, BILLED);
         // Tính hết trước khi ghi gì: chỉ số nhỏ hơn mốc (lượng dùng đã lưu lệch) cũng là "chưa chốt được", nêu cùng
         // danh sách với các lỗi trên. Đầu vào của mỗi hợp đồng chỉ đọc dữ liệu của chính nó, nên tính trước hay xen
-        // giữa các lần ghi cho cùng kết quả.
-        List<PeriodInput> inputs = new ArrayList<>();
-        List<PeriodResult> results = new ArrayList<>();
-        for (Contract contract : active) {
+        // giữa các lần ghi cho cùng kết quả. Hợp đồng đã báo trả mà kỳ này bỏ qua (Q-23) không được tính.
+        List<Plan> plans = new ArrayList<>();
+        for (Contract contract : considered) {
+            if (PeriodCalculator.goesToSettlement(contract.getSchedule(), period.getReadingDate(),
+                    receivables.rentCalculatedThrough(contract.getId()), contract.getMoveOutDate())) {
+                plans.add(new Plan(contract, null, null, MOVE_OUT_SETTLEMENT));
+                continue;
+            }
             try {
                 PeriodInput input = assembler.assemble(contract, period);
-                inputs.add(input);
-                results.add(PeriodCalculator.calculate(input));
+                PeriodResult result = PeriodCalculator.calculate(input);
+                plans.add(new Plan(contract, input, result, result.isEmpty() ? emptyReason(contract, period) : null));
             } catch (ReadingBelowBaselineException e) {
                 errors.add(new FieldViolation(e.getUnitCode(), e.getReason()));
             }
@@ -141,27 +159,25 @@ public class PeriodCloseService {
             throw notReady(period, errors);
         }
 
-        Map<UUID, UnitCopyResponse> unitById = units.findAllById(active.stream().map(Contract::getUnitId)
+        Map<UUID, UnitCopyResponse> unitById = units.findAllById(considered.stream().map(Contract::getUnitId)
                 .distinct().toList());
         Map<UUID, String> tenantNames = new HashMap<>();
-        tenants.findAllById(active.stream().map(Contract::getTenantId).distinct().toList())
+        tenants.findAllById(considered.stream().map(Contract::getTenantId).distinct().toList())
                 .forEach(t -> tenantNames.put(t.getId(), t.getFullName()));
 
         List<Receivable> created = new ArrayList<>();
         List<Contract> createdFor = new ArrayList<>();
         List<PeriodCloseResponse.Skipped> skipped = new ArrayList<>();
-        for (int i = 0; i < active.size(); i++) {
-            Contract contract = active.get(i);
-            PeriodInput input = inputs.get(i);
-            PeriodResult result = results.get(i);
-            if (result.isEmpty()) {
-                // Q-51: không tạo, không phát, không đếm. Hai con trỏ giữ nguyên.
-                boolean expired = contract.getEndDate() != null
-                        && contract.getEndDate().isBefore(period.getReadingDate());
+        for (Plan plan : plans) {
+            Contract contract = plan.contract();
+            if (plan.skipReason() != null) {
+                // Q-23, Q-25, Q-51: không tạo, không phát, không đếm. Hai con trỏ giữ nguyên.
                 skipped.add(new PeriodCloseResponse.Skipped(contract.getId(), unitCode(unitById, contract),
-                        expired ? EXPIRED_UNHANDLED : NOTHING_TO_CHARGE));
+                        plan.skipReason()));
                 continue;
             }
+            PeriodInput input = plan.input();
+            PeriodResult result = plan.result();
             Receivable receivable = Receivable.period(contract.getId(), period.getId(), result.issueDate(),
                     result.dueDate(), contract.getSchedule(), result.lines(), input.rentCalculatedThrough(),
                     input.feesChargedThrough());
@@ -191,9 +207,20 @@ public class PeriodCloseService {
     }
 
     /**
+     * Bản tính rỗng (Q-51): hợp đồng {@code ACTIVE} đã qua ngày kết thúc trước ngày đọc là "đã hết hạn, chưa xử lý"
+     * (Q-25); hợp đồng đã báo trả không bao giờ là trường hợp đó (ngày ra là ngày kết thúc hiệu dụng).
+     */
+    private static String emptyReason(Contract contract, BillingPeriod period) {
+        boolean expired = contract.getStatus() == ContractStatus.ACTIVE && contract.getEndDate() != null
+                && contract.getEndDate().isBefore(period.getReadingDate());
+        return expired ? EXPIRED_UNHANDLED : NOTHING_TO_CHARGE;
+    }
+
+    /**
      * Lý do chặn chốt (Q-22, Q-55, Q-19) theo đúng "phòng phải đọc" của {@link ReadingService#requiredUnits}: đồng hồ
-     * phải đọc chưa có lần đọc của kỳ; lần đọc chưa có lượng dùng (chưa có mốc: thiếu lần đọc nhận phòng); lần đọc bất
-     * thường chưa xác nhận. Danh sách có thể thay đổi được (người gọi thêm lỗi "chỉ số nhỏ hơn mốc trước").
+     * phải đọc chưa có lần đọc của kỳ, hoặc chỉ có lần đọc của khách trước (phòng đổi khách trong kỳ); lần đọc chưa có
+     * lượng dùng (chưa có mốc: thiếu lần đọc nhận phòng); lần đọc bất thường chưa xác nhận. Danh sách có thể thay đổi
+     * được (người gọi thêm lỗi "chỉ số nhỏ hơn mốc trước").
      */
     private List<FieldViolation> readinessErrors(BillingPeriod period) {
         Map<UUID, MeterReading> byMeter = new HashMap<>();
@@ -206,6 +233,8 @@ public class PeriodCloseService {
                 String problem = null;
                 if (reading == null) {
                     problem = "Thiếu chỉ số " + what + " của kỳ";
+                } else if (ReadingService.isStale(unit, reading)) {
+                    problem = "Chỉ số " + what + " của kỳ là của khách trước: nhập lại cho hợp đồng đang ở";
                 } else if (reading.getUsage() == null) {
                     problem = "Chỉ số " + what + " chưa có mốc trước: thiếu lần đọc nhận phòng của hợp đồng";
                 } else if (reading.isAnomaly() && !reading.isAnomalyConfirmed()) {

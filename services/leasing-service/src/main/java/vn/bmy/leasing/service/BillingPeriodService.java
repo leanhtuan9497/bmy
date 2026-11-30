@@ -130,7 +130,10 @@ public class BillingPeriodService {
         return true;
     }
 
-    /** Kỳ và các phòng phải đọc (Q-22), mỗi đồng hồ kèm mốc trước và lần đọc của kỳ. */
+    /**
+     * Kỳ và các phòng phải đọc (Q-22), mỗi đồng hồ kèm mốc trước và lần đọc của kỳ của hợp đồng đang ở; lần đọc của
+     * khách trước hiện là {@code staleReading} và được đếm vào {@code missingReadings}.
+     */
     @Transactional(readOnly = true)
     public PeriodDetailResponse detail(UUID periodId) {
         BillingPeriod period = periods.findById(periodId).orElseThrow(() -> new DomainException(
@@ -149,12 +152,13 @@ public class BillingPeriodService {
             List<PeriodMeterResponse> unitMeters = new ArrayList<>();
             for (Meter meter : unit.meters()) {
                 MeterReading reading = byMeter.get(meter.getId());
-                if (reading == null) {
+                // Lần đọc của khách trước (phòng đổi khách trong kỳ) coi như chưa đọc.
+                if (reading == null || ReadingService.isStale(unit, reading)) {
                     missing++;
                 } else if (reading.isAnomaly() && !reading.isAnomalyConfirmed()) {
                     unconfirmed++;
                 }
-                unitMeters.add(readingService.view(period, unit.contract().getId(), meter, reading));
+                unitMeters.add(readingService.view(period, unit, meter, reading));
             }
             units.add(new PeriodUnitResponse(unit.unit().id(), unit.unit().code(), unit.contract().getId(),
                     names.get(unit.contract().getTenantId()), unitMeters));

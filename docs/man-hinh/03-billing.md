@@ -68,12 +68,12 @@ Tính lại (kế hoạch 2c, việc 10; `docs/dich-vu/leasing-service.md`, mụ
 - Điện bậc thang: lượng dùng chia vào các bậc, mỗi bậc một đơn giá; kết quả làm tròn đến đồng (7.3, 6.7).
 - Khoản phát sinh nhập tay vào kỳ; sự cố do lỗi của khách sinh một khoản phát sinh (7.3, 11b phần 1b).
 - Số hợp đồng đã tính phải bằng số hóa đơn nháp; lệch thì tạo việc cần chú ý (6.5).
-- Hợp đồng đã báo trả phòng tính ở quyết toán, không có hóa đơn kỳ (8.5; cách hiển thị là của `du-lieu-mau.md` mục 5).
+- Hợp đồng đã báo trả phòng (Q-23, kế hoạch 2d việc 2): kỳ bỏ qua hợp đồng, không có hóa đơn kỳ, khi tiền thuê đã tính đến ngày ra hoặc ngày ra trước ngày phát hành của hóa đơn kỳ đó; mọi khoản còn lại dồn vào quyết toán (8.5). Ví dụ P.201 ra 30/11 (`du-lieu-mau.md` mục 5): phòng vẫn phải có chỉ số 25/11, nhưng không có hóa đơn kỳ 11. Ngược lại hóa đơn kỳ lập bình thường, tiền thuê và phí không vượt ngày ra (P.201 nếu ra 10/12: 01/12–10/12 = 1.935.484). Phản hồi chốt kỳ nêu hợp đồng bị bỏ qua trong `skipped[]` với lý do `MOVE_OUT_SETTLEMENT`; dòng phòng đó nên hiện "tính ở quyết toán" (cách hiển thị là đề xuất). Hủy báo trả rồi thì kỳ kế tiếp thu bù (Q-27).
 
 ## Trạng thái lỗi và trống
 
 - Kỳ chưa chốt: bảng hóa đơn trống, hiện bước 1 và 2 cùng số phòng còn thiếu chỉ số; nút phát hành khóa (đề xuất).
-- Bấm chốt mà chưa đủ điều kiện: 409 `PERIOD_NOT_READY`; `detail` nêu tối đa 10 mã phòng, `errors[]` liệt kê đủ từng phòng và lý do (thiếu chỉ số điện hay nước, thiếu lần đọc nhận phòng, bất thường chưa xác nhận); màn nên hiện danh sách này và dẫn về Đọc đồng hồ. Kỳ trước chưa chốt: 409 `PREVIOUS_PERIOD_OPEN`. Kỳ đã có người chốt: 409 `PERIOD_CLOSED`; kỳ vừa đổi so với bản đang xem: 409 `CONCURRENT_UPDATE` (nạp lại kỳ). Không chốt được thì không có gì được ghi.
+- Bấm chốt mà chưa đủ điều kiện: 409 `PERIOD_NOT_READY`; `detail` nêu tối đa 10 mã phòng, `errors[]` liệt kê đủ từng phòng và lý do (thiếu chỉ số điện hay nước, chỉ số của kỳ là của khách trước khi phòng đổi khách trong kỳ, thiếu lần đọc nhận phòng, bất thường chưa xác nhận); màn nên hiện danh sách này và dẫn về Đọc đồng hồ. Kỳ trước chưa chốt: 409 `PREVIOUS_PERIOD_OPEN`. Kỳ đã có người chốt: 409 `PERIOD_CLOSED`; kỳ vừa đổi so với bản đang xem: 409 `CONCURRENT_UPDATE` (nạp lại kỳ). Không chốt được thì không có gì được ghi.
 - Đối chiếu lệch: dòng "Đối chiếu" chuyển màu cảnh báo, ghi số hợp đồng và số hóa đơn; nút phát hành khóa cho đến khi khớp (đề xuất).
 - Tài chính chưa tạo xong hóa đơn nháp (sự kiện đang trên đường): hiện "đang tạo hóa đơn nháp", tự nạp lại (đề xuất).
 - Dịch vụ không trả lời: báo lỗi chung, giữ nguyên dữ liệu đang xem. Mẫu chung ở màn 30 (`States`).
@@ -84,7 +84,7 @@ Tính lại (kế hoạch 2c, việc 10; `docs/dich-vu/leasing-service.md`, mụ
 - Phát hành 9 trên 10 hóa đơn, còn 1 hóa đơn "Cần kiểm tra": bản thiết kế chỉ nói "phát hành hàng loạt", chưa nói có được phát hành từng phần không. Bản phác cho phép.
 - Ai xóa nhãn "Cần kiểm tra" và bằng thao tác nào (xác nhận chỉ số đúng) chưa có trên bản phác. Trong dữ liệu mẫu, kết quả kiểm tra là chỉ số đúng.
 - Villa không có điện, nước trên hóa đơn; bảng của Villa chỉ còn cột tiền thuê. Chưa vẽ.
-- Dòng phòng "không có hóa đơn kỳ" trỏ sang Quyết toán trả phòng (đề xuất); việc giao chỉ nói "mỗi dòng phòng là liên kết tới chi tiết hóa đơn".
+- Dòng phòng "không có hóa đơn kỳ" trỏ sang Quyết toán trả phòng (đề xuất); việc giao chỉ nói "mỗi dòng phòng là liên kết tới chi tiết hóa đơn". API đã cho biết dòng nào: `skipped[]` của `POST /v1/periods/{id}/close` với lý do `MOVE_OUT_SETTLEMENT` (chỉ có trong phản hồi chốt, chưa lưu; `GET /v1/periods/{id}/summary` trả `skipped` rỗng).
 - Màn chốt kỳ mới vẽ cho trường hợp mọi hợp đồng dùng lịch đóng tiền mặc định: một ngày phát hành, một hạn đóng, một nút phát hành hàng loạt. Chưa vẽ hóa đơn của hợp đồng có lịch riêng (7.2b, Q-05): mỗi dòng có ngày phát hành và hạn đóng riêng, nháp chưa tới ngày phát hành thì hiện "chờ đến ngày phát hành" và có nút phát hành sớm từng cái, và tiêu đề phụ của cột tiền thuê không còn đúng cho hợp đồng trả sau.
 - Dòng "Đối chiếu" so số bản tính trong sự kiện chốt kỳ với số hóa đơn nháp của kỳ; vì mọi hợp đồng được tính lúc chốt nên hai số so được ngay (Q-05).
 - Cách làm tròn khi chia theo ngày là đề xuất (`du-lieu-mau.md` mục 2).

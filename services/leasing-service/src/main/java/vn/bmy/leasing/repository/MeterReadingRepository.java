@@ -1,5 +1,6 @@
 package vn.bmy.leasing.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,15 +77,16 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
             @Param("periodMonth") String periodMonth);
 
     /**
-     * Kỳ của lần đọc kỳ đầu tiên của hợp đồng trên mỗi đồng hồ: các lần đọc lấy lần đọc nhận phòng làm mốc (Q-55). Chỉ
-     * đọc giá trị, không nạp thực thể kỳ.
+     * Kỳ của lần đọc kỳ đầu tiên của hợp đồng trên mỗi đồng hồ trong {@code meterIds} (không rỗng): các lần đọc lấy lần
+     * đọc nhận phòng làm mốc (Q-55). Chỉ đọc giá trị, không nạp thực thể kỳ.
      */
     @Query("""
             select min(p.periodMonth) from MeterReading r, BillingPeriod p
             where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
-              and r.contractId = :contractId
+              and r.contractId = :contractId and r.meterId in :meterIds
             group by r.meterId""")
-    List<String> firstPeriodMonths(@Param("contractId") UUID contractId);
+    List<String> firstPeriodMonthsOfMeters(@Param("contractId") UUID contractId,
+            @Param("meterIds") Collection<UUID> meterIds);
 
     /** Kỳ và hợp đồng của một lần đọc, đọc giá trị (không nạp thực thể, để lần nạp đầu là lần nạp dưới khóa). */
     interface ReadingRef {

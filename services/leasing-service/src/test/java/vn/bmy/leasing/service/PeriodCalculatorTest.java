@@ -282,6 +282,23 @@ class PeriodCalculatorTest {
         assertThat(r.dueDate()).isEqualTo(d(2026, 12, 5));
     }
 
+    @Test void recalculationDoesNotApplyTheExpiredUnhandledSkip() {
+        // Tính lại (skipExpiredUnhandled = false): kết thúc 20/11 trước ngày đọc 25/11 mà vẫn giữ điện nước, khoản phát
+        // sinh, và phí tháng 11 chia đến ngày kết thúc: 300.000 × 20 ÷ 30 = 200.000. Không tiền thuê sau ngày kết thúc.
+        In in = new In(d(2025, 11, 1), d(2026, 11, 20), 6_000_000, d(2026, 11, 20), P10);
+        in.utilities.add(elec11(4_182, 4_327));
+        in.oneOffs.add(new OneOff("ONE_OFF", "Thay bóng đèn", 50_000));
+        PeriodResult r = PeriodCalculator.calculate(in.build(), false);
+
+        assertThat(ofType(r, "RENT")).isEmpty();
+        assertThat(ofType(r, "ELECTRICITY")).isNotEmpty();
+        assertThat(ofType(r, "ONE_OFF")).hasSize(1);
+        assertThat(ofType(r, "FIXED_FEE")).containsExactly(fee("FIXED_FEE", "Phí dịch vụ tháng 11/2026 (20/30 ngày)",
+                1, 300_000, 200_000, d(2026, 11, 1), d(2026, 11, 20)));
+        assertThat(r.rentCalculatedThrough()).isEqualTo(d(2026, 11, 20));
+        assertThat(PeriodCalculator.calculate(in.build(), true).isEmpty()).isTrue();
+    }
+
     @Test void contractEndingMidMonthProratesLastRentAndFees() {
         // Kết thúc 20/12, kỳ 11: tiền thuê 01/12–20/12 = 6.000.000 × 20 ÷ 31 = 3.870.967,74 → 3.870.968.
         In in = new In(d(2026, 5, 1), d(2026, 12, 20), 6_000_000, d(2026, 11, 30), P10);

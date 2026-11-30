@@ -42,8 +42,11 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
  *       {@code RENT} (Q-12, Q-30); số tiền theo dữ liệu hiện tại: mỗi dòng tiền thuê lấy giá tại ngày đầu dòng, chia
  *       ngày theo tháng tiền thuê của lịch đã lưu. Hóa đơn đầu: thêm cọc theo hợp đồng. Bản tính kỳ: điện nước, phí
  *       tháng, khoản phát sinh tính lại bằng {@link PeriodCalculator} với lịch và con trỏ phí đã lưu
- *       ({@link PeriodInputAssembler#assembleAsOf}); dòng tiền thuê bộ tính trả ra bị bỏ. Ngày thêm vào sau gia hạn
- *       ngoài khoảng đã lưu thuộc bản tính kỳ sau (theo T), không bao giờ do tính lại một bản cũ.</li>
+ *       ({@link PeriodInputAssembler#assembleAsOf}), không áp bước Q-25 của lúc chốt. Phán quyết R6 (Q-25: "gia hạn
+ *       trước khi phát hành thì nháp tự tính lại có tháng 1"): bộ tính chạy từ T hiện tại của hợp đồng, nên dòng tiền
+ *       thuê nó trả ra là các tháng mới thu được từ T + 1 có kỳ được gán không sau kỳ của bản tính; chúng được nối sau
+ *       các khoảng đã lưu. Bắt đầu từ T + 1 nên không bao giờ chồng ngày với bản tính nào; bản đã phát hành mà sẽ được
+ *       nối thêm thì chỉ bị đánh dấu, lần chốt kỳ sau thu các tháng đó (rồi nó giống hệt trở lại).</li>
  *   <li>Kết quả giống hệt (các dòng theo thứ tự và tổng): không ghi, không tăng {@code calcNo}, không sự kiện (chỉ
  *       tắt cờ cần tính lại nếu đang bật). Khác: thay cả bộ dòng, {@code calcNo} + 1, ghi lý do, tắt cờ, phát một
  *       {@code ReceivableCalculated}. Rỗng: bản tính thành hủy, vẫn tăng và phát với {@code voided} (Q-30).</li>
@@ -259,7 +262,8 @@ public class RecalculationService {
 
     /**
      * Các dòng mà bản tính sẽ có nếu tính lại bây giờ (Q-12, Q-30: khoảng ngày tiền thuê đã lưu giữ nguyên, chỉ tính
-     * lại số tiền). Chỉ gọi với loại {@link #supported}.
+     * lại số tiền; bản tính kỳ còn nối thêm tháng tiền thuê mới thu được từ T + 1, phán quyết R6). Chỉ gọi với loại
+     * {@link #supported}.
      */
     private List<ReceivableLine.Value> compute(Contract contract, Receivable receivable) {
         List<ReceivableLine.Value> lines = new ArrayList<>();
@@ -274,10 +278,15 @@ public class RecalculationService {
         BillingPeriod period = periods.findById(receivable.getPeriodId()).orElseThrow(
                 () -> new IllegalStateException("Bản tính trỏ tới kỳ không tồn tại: " + receivable.getId()));
         lines.addAll(storedRent(contract, receivable));
-        // Bộ tính cho điện nước, phí tháng và khoản phát sinh của các kỳ, tháng bản tính này phủ; dòng tiền thuê của nó
-        // bị bỏ: tiền thuê là các khoảng ngày đã lưu (ngày thêm vào sau gia hạn thuộc bản tính kỳ sau, theo T).
-        PeriodCalculator.calculate(assembler.assembleAsOf(contract, period, receivable)).lines().stream()
-                .filter(v -> !PeriodCalculator.RENT.equals(v.type())).forEach(lines::add);
+        // Phán quyết R6 (Q-25, Q-30): bộ tính chạy với T hiện tại của hợp đồng, lịch đã lưu và kỳ của bản tính. Dòng
+        // tiền thuê nó trả ra là các tháng mới thu được (sau gia hạn) có kỳ được gán không sau kỳ này, từ T + 1: nối sau
+        // các khoảng đã lưu, không chồng được bản tính nào. Bản tính không phải mới nhất thì T đã qua các tháng của kỳ
+        // nó (bản sau đã thu), nên thường không nối gì. Không áp bước Q-25 của lúc chốt (skipExpiredUnhandled = false):
+        // ngày kết thúc giờ trước ngày đọc thì điện nước, khoản phát sinh vẫn giữ, phí chia ngày đến ngày kết thúc.
+        List<ReceivableLine.Value> calculated = PeriodCalculator.calculate(
+                assembler.assembleAsOf(contract, period, receivable), false).lines();
+        calculated.stream().filter(v -> PeriodCalculator.RENT.equals(v.type())).forEach(lines::add);
+        calculated.stream().filter(v -> !PeriodCalculator.RENT.equals(v.type())).forEach(lines::add);
         return lines;
     }
 

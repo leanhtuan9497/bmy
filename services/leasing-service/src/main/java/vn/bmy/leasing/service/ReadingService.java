@@ -290,11 +290,19 @@ public class ReadingService {
      * Tính lại lượng dùng và cờ của mọi lần đọc kỳ của hợp đồng, theo kỳ tăng dần, mỗi kỳ dưới khóa chia sẻ. Gọi trong
      * giao dịch đã đổi lần đọc nhận phòng (phán quyết R3), sau khi đã giữ khóa dòng hợp đồng, khóa cơ sở và đã qua quy
      * tắc của kỳ đã chốt ({@link RecalculationService#lockForPeriodData}, việc 10): mốc của kỳ đầu đổi theo, kể cả khi
-     * kỳ đó đã chốt. Mốc mới làm một chỉ số kỳ giảm: 400 {@code READING_DECREASED}; cả giao dịch hủy.
+     * kỳ đó đã chốt. Mốc mới làm một chỉ số kỳ giảm: 400 {@code READING_DECREASED}. Bỏ mốc làm lượng dùng của một lần
+     * đọc ở kỳ đã chốt thành null (lần đọc đó đã lên bản tính, không còn tính lại được): 409
+     * {@code MOVE_IN_READING_IN_USE}. Cả hai: cả giao dịch hủy.
      */
     public void refreshAfterMoveIn(UUID contractId) {
         for (MeterReading reading : readings.findPeriodReadingsOfContract(contractId)) {
-            recompute(reading, " nhỏ hơn mốc mới. Sửa chỉ số của kỳ đó trước.", true);
+            boolean hadUsage = reading.getUsage() != null;
+            BillingPeriod period = recompute(reading, " nhỏ hơn mốc mới. Sửa chỉ số của kỳ đó trước.", true);
+            if (hadUsage && reading.getUsage() == null && period.getStatus() != PeriodStatus.OPEN) {
+                throw new DomainException(HttpStatus.CONFLICT, "MOVE_IN_READING_IN_USE", "Lần đọc nhận phòng này là"
+                        + " mốc của chỉ số kỳ " + period.getPeriodMonth().format(MONTH) + " đã chốt; không bỏ được."
+                        + " Đồng hồ đã thay thì ngừng dùng đồng hồ cũ, mốc của nó được giữ.");
+            }
         }
         readings.flush();
     }
@@ -324,8 +332,9 @@ public class ReadingService {
      * {@code closedAllowed} (người gọi đi đường sửa kỳ đã chốt, đã giữ khóa hợp đồng và khóa cơ sở) thì lần đọc được
      * đổi như kỳ mở; không thì lần đọc không được đổi, và nếu phép tính làm nó đổi (kể cả thành âm) thì 409
      * {@code PERIOD_CLOSED}, cả giao dịch hủy. Lần đọc không đổi thì để yên. Gọi theo kỳ tăng dần (thứ tự khóa cố định).
+     * Trả kỳ của lần đọc (đã nạp dưới khóa chia sẻ).
      */
-    private void recompute(MeterReading reading, String decreasedSuffix, boolean closedAllowed) {
+    private BillingPeriod recompute(MeterReading reading, String decreasedSuffix, boolean closedAllowed) {
         BillingPeriod period = periods.findForShare(reading.getPeriodId()).orElseThrow();
         String month = period.getPeriodMonth().format(MONTH);
         boolean closed = period.getStatus() != PeriodStatus.OPEN && !closedAllowed;
@@ -341,6 +350,7 @@ public class ReadingService {
             throw periodClosed(month);
         }
         reading.assess(assessment.usage(), assessment.anomaly());
+        return period;
     }
 
     private static DomainException periodClosed(String month) {

@@ -32,6 +32,7 @@ import vn.bmy.leasing.entity.MeterType;
 import vn.bmy.leasing.entity.PeriodStatus;
 import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.exception.PeriodNotReadyException;
+import vn.bmy.leasing.exception.ReadingBelowBaselineException;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.ContractRepository;
@@ -97,7 +98,8 @@ public class PeriodCloseService {
     /**
      * Chốt kỳ {@code periodId}. Thứ tự kiểm: kỳ có (404 {@code PERIOD_NOT_FOUND}); phiên bản (409
      * {@code CONCURRENT_UPDATE}); kỳ còn mở (409 {@code PERIOD_CLOSED}); kỳ liền trước của cơ sở đã chốt hoặc không có
-     * (409 {@code PREVIOUS_PERIOD_OPEN}); đủ chỉ số (409 {@code PERIOD_NOT_READY}). Lỗi ở bất kỳ bước nào: không ghi gì.
+     * (409 {@code PREVIOUS_PERIOD_OPEN}); đủ chỉ số và không lần đọc nào sẽ lên hóa đơn có chỉ số nhỏ hơn mốc trước
+     * (409 {@code PERIOD_NOT_READY}, một danh sách cho cả hai). Lỗi ở bất kỳ bước nào: không ghi gì.
      * Phản hồi dựng trong giao dịch này.
      */
     @Transactional
@@ -118,9 +120,27 @@ public class PeriodCloseService {
             throw new DomainException(HttpStatus.CONFLICT, "PREVIOUS_PERIOD_OPEN", "Phải chốt kỳ "
                     + previous.get().getPeriodMonth().format(MONTH) + " trước");
         }
-        requireReady(period);
+        List<FieldViolation> errors = readinessErrors(period);
 
         List<Contract> active = contracts.findByPropertyIdAndStatusOrderById(propertyId, ContractStatus.ACTIVE);
+        // Tính hết trước khi ghi gì: chỉ số nhỏ hơn mốc (lượng dùng đã lưu lệch) cũng là "chưa chốt được", nêu cùng
+        // danh sách với các lỗi trên. Đầu vào của mỗi hợp đồng chỉ đọc dữ liệu của chính nó, nên tính trước hay xen
+        // giữa các lần ghi cho cùng kết quả.
+        List<PeriodInput> inputs = new ArrayList<>();
+        List<PeriodResult> results = new ArrayList<>();
+        for (Contract contract : active) {
+            try {
+                PeriodInput input = assembler.assemble(contract, period);
+                inputs.add(input);
+                results.add(PeriodCalculator.calculate(input));
+            } catch (ReadingBelowBaselineException e) {
+                errors.add(new FieldViolation(e.getUnitCode(), e.getReason()));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw notReady(period, errors);
+        }
+
         Map<UUID, UnitCopyResponse> unitById = units.findAllById(active.stream().map(Contract::getUnitId)
                 .distinct().toList());
         Map<UUID, String> tenantNames = new HashMap<>();
@@ -130,9 +150,10 @@ public class PeriodCloseService {
         List<Receivable> created = new ArrayList<>();
         List<Contract> createdFor = new ArrayList<>();
         List<PeriodCloseResponse.Skipped> skipped = new ArrayList<>();
-        for (Contract contract : active) {
-            PeriodInput input = assembler.assemble(contract, period);
-            PeriodResult result = PeriodCalculator.calculate(input);
+        for (int i = 0; i < active.size(); i++) {
+            Contract contract = active.get(i);
+            PeriodInput input = inputs.get(i);
+            PeriodResult result = results.get(i);
             if (result.isEmpty()) {
                 // Q-51: không tạo, không phát, không đếm. Hai con trỏ giữ nguyên.
                 boolean expired = contract.getEndDate() != null
@@ -170,15 +191,14 @@ public class PeriodCloseService {
     }
 
     /**
-     * Chặn chốt (Q-22, Q-55, Q-19) theo đúng "phòng phải đọc" của {@link ReadingService#requiredUnits}: đồng hồ phải
-     * đọc chưa có lần đọc của kỳ; lần đọc chưa có lượng dùng (chưa có mốc: thiếu lần đọc nhận phòng); lần đọc bất
-     * thường chưa xác nhận.
+     * Lý do chặn chốt (Q-22, Q-55, Q-19) theo đúng "phòng phải đọc" của {@link ReadingService#requiredUnits}: đồng hồ
+     * phải đọc chưa có lần đọc của kỳ; lần đọc chưa có lượng dùng (chưa có mốc: thiếu lần đọc nhận phòng); lần đọc bất
+     * thường chưa xác nhận. Danh sách có thể thay đổi được (người gọi thêm lỗi "chỉ số nhỏ hơn mốc trước").
      */
-    private void requireReady(BillingPeriod period) {
+    private List<FieldViolation> readinessErrors(BillingPeriod period) {
         Map<UUID, MeterReading> byMeter = new HashMap<>();
         readings.findByPeriodId(period.getId()).forEach(r -> byMeter.put(r.getMeterId(), r));
         List<FieldViolation> errors = new ArrayList<>();
-        Set<String> unitCodes = new LinkedHashSet<>();
         for (ReadingService.RequiredUnit unit : readingService.requiredUnits(period)) {
             for (Meter meter : unit.meters()) {
                 MeterReading reading = byMeter.get(meter.getId());
@@ -193,18 +213,22 @@ public class PeriodCloseService {
                 }
                 if (problem != null) {
                     errors.add(new FieldViolation(unit.unit().code(), problem));
-                    unitCodes.add(unit.unit().code());
                 }
             }
         }
-        if (!errors.isEmpty()) {
-            List<String> named = unitCodes.stream().limit(UNITS_IN_DETAIL).toList();
-            String more = unitCodes.size() > UNITS_IN_DETAIL ? " và " + (unitCodes.size() - UNITS_IN_DETAIL)
-                    + " phòng khác" : "";
-            throw new PeriodNotReadyException("Chưa chốt được kỳ " + period.getPeriodMonth().format(MONTH)
-                    + ": còn thiếu chỉ số, thiếu lần đọc nhận phòng hoặc chỉ số bất thường chưa xác nhận ở "
-                    + String.join(", ", named) + more, errors);
-        }
+        return errors;
+    }
+
+    /** 409 {@code PERIOD_NOT_READY}: {@code detail} nêu tối đa {@link #UNITS_IN_DETAIL} mã phòng, theo thứ tự lỗi. */
+    private static PeriodNotReadyException notReady(BillingPeriod period, List<FieldViolation> errors) {
+        Set<String> unitCodes = new LinkedHashSet<>();
+        errors.forEach(e -> unitCodes.add(e.field()));
+        List<String> named = unitCodes.stream().limit(UNITS_IN_DETAIL).toList();
+        String more = unitCodes.size() > UNITS_IN_DETAIL ? " và " + (unitCodes.size() - UNITS_IN_DETAIL)
+                + " phòng khác" : "";
+        return new PeriodNotReadyException("Chưa chốt được kỳ " + period.getPeriodMonth().format(MONTH)
+                + ": còn thiếu chỉ số, thiếu lần đọc nhận phòng, chỉ số nhỏ hơn mốc trước hoặc chỉ số bất thường chưa"
+                + " xác nhận ở " + String.join(", ", named) + more, errors);
     }
 
     private static String unitCode(Map<UUID, UnitCopyResponse> units, Contract contract) {

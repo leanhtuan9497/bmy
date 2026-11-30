@@ -20,7 +20,8 @@ import vn.bmy.leasing.service.PeriodInput.OneOff;
  * <ol>
  *   <li>Ngày phát hành: ngày đầu tiên không trước ngày đọc mang số {@code issueDay}; hạn đóng: hạn đóng đầu tiên của
  *       lịch không trước ngày phát hành.</li>
- *   <li>Hợp đồng đã qua ngày kết thúc trước ngày đọc (Q-25): không dòng nào, hai con trỏ giữ nguyên.</li>
+ *   <li>Hợp đồng đã qua ngày kết thúc trước ngày đọc (Q-25): không dòng nào, hai con trỏ giữ nguyên. Chỉ lúc chốt
+ *       kỳ; tính lại không áp bước này ({@link #calculate(PeriodInput, boolean)}).</li>
  *   <li>Tiền thuê: từ T + 1 (chưa có T: từ ngày bắt đầu), mỗi tháng tiền thuê có kỳ được gán (Q-04) không sau kỳ N
  *       một dòng, không vượt ngày kết thúc; giá tại ngày đầu dòng, chia ngày theo tháng tiền thuê khi không trọn.</li>
  *   <li>Điện nước: mỗi kỳ chưa lên hóa đơn một nhóm dòng, bậc thang tính riêng (Q-16); lượng dùng 0 thì không dòng.</li>
@@ -43,12 +44,22 @@ public final class PeriodCalculator {
     private PeriodCalculator() {
     }
 
+    /** Bản tính lúc chốt kỳ: như {@link #calculate(PeriodInput, boolean)} với {@code skipExpiredUnhandled} đúng. */
     public static PeriodResult calculate(PeriodInput in) {
+        return calculate(in, true);
+    }
+
+    /**
+     * {@code skipExpiredUnhandled}: áp bước 2 (Q-25, hợp đồng đã qua ngày kết thúc trước ngày đọc thì rỗng). Đó là quyết
+     * định lúc chốt kỳ; tính lại một bản tính đã có (việc 10) truyền {@code false}: điện nước và khoản phát sinh giữ
+     * nguyên, phí tháng chia ngày đến ngày kết thúc, tiền thuê dừng ở ngày kết thúc như mọi lần.
+     */
+    public static PeriodResult calculate(PeriodInput in, boolean skipExpiredUnhandled) {
         RentCalendar calendar = new RentCalendar(in.schedule(), in.startDate());
         LocalDate issueDate = issueDate(in.readingDate(), in.schedule().issueDay());
         LocalDate dueDate = dueDateNotBefore(issueDate, in.schedule(), calendar);
 
-        if (in.endDate() != null && in.endDate().isBefore(in.readingDate())) {
+        if (skipExpiredUnhandled && in.endDate() != null && in.endDate().isBefore(in.readingDate())) {
             return new PeriodResult(issueDate, dueDate, List.of(), 0, in.rentCalculatedThrough(),
                     in.feesChargedThrough());
         }

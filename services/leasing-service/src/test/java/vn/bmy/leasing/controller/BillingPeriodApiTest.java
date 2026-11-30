@@ -136,6 +136,22 @@ class BillingPeriodApiTest extends IntegrationTestBase {
            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PERIOD_NOT_FOUND"));
     }
 
+    @Test void manualOpenIsLimitedToNextMonth() throws Exception {
+        // Hôm nay 04/12/2026: mở tay được tới kỳ 01/2027 (tháng hiện tại + 1); 02/2027 bị từ chối, kể cả khi cơ sở
+        // chưa có kỳ nào (gõ nhầm) và khi nó đúng là kỳ kế tiếp.
+        UUID other = data.property("Villa", true);
+        open(other, "2027-02", "ADMIN")
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+           .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("01/2027")));
+        assertThat(data.count("select count(*) from billing_period where property_id = ?", other)).isZero();
+
+        open(propertyId, "2027-01", "STAFF").andExpect(status().isCreated());
+        open(propertyId, "2027-02", "STAFF")
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(periodEvents()).isEqualTo(1);
+    }
+
     @Test void periodListsUnitsThatMustBeRead() throws Exception {
         UUID tenant = data.tenant("Hoàng Mai Chi", "0903000203");
         UUID p203 = data.unit(propertyId, "P.203");

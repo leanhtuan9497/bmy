@@ -122,14 +122,18 @@ public class MeterService {
     }
 
     /**
-     * Thay cả bộ lần đọc nhận phòng của hợp đồng: đồng hồ có trong yêu cầu thì thêm hoặc sửa, đồng hồ không có thì
-     * bỏ lần đọc (cùng ảnh của nó). Nội dung đúng như đang lưu thì không ghi gì. Khóa dòng hợp đồng như mọi thao tác
-     * sửa hợp đồng, rồi so phiên bản (409 {@code CONCURRENT_UPDATE}); hợp đồng không {@code ACTIVE}: 409
-     * {@code CONTRACT_NOT_ACTIVE}. Rồi khóa cơ sở và các bản tính (việc 10): lần đọc nhận phòng là mốc của lần đọc kỳ
-     * đầu tiên trên mỗi đồng hồ, nên nếu bản tính phủ kỳ đó đã phát hành thì chỉ quản trị sửa được (nhân viên: 403
-     * {@code FORBIDDEN}). Đồng hồ phải đang dùng và thuộc phòng của hợp đồng (400 {@code METER_NOT_IN_UNIT}); ngày đọc
-     * từ 7 ngày trước ngày bắt đầu đến hôm nay (400 {@code VALIDATION_FAILED}). Ghi xong: lượng dùng của các lần đọc kỳ
-     * được tính lại (kể cả kỳ đã chốt) và bản tính phủ kỳ đầu được tự tính lại (Q-30).
+     * Thay cả bộ lần đọc nhận phòng của các đồng hồ <b>đang dùng</b> của hợp đồng: đồng hồ có trong yêu cầu thì thêm
+     * hoặc sửa, đồng hồ đang dùng không có thì bỏ lần đọc (cùng ảnh của nó). Lần đọc nhận phòng của đồng hồ đã ngừng
+     * không bị bỏ và không cần gửi; gửi thì phải đúng như đang lưu (không đổi gì), khác đi: 400
+     * {@code METER_NOT_IN_UNIT}. Nội dung đúng như đang lưu thì không ghi gì. Khóa dòng hợp đồng như mọi thao tác sửa
+     * hợp đồng, rồi so phiên bản (409 {@code CONCURRENT_UPDATE}); hợp đồng không {@code ACTIVE}: 409
+     * {@code CONTRACT_NOT_ACTIVE}. Rồi khóa cơ sở và các bản tính (việc 10). Đồng hồ phải có (404), thuộc phòng của
+     * hợp đồng (400 {@code METER_NOT_IN_UNIT}); ngày đọc từ 7 ngày trước ngày bắt đầu đến hôm nay (400
+     * {@code VALIDATION_FAILED}). Lần đọc nhận phòng là mốc của lần đọc kỳ đầu tiên trên đồng hồ đó, nên nếu bản tính
+     * phủ kỳ đó của một đồng hồ <b>đổi mốc</b> (thêm, sửa, bỏ) đã phát hành thì chỉ quản trị (nhân viên: 403
+     * {@code FORBIDDEN}). Ghi xong: lượng dùng của các lần đọc kỳ được tính lại (kể cả kỳ đã chốt; bỏ mốc làm lượng
+     * dùng của một lần đọc ở kỳ đã chốt thành null: 409 {@code MOVE_IN_READING_IN_USE}, không đổi gì) và bản tính phủ
+     * kỳ đầu của các đồng hồ đổi mốc được tự tính lại (Q-30).
      */
     @Transactional
     public MoveInReadingsResponse replaceMoveIn(UUID contractId, MoveInReadingsRequest request) {
@@ -143,21 +147,44 @@ public class MeterService {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
                     "Chỉ nhập chỉ số nhận phòng cho hợp đồng đang có hiệu lực");
         }
-        List<YearMonth> firstMonths = readings.firstPeriodMonths(contractId).stream().map(YearMonth::parse).toList();
-        recalculation.lockForPeriodData(contract, firstMonths);
-
-        Map<UUID, MoveInReadingsRequest.Item> wanted = validate(contract, request);
+        // Khóa cơ sở và các bản tính trước khi đọc thêm gì (thứ tự khóa của mọi đường tính lại). Quy tắc phát hành xét
+        // ở dưới, khi đã biết đồng hồ nào đổi mốc (lần gọi thứ hai không lấy khóa mới: cùng khóa, cùng thứ tự).
+        recalculation.lockForPeriodData(contract, List.of());
 
         Map<UUID, MeterReading> existing = new HashMap<>();
         readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_IN)
                 .forEach(r -> existing.put(r.getMeterId(), r));
+        Map<UUID, MoveInReadingsRequest.Item> wanted = validate(contract, request, existing);
+        Map<UUID, Meter> meterOf = new HashMap<>();
+        meters.findAllById(existing.keySet()).forEach(m -> meterOf.put(m.getId(), m));
+
+        // Bộ này chỉ quản lý đồng hồ đang dùng: lần đọc nhận phòng của đồng hồ đã ngừng không bao giờ bị xóa ở đây.
+        List<MeterReading> removed = existing.values().stream()
+                .filter(r -> !wanted.containsKey(r.getMeterId()))
+                .filter(r -> meterOf.containsKey(r.getMeterId()) && meterOf.get(r.getMeterId()).isActive())
+                .toList();
+        Set<UUID> touched = new HashSet<>();
+        removed.forEach(r -> touched.add(r.getMeterId()));
+        for (MoveInReadingsRequest.Item item : wanted.values()) {
+            MeterReading reading = existing.get(item.meterId());
+            if (reading == null || reading.getValue() != item.value().longValueExact()
+                    || !reading.getReadingDate().equals(item.readingDate())) {
+                touched.add(item.meterId());
+            }
+        }
+        if (touched.isEmpty()) {
+            return response(contract);
+        }
+        // Mốc đổi chỉ ở các đồng hồ này: bản tính phủ kỳ đầu của chúng đã phát hành thì chỉ quản trị (nhân viên: 403).
+        List<YearMonth> firstMonths = readings.firstPeriodMonthsOfMeters(contractId, touched).stream()
+                .map(YearMonth::parse).toList();
+        recalculation.lockForPeriodData(contract, firstMonths);
+
         List<UUID> orphanPhotos = new ArrayList<>();
-        for (MeterReading reading : existing.values()) {
-            if (!wanted.containsKey(reading.getMeterId())) {
-                readings.delete(reading);
-                if (reading.getPhotoFileId() != null) {
-                    orphanPhotos.add(reading.getPhotoFileId());
-                }
+        for (MeterReading reading : removed) {
+            readings.delete(reading);
+            if (reading.getPhotoFileId() != null) {
+                orphanPhotos.add(reading.getPhotoFileId());
             }
         }
         for (MoveInReadingsRequest.Item item : wanted.values()) {
@@ -171,19 +198,28 @@ public class MeterService {
         }
         readings.flush();
         // Mốc của kỳ đầu có thể đã đổi: tính lại lượng dùng, cờ của các lần đọc kỳ (R3; kỳ đã chốt cũng vậy, việc 10);
-        // chỉ số kỳ nhỏ hơn mốc mới thì 400 READING_DECREASED và cả giao dịch hủy. Rồi tính lại bản tính phủ kỳ đầu.
+        // chỉ số kỳ nhỏ hơn mốc mới thì 400 READING_DECREASED; bỏ mốc làm lượng dùng của lần đọc ở kỳ đã chốt thành
+        // null thì 409 MOVE_IN_READING_IN_USE; cả giao dịch hủy. Rồi tính lại bản tính phủ kỳ đầu.
         periodReadings.refreshAfterMoveIn(contractId);
         recalculation.afterPeriodDataChange(contract, firstMonths, List.of());
         // Bản ghi lần đọc đã xóa (khóa ngoại ảnh không còn vướng), giờ mới xóa ảnh của nó.
         orphanPhotos.forEach(files::deleteQuietly);
+        return response(contract);
+    }
 
-        List<MeterReadingResponse> result = readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_IN).stream()
-                .map(MeterReadingResponse::of).toList();
+    private MoveInReadingsResponse response(Contract contract) {
+        List<MeterReadingResponse> result = readings.findByContractIdAndKind(contract.getId(), ReadingKind.MOVE_IN)
+                .stream().map(MeterReadingResponse::of).toList();
         return new MoveInReadingsResponse(contract.getVersion(), result);
     }
 
-    /** Kiểm yêu cầu so với hợp đồng; trả các lần đọc muốn có, theo mã đồng hồ. */
-    private Map<UUID, MoveInReadingsRequest.Item> validate(Contract contract, MoveInReadingsRequest request) {
+    /**
+     * Kiểm yêu cầu so với hợp đồng; trả các lần đọc muốn có của đồng hồ đang dùng, theo mã đồng hồ. Đồng hồ đã ngừng
+     * của đúng phòng đó: nhận khi đúng như lần đọc nhận phòng đang lưu (không đổi gì, không có trong kết quả), khác đi
+     * (hay chưa có) thì 400 {@code METER_NOT_IN_UNIT}.
+     */
+    private Map<UUID, MoveInReadingsRequest.Item> validate(Contract contract, MoveInReadingsRequest request,
+            Map<UUID, MeterReading> existing) {
         LocalDate earliest = contract.getStartDate().minusDays(MOVE_IN_DAYS_BEFORE_START);
         LocalDate today = LocalDate.now(clock);
         Set<UUID> seen = new HashSet<>();
@@ -201,17 +237,32 @@ public class MeterService {
         }
         Map<UUID, Meter> found = new HashMap<>();
         meters.findAllById(wanted.keySet()).forEach(m -> found.put(m.getId(), m));
-        for (UUID meterId : wanted.keySet()) {
-            Meter meter = found.get(meterId);
+        Map<UUID, MoveInReadingsRequest.Item> active = new HashMap<>();
+        for (MoveInReadingsRequest.Item item : wanted.values()) {
+            Meter meter = found.get(item.meterId());
             if (meter == null) {
                 throw new DomainException(HttpStatus.NOT_FOUND, "METER_NOT_FOUND", "Không tìm thấy đồng hồ");
             }
-            if (!meter.getUnitId().equals(contract.getUnitId()) || !meter.isActive()) {
-                throw new DomainException(HttpStatus.BAD_REQUEST, "METER_NOT_IN_UNIT",
-                        "Đồng hồ không thuộc phòng của hợp đồng hoặc đã ngừng dùng");
+            if (!meter.getUnitId().equals(contract.getUnitId())) {
+                throw notInUnit();
+            }
+            if (meter.isActive()) {
+                active.put(item.meterId(), item);
+                continue;
+            }
+            MeterReading stored = existing.get(item.meterId());
+            if (stored == null || stored.getValue() != item.value().longValueExact()
+                    || !stored.getReadingDate().equals(item.readingDate())) {
+                throw notInUnit();
             }
         }
-        return wanted;
+        return active;
+    }
+
+    private static DomainException notInUnit() {
+        return new DomainException(HttpStatus.BAD_REQUEST, "METER_NOT_IN_UNIT",
+                "Đồng hồ không thuộc phòng của hợp đồng, hoặc đã ngừng dùng (mốc của đồng hồ đã ngừng chỉ gửi lại đúng như"
+                        + " đang lưu, không sửa được)");
     }
 
     /** Xin đường tải ảnh đồng hồ cho một lần đọc; ảnh báo xong sẽ thay ảnh cũ ({@link FileService}). */

@@ -473,4 +473,146 @@ class PeriodCloseApiTest extends IntegrationTestBase {
                 + "from contract_billing_state", String.class)).containsExactly(first + "|2026-10");
         assertThat(data.count("select count(*) from outbox_event")).isZero();
     }
+
+    // ---- Đợt sửa sau rà soát toàn nhánh: khoảng ngày và lượng dùng của dòng điện nước, Q-25 khi tính lại ----
+
+    /** Dòng điện nước của kỳ: "loại|số lượng|từ ngày|đến ngày|chỉ số đầu|chỉ số cuối", theo thứ tự. */
+    private List<String> utilityLines(UUID periodId) {
+        return jdbc.queryForList("""
+                select l.type || '|' || l.quantity || '|' || l.period_from || '|' || l.period_to || '|'
+                       || l.reading_from || '|' || l.reading_to
+                from receivable_line l join receivable r on r.id = l.receivable_id
+                where r.period_id = ? and l.type in ('ELECTRICITY', 'WATER') order by l.position""",
+                String.class, periodId);
+    }
+
+    /** Phòng P.104 có đồng hồ điện, hợp đồng bắt đầu 25/11/2026 (đúng ngày đọc kỳ 11) đã kích hoạt; trả {hợp đồng, đồng hồ}. */
+    private UUID[] contractStartingOnReadingDay() throws Exception {
+        electricityFee();
+        UUID unit = data.unit(propertyId, "P.104");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.draft(unit, tenantId, "2026-11-25", "2027-11-24", 6_000_000);
+        data.activate(contract);
+        return new UUID[] {contract, meter};
+    }
+
+    @Test void moveInReadOnTheReadingDayGivesAOneDayUtilityLine() throws Exception {
+        // Lần đọc nhận phòng và lần đọc kỳ cùng ngày 25/11: dòng điện từ 25/11 đến 25/11 (không phải 26/11–25/11).
+        UUID[] c = contractStartingOnReadingDay();
+        data.moveIn(c[0], c[1], 1000, "2026-11-25");
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        data.enter(p11, c[1], 1010, "2026-11-25");
+
+        data.close(p11, 0).andExpect(status().isOk()).andExpect(jsonPath("$.period.receivableCount").value(1));
+        assertThat(utilityLines(p11)).containsExactly("ELECTRICITY|10|2026-11-25|2026-11-25|1000|1010");
+    }
+
+    @Test void baselineDatedAfterTheReadingIsClampedToTheReadingDate() throws Exception {
+        // Lần đọc nhận phòng ghi ngày 27/11 (trong cửa sổ), lần đọc kỳ ghi 25/11: khoảng ngày kẹp về 25/11–25/11.
+        UUID[] c = contractStartingOnReadingDay();
+        data.moveIn(c[0], c[1], 1000, "2026-11-27");
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        data.enter(p11, c[1], 1010, "2026-11-25");
+
+        data.close(p11, 0).andExpect(status().isOk());
+        assertThat(utilityLines(p11)).containsExactly("ELECTRICITY|10|2026-11-25|2026-11-25|1000|1010");
+    }
+
+    @Test void closeBillsUsageImpliedByReadingsNotTheStoredUsage() throws Exception {
+        electricityFee();
+        waterFee();
+        UUID[] c = contractInPeriod11("", true, "2026-10");
+        // Lượng dùng đã lưu bị lệch (đua giữa hai lần nhập): điện lưu 70 thay vì 1.050 − 1.000 = 50. Nước ghi thay đồng
+        // hồ: cũ 100 → 103, mới 0 → 4, lượng dùng phải là 3 + 4 = 7, đã lưu 99.
+        jdbc.update("update meter_reading set usage = 70 where period_id = ? "
+                + "and meter_id in (select id from meter where type = 'ELECTRICITY')", c[1]);
+        jdbc.update("update meter_reading set replaced = true, old_final_value = 103, new_start_value = 0, value = 4, "
+                + "usage = 99 where period_id = ? and meter_id in (select id from meter where type = 'WATER')", c[1]);
+
+        data.close(c[1], 0).andExpect(status().isOk());
+        assertThat(lines(c[1])).containsExactly(
+                "RENT|1|6000000|6000000",
+                "ELECTRICITY|50|2000|100000",
+                "WATER|7|17000|119000");
+        assertThat(utilityLines(c[1])).containsExactly(
+                "ELECTRICITY|50|2026-10-26|2026-11-25|1000|1050",
+                "WATER|7|2026-10-26|2026-11-25|100|4");
+    }
+
+    @Test void readingBelowItsBaselineBlocksCloseAndRecalculation() throws Exception {
+        electricityFee();
+        waterFee();
+        UUID[] c = contractInPeriod11("", true, "2026-10");
+        String electricityOfP11 = "update meter_reading set value = ? where period_id = ? "
+                + "and meter_id in (select id from meter where type = 'ELECTRICITY')";
+        // Chỉ số điện kỳ 11 thành 990, nhỏ hơn mốc 1.000 (lượng dùng đã lưu vẫn 50).
+        jdbc.update(electricityOfP11, 990, c[1]);
+
+        data.close(c[1], 0)
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("PERIOD_NOT_READY"))
+           .andExpect(jsonPath("$.errors.length()").value(1))
+           .andExpect(jsonPath("$.errors[0].field").value("P.101"))
+           .andExpect(jsonPath("$.errors[0].message").value(containsString("nhỏ hơn mốc trước")));
+        assertThat(jdbc.queryForObject("select status from billing_period where id = ?", String.class, c[1]))
+                .isEqualTo("OPEN");
+        assertThat(data.count("select count(*) from receivable where period_id = ?", c[1])).isZero();
+
+        // Chốt được với chỉ số đúng; rồi chỉ số lại hỏng: tính lại từ chối, nêu mã phòng, không đổi gì.
+        jdbc.update(electricityOfP11, 1050, c[1]);
+        data.close(c[1], 0).andExpect(status().isOk());
+        UUID r11 = data.periodReceivableOf(c[0], c[1]);
+        jdbc.update(electricityOfP11, 990, c[1]);
+        mvc.perform(post("/v1/receivables/" + r11 + "/recalculate").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{}"))
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("READING_DECREASED"))
+           .andExpect(jsonPath("$.detail").value(containsString("P.101")));
+        assertThat(data.count("select calc_no from receivable where id = ?", r11)).isEqualTo(1);
+    }
+
+    private List<String> linesOf(UUID receivable) {
+        return jdbc.queryForList("""
+                select type || '|' || quantity || '|' || unit_price_vnd || '|' || amount_vnd || '|'
+                       || coalesce(period_from::text, '') || '|' || coalesce(period_to::text, '')
+                from receivable_line where receivable_id = ? order by position""", String.class, receivable);
+    }
+
+    @Test void recalculationAfterShorteningBeforeTheReadingDateKeepsUtilitiesAndFees() throws Exception {
+        // Trả sau, hạn ngày 28, phát hành ngày 27: tháng 11 thuộc kỳ 12 (hạn 28/12, phát hành 27/12), tháng 12 thuộc kỳ
+        // 01. Kỳ 12 chốt sớm (hôm nay 04/12) có tiền thuê tháng 11, điện kỳ 12, phí tháng 12; T = 30/11 nên rút ngắn về
+        // 20/12 (trước ngày đọc 25/12) được. Tính lại bản tính kỳ 12 không được bỏ điện và phí (Q-25 chỉ áp lúc chốt).
+        electricityFee();
+        monthlyFee("Phí dịch vụ", "FIXED", 1, 300_000);
+        UUID unit = data.unit(propertyId, "P.101");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.draftWith(unit, tenantId, "2026-11-01", "2027-04-30", 6_000_000,
+                "{\"kind\":\"FIXED_DAY\",\"dueDay\":28,\"timing\":\"POSTPAID\",\"issueDay\":27}");
+        data.activate(contract);
+        data.moveIn(contract, meter, 1000, "2026-11-01");
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        data.enter(p11, meter, 1050, "2026-11-25");
+        data.close(p11, 0).andExpect(status().isOk());
+        UUID p12 = data.openPeriod(propertyId, "2026-12");
+        data.periodReading(p12, meter, contract, 1080, 30L, "2026-12-04");
+        data.close(p12, 0).andExpect(status().isOk());
+        UUID r12 = data.periodReceivableOf(contract, p12);
+        assertThat(linesOf(r12)).containsExactly(
+                "RENT|1|6000000|6000000|2026-11-01|2026-11-30",
+                "ELECTRICITY|30|2000|60000|2026-11-26|2026-12-04",
+                "FIXED_FEE|1|300000|300000|2026-12-01|2026-12-31");
+
+        long version = data.count("select version from contract where id = ?", contract);
+        mvc.perform(post("/v1/contracts/" + contract + "/shorten").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON).content("{\"newEndDate\":\"2026-12-20\",\"version\":" + version + "}"))
+           .andExpect(status().isOk());
+
+        // Phí tháng 12 chia theo ngày đến ngày kết thúc mới: 300.000 × 20 ÷ 31 = 193.548; điện giữ nguyên.
+        assertThat(linesOf(r12)).containsExactly(
+                "RENT|1|6000000|6000000|2026-11-01|2026-11-30",
+                "ELECTRICITY|30|2000|60000|2026-11-26|2026-12-04",
+                "FIXED_FEE|1|300000|193548|2026-12-01|2026-12-20");
+        assertThat(data.count("select calc_no from receivable where id = ?", r12)).isEqualTo(2);
+        assertThat(data.count("select total_vnd from receivable where id = ?", r12)).isEqualTo(6_253_548);
+    }
 }

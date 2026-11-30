@@ -1,5 +1,6 @@
 package vn.bmy.leasing.service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.bmy.common.error.DomainException;
+import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.dto.PeriodDetailResponse;
 import vn.bmy.leasing.dto.PeriodMeterResponse;
 import vn.bmy.leasing.dto.PeriodResponse;
@@ -53,10 +55,11 @@ public class BillingPeriodService {
     private final ReadingService readingService;
     private final BillingPeriodEvents events;
     private final PropertyLock propertyLock;
+    private final Clock clock;
 
     public BillingPeriodService(BillingPeriodRepository periods, PropertyCopyRepository properties,
             PropertySettingsRepository settings, MeterReadingRepository readings, TenantRepository tenants,
-            ReadingService readingService, BillingPeriodEvents events, PropertyLock propertyLock) {
+            ReadingService readingService, BillingPeriodEvents events, PropertyLock propertyLock, Clock clock) {
         this.periods = periods;
         this.properties = properties;
         this.settings = settings;
@@ -65,6 +68,7 @@ public class BillingPeriodService {
         this.readingService = readingService;
         this.events = events;
         this.propertyLock = propertyLock;
+        this.clock = clock;
     }
 
     /** Các kỳ của cơ sở, mới trước. Cơ sở không có trong bản sao: 404 {@code PROPERTY_NOT_FOUND}. */
@@ -76,8 +80,11 @@ public class BillingPeriodService {
     }
 
     /**
-     * Mở tay kỳ {@code month}: chỉ được kỳ ngay sau kỳ mới nhất của cơ sở, hoặc kỳ bất kỳ nếu cơ sở chưa có kỳ nào.
-     * Ngày đọc là ngày đọc trong cài đặt của cơ sở (mặc định 25) của tháng đó. Đã có: 409 {@code PERIOD_EXISTS} (cả khi
+     * Mở tay kỳ {@code month}: chỉ được kỳ ngay sau kỳ mới nhất của cơ sở, hoặc kỳ bất kỳ nếu cơ sở chưa có kỳ nào;
+     * trong mọi trường hợp không sau tháng sau của tháng hiện tại theo bean {@link Clock} (400
+     * {@code VALIDATION_FAILED} nêu kỳ muộn nhất được mở; không có cận dưới), để một lần gõ nhầm không tạo kỳ mà việc
+     * định kỳ không bao giờ theo được. Ngày đọc là ngày đọc trong cài đặt của cơ sở (mặc định 25) của tháng đó. Đã
+     * có: 409 {@code PERIOD_EXISTS} (cả khi
      * hai người mở cùng lúc: ràng buộc {@code billing_period_month_uq}); nhảy cóc: 409 {@code PERIOD_NOT_NEXT}. Giữ
      * khóa cơ sở ({@link PropertyLock}) từ trước khi kiểm: hai người mở hai tháng khác nhau cho cơ sở chưa có kỳ nào
      * chạy lần lượt, người sau thấy kỳ của người trước.
@@ -85,6 +92,11 @@ public class BillingPeriodService {
     @Transactional
     public PeriodResponse open(UUID propertyId, YearMonth month) {
         requireProperty(propertyId);
+        YearMonth latestAllowed = YearMonth.now(clock).plusMonths(1);
+        if (month.isAfter(latestAllowed)) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Chỉ mở tay được kỳ đến " + latestAllowed.format(MONTH) + " (tháng sau của tháng hiện tại)");
+        }
         propertyLock.acquire(propertyId);
         if (periods.findByPropertyIdAndPeriodMonth(propertyId, month.toString()).isPresent()) {
             throw exists(month);

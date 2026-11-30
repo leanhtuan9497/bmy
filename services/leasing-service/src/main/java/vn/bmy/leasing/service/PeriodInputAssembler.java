@@ -2,17 +2,21 @@ package vn.bmy.leasing.service;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
 import org.springframework.stereotype.Component;
 
+import vn.bmy.common.error.DomainException;
+import vn.bmy.leasing.dto.UnitCopyResponse;
 import vn.bmy.leasing.entity.BillingPeriod;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractBillingState;
@@ -27,6 +31,7 @@ import vn.bmy.leasing.entity.MeterType;
 import vn.bmy.leasing.entity.PaymentSchedule;
 import vn.bmy.leasing.entity.PropertySettings;
 import vn.bmy.leasing.entity.Receivable;
+import vn.bmy.leasing.exception.ReadingBelowBaselineException;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.FeeItemRepository;
@@ -36,6 +41,7 @@ import vn.bmy.leasing.repository.MeterRepository;
 import vn.bmy.leasing.repository.OneOffChargeRepository;
 import vn.bmy.leasing.repository.PropertySettingsRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
+import vn.bmy.leasing.repository.UnitCopyRepository;
 import vn.bmy.leasing.service.PeriodInput.FeeCharge;
 import vn.bmy.leasing.service.PeriodInput.MeterUsage;
 import vn.bmy.leasing.service.PeriodInput.OneOff;
@@ -46,12 +52,16 @@ import vn.bmy.leasing.service.PeriodInput.OneOff;
  * gọi, không ghi gì.
  *
  * <ul>
- *   <li>T: {@code period_to} lớn nhất của dòng {@code RENT}; con trỏ phí: {@code contract_billing_state}.</li>
+ *   <li>T: {@code period_to} lớn nhất của dòng {@code RENT} (cả khi tính lại, phán quyết R6); con trỏ phí:
+ *       {@code contract_billing_state} (tính lại: {@code fees_through_before} của bản tính).</li>
  *   <li>Điện nước và khoản phát sinh chưa lên hóa đơn (Q-16, Q-21, Q-25): của các kỳ sau kỳ của bản tính
  *       {@code PERIOD} mới nhất của hợp đồng (chưa có thì mọi kỳ) đến hết kỳ đang tính.</li>
  *   <li>Đơn giá điện nước của kỳ P (Q-17): đơn giá hiệu lực tại ngày đọc của P, ghi đè của hợp đồng nếu có hiệu lực
  *       tại ngày đó, không thì của cơ sở. Khoản đã ngừng tại ngày đó, bị hợp đồng bỏ, hoặc chưa có giá: lần đọc đó
  *       không lên dòng nào.</li>
+ *   <li>Lượng dùng trên dòng điện nước tính lại từ chỉ số đã lưu và mốc hiện tại (không lấy {@code usage} đã lưu);
+ *       nhỏ hơn mốc: {@link ReadingBelowBaselineException}. Khoảng ngày: từ ngày sau ngày của mốc, kẹp không sau ngày
+ *       đọc, đến ngày đọc.</li>
  *   <li>Phí tháng: mọi khoản {@code FIXED}, {@code PER_HEAD} của cơ sở trừ khoản hợp đồng bỏ; số lượng của ghi đè nếu
  *       có; đơn giá tại một ngày = ghi đè hiệu lực tại ngày đó, không thì của cơ sở; null khi khoản đã ngừng.</li>
  *   <li>Số người = khách đứng tên + người ở cùng đang ghi trên hợp đồng.</li>
@@ -63,6 +73,8 @@ public class PeriodInputAssembler {
     /** Kỳ nhỏ hơn mọi mã kỳ thật: "chưa có kỳ nào lên hóa đơn". */
     private static final String BEFORE_ALL = "0000-00";
 
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
+
     private final ReceivableRepository receivables;
     private final ContractBillingStateRepository states;
     private final PropertySettingsRepository settings;
@@ -72,12 +84,13 @@ public class PeriodInputAssembler {
     private final OneOffChargeRepository oneOffs;
     private final FeeItemRepository feeItems;
     private final FeeRateRepository feeRates;
+    private final UnitCopyRepository units;
     private final ReadingService readingService;
 
     public PeriodInputAssembler(ReceivableRepository receivables, ContractBillingStateRepository states,
             PropertySettingsRepository settings, MeterReadingRepository readings, MeterRepository meters,
             BillingPeriodRepository periods, OneOffChargeRepository oneOffs, FeeItemRepository feeItems,
-            FeeRateRepository feeRates, ReadingService readingService) {
+            FeeRateRepository feeRates, UnitCopyRepository units, ReadingService readingService) {
         this.receivables = receivables;
         this.states = states;
         this.settings = settings;
@@ -87,6 +100,7 @@ public class PeriodInputAssembler {
         this.oneOffs = oneOffs;
         this.feeItems = feeItems;
         this.feeRates = feeRates;
+        this.units = units;
         this.readingService = readingService;
     }
 
@@ -101,16 +115,18 @@ public class PeriodInputAssembler {
     }
 
     /**
-     * Đầu vào để tính lại bản tính kỳ {@code receivable} của kỳ {@code period} (việc 10; phán quyết R1, R5; Q-08,
-     * Q-30): lịch đã lưu trong bản tính; con trỏ phí nó đã bắt đầu từ ({@code fees_through_before}); điện nước và khoản
-     * phát sinh của các kỳ sau bản tính kỳ đứng trước nó (kể cả bản đã hủy) đến hết kỳ của nó. T đưa vào là
-     * {@code rent_through_before}, nhưng người gọi bỏ các dòng tiền thuê bộ tính trả ra và giữ khoảng ngày đã lưu
-     * ({@link RecalculationService}). Dữ liệu còn lại (giá, phí, ghi đè, số người, ngày kết thúc) là dữ liệu hiện tại.
+     * Đầu vào để tính lại bản tính kỳ {@code receivable} của kỳ {@code period} (việc 10; phán quyết R1, R5, R6; Q-08,
+     * Q-25, Q-30): lịch đã lưu trong bản tính; con trỏ phí nó đã bắt đầu từ ({@code fees_through_before}); điện nước và
+     * khoản phát sinh của các kỳ sau bản tính kỳ đứng trước nó (kể cả bản đã hủy) đến hết kỳ của nó. T đưa vào là T
+     * **hiện tại** của hợp đồng ({@code rentCalculatedThrough}, không phải {@code rent_through_before}): dòng tiền thuê
+     * bộ tính trả ra là các tháng mới thu được từ T + 1 có kỳ được gán không sau kỳ của bản tính, người gọi nối chúng
+     * sau các khoảng ngày đã lưu ({@link RecalculationService}). Dữ liệu còn lại (giá, phí, ghi đè, số người, ngày kết
+     * thúc) là dữ liệu hiện tại.
      */
     public PeriodInput assembleAsOf(Contract contract, BillingPeriod period, Receivable receivable) {
         String billedThrough = Optional.ofNullable(receivables.lastPeriodBilledBefore(contract.getId(),
                 period.getPeriodMonth().toString())).orElse(BEFORE_ALL);
-        return assemble(contract, period, receivable.getSchedule(), receivable.getRentThroughBefore(),
+        return assemble(contract, period, receivable.getSchedule(), receivables.rentCalculatedThrough(contract.getId()),
                 receivable.getFeesThroughBefore(), billedThrough);
     }
 
@@ -122,7 +138,7 @@ public class PeriodInputAssembler {
         String through = period.getPeriodMonth().toString();
 
         Fees fees = new Fees(contract);
-        List<MeterUsage> utilities = utilities(contractId, billedThrough, through, fees);
+        List<MeterUsage> utilities = utilities(contract, billedThrough, through, fees);
         List<OneOff> charges = oneOffs.findBetween(contractId, billedThrough, through).stream()
                 .map(o -> new OneOff(o.getKind().name(), o.getDescription(), o.getAmountVnd())).toList();
 
@@ -132,8 +148,8 @@ public class PeriodInputAssembler {
     }
 
     /** Mỗi lần đọc kỳ chưa lên hóa đơn có lượng dùng và có khoản phí áp dụng: một {@link MeterUsage}. */
-    private List<MeterUsage> utilities(UUID contractId, String after, String through, Fees fees) {
-        List<MeterReading> list = readings.findPeriodReadingsBetween(contractId, after, through);
+    private List<MeterUsage> utilities(Contract contract, String after, String through, Fees fees) {
+        List<MeterReading> list = readings.findPeriodReadingsBetween(contract.getId(), after, through);
         if (list.isEmpty()) {
             return List.of();
         }
@@ -171,15 +187,37 @@ public class PeriodInputAssembler {
             }
             MeterReading reading = item.reading();
             // Lượng dùng có thì mốc có (ReadingService tính lượng dùng từ mốc và tính lại khi mốc đổi).
-            ReadingService.Baseline baseline = readingService.baseline(item.period(), contractId, reading.getMeterId())
-                    .orElseThrow(() -> new IllegalStateException("Lần đọc có lượng dùng mà không có mốc: "
-                            + reading.getId()));
+            ReadingService.Baseline baseline = readingService.baseline(item.period(), contract.getId(),
+                    reading.getMeterId()).orElseThrow(() -> new IllegalStateException(
+                            "Lần đọc có lượng dùng mà không có mốc: " + reading.getId()));
+            long usage = usage(contract, item.period(), item.meter(), reading, baseline);
+            LocalDate to = reading.getReadingDate();
+            // Mốc cùng ngày hay sau ngày đọc (nhận phòng đúng ngày đọc, lần đọc kỳ trước nhập muộn): kẹp về ngày đọc.
+            LocalDate from = baseline.date().plusDays(1).isAfter(to) ? to : baseline.date().plusDays(1);
             result.add(new MeterUsage(item.period().getPeriodMonth(), reading.getMeterId(), item.meter().getType(),
-                    fee.get().getName(), fee.get().getKind(), baseline.value(), reading.getValue(),
-                    reading.getUsage(), rate.getUnitPriceVnd(), rate.getTiers(), baseline.date().plusDays(1),
-                    reading.getReadingDate()));
+                    fee.get().getName(), fee.get().getKind(), baseline.value(), reading.getValue(), usage,
+                    rate.getUnitPriceVnd(), rate.getTiers(), from, to));
         }
         return result;
+    }
+
+    /**
+     * Lượng dùng tính từ chỉ số đã lưu và mốc hiện tại ({@link ReadingService#usage}, cùng quy tắc với lúc nhập, kể cả
+     * thay đồng hồ), không lấy {@code usage} đã lưu: số lượng trên hóa đơn luôn khớp hai chỉ số in trên nó, kể cả khi
+     * {@code usage} đã lưu lệch (đua giữa các lần nhập). Chỉ số nhỏ hơn mốc: {@link ReadingBelowBaselineException}.
+     */
+    private long usage(Contract contract, BillingPeriod period, Meter meter, MeterReading reading,
+            ReadingService.Baseline baseline) {
+        try {
+            Long usage = ReadingService.usage(Optional.of(baseline), reading.getValue(), reading.getOldFinalValue(),
+                    reading.getNewStartValue());
+            return Objects.requireNonNull(usage);
+        } catch (DomainException e) {
+            String unitCode = units.findById(contract.getUnitId()).map(UnitCopyResponse::code).orElse(null);
+            String what = meter.getType() == MeterType.ELECTRICITY ? "điện" : "nước";
+            throw new ReadingBelowBaselineException(unitCode, "Chỉ số " + what + " kỳ "
+                    + period.getPeriodMonth().format(MONTH) + " nhỏ hơn mốc trước");
+        }
     }
 
     /** Khoản phí của cơ sở, đơn giá của chúng và ghi đè của hợp đồng (Q-15, Q-17). */

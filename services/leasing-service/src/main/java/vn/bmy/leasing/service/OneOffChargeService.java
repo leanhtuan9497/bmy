@@ -31,10 +31,11 @@ import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
- * Khoản phát sinh của hợp đồng theo kỳ (Q-21). Thêm: luôn gắn vào kỳ {@code OPEN} mới nhất của cơ sở (muốn đưa vào kỳ
- * đã chốt thì sửa khoản đã có của kỳ đó). Sửa, xóa: kỳ còn mở thì được; kỳ đã chốt thì theo quy tắc tính lại
- * ({@link #lockForEdit}, nơi duy nhất kiểm) và bản tính phủ kỳ đó được tự tính lại (việc 10, Q-30). Khoản phát sinh
- * không đổi dòng hợp đồng, không có sự kiện riêng (lên bản tính kỳ).
+ * Khoản phát sinh của hợp đồng theo kỳ (Q-21). Thêm: không kèm {@code periodId} thì gắn vào kỳ {@code OPEN} mới nhất
+ * của cơ sở; kèm {@code periodId} thì vào đúng kỳ đó ({@link #addToPeriod}), kể cả kỳ đã chốt ("muốn đưa vào kỳ đã chốt
+ * thì tính lại bản tính kỳ đó": quy tắc phát hành, rồi bản tính kỳ đó tự tính lại). Sửa, xóa: kỳ còn mở thì được; kỳ đã
+ * chốt thì theo quy tắc tính lại ({@link #lockForEdit}) và bản tính phủ kỳ đó được tự tính lại (việc 10, Q-30). Khoản
+ * phát sinh không đổi dòng hợp đồng, không có sự kiện riêng (lên bản tính kỳ).
  */
 @Service
 public class OneOffChargeService {
@@ -60,9 +61,10 @@ public class OneOffChargeService {
     }
 
     /**
-     * Thêm vào kỳ {@code OPEN} mới nhất của cơ sở của hợp đồng. Hợp đồng không có: 404 {@code CONTRACT_NOT_FOUND};
-     * không {@code ACTIVE}: 409 {@code CONTRACT_NOT_ACTIVE}; cơ sở không có kỳ mở: 409 {@code NO_OPEN_PERIOD}.
-     * Giá trị sai: 400 {@code VALIDATION_FAILED}. Kỳ giữ khóa chia sẻ tới hết giao dịch để chốt kỳ chạy lần lượt.
+     * Thêm khoản phát sinh. Có {@code periodId}: vào đúng kỳ đó, kể cả kỳ đã chốt ({@link #addToPeriod}). Không có:
+     * vào kỳ {@code OPEN} mới nhất của cơ sở của hợp đồng. Hợp đồng không có: 404 {@code CONTRACT_NOT_FOUND}; không
+     * {@code ACTIVE}: 409 {@code CONTRACT_NOT_ACTIVE}; cơ sở không có kỳ mở: 409 {@code NO_OPEN_PERIOD}. Giá trị sai:
+     * 400 {@code VALIDATION_FAILED}. Kỳ giữ khóa chia sẻ tới hết giao dịch để chốt kỳ chạy lần lượt.
      */
     @Transactional
     public OneOffChargeResponse add(UUID contractId, OneOffChargeRequest request) {

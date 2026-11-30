@@ -317,8 +317,8 @@ class SettlementPreviewApiTest extends IntegrationTestBase {
            .andExpect(status().isOk())
            .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("HANDOVER_NOT_LOCKED",
                    "MOVE_OUT_READING_MISSING", "PERIOD_RECEIVABLE_NOT_ISSUED", "OPEN_PERIOD_HAS_READING")))
-           .andExpect(jsonPath("$.blockers[1].message").value(org.hamcrest.Matchers.containsString("ELECTRICITY")))
-           .andExpect(jsonPath("$.blockers[1].message").value(org.hamcrest.Matchers.containsString("WATER")))
+           .andExpect(jsonPath("$.blockers[1].message").value("Thiếu chỉ số trả phòng của đồng hồ: điện ELECTRICITY, "
+                   + "nước WATER"))
            .andExpect(jsonPath("$.blockers[3].message").value(org.hamcrest.Matchers.containsString("12/2026")));
 
         // Biên bản nháp vẫn chặn; phát hành bản tính kỳ 11 thì hết chặn đó.
@@ -332,6 +332,130 @@ class SettlementPreviewApiTest extends IntegrationTestBase {
         preview(room.contract())
            .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("HANDOVER_NOT_LOCKED",
                    "MOVE_OUT_READING_MISSING", "OPEN_PERIOD_HAS_READING")));
+    }
+
+    private UUID openPeriod(String month, String readingDate) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into billing_period (id, property_id, period_month, reading_date, status, version,
+                                            created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, cast(? as date), 'OPEN', 0, now(), 't', now(), 't')""", id, property, month,
+                readingDate);
+        return id;
+    }
+
+    @Test void openPeriodReadingBlocksOnlyUpToMoveOutDate() throws Exception {
+        Room p201 = p201();
+        UUID p12 = openPeriod("2026-12", "2026-12-25");
+        UUID reading = data.periodReading(p12, p201.electricity(), p201.contract(), 5_480, 40L, "2026-12-01");
+        // Đọc ngày X + 1: không chặn.
+        preview(p201.contract()).andExpect(jsonPath("$.blockers.length()").value(0));
+        // Đọc đúng ngày X: chặn.
+        jdbc.update("update meter_reading set reading_date = '2026-11-30' where id = ?", reading);
+        preview(p201.contract())
+           .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("OPEN_PERIOD_HAS_READING")));
+    }
+
+    @Test void previewIncludesOneOffOfOpenPeriod() throws Exception {
+        Room room = active("P.207", false);
+        UUID p11 = openPeriod("2026-11", "2026-11-25");
+        addOneOff(room.contract(), "Thay bóng đèn", 50_000);
+        notice(room.contract(), "2026-11-30");
+        UUID p10 = data.closedPeriod(property, "2026-10", "2026-10-25");
+        data.markIssued(data.periodReceivable(room.contract(), p10, "2026-11-01", "2026-11-30", 6_000_000,
+                "2026-10-26", "2026-11-05"));
+        data.feesChargedThrough(room.contract(), "2026-11");
+        assertThat(p11).isNotNull();
+
+        preview(room.contract())
+           .andExpect(jsonPath("$.lines.length()").value(1))
+           .andExpect(jsonPath("$.lines[0].type").value("ONE_OFF"))
+           .andExpect(jsonPath("$.lines[0].description").value("Thay bóng đèn"))
+           .andExpect(jsonPath("$.totalVnd").value(50_000));
+    }
+
+    private void addOneOff(UUID contract, String description, long amount) throws Exception {
+        mvc.perform(post("/v1/contracts/" + contract + "/one-off-charges").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"kind\":\"ONE_OFF\",\"description\":\"" + description + "\",\"amountVnd\":" + amount + "}"))
+           .andExpect(status().isCreated());
+    }
+
+    @Test void handoverItemOfAnotherContractIs400() throws Exception {
+        Room mine = active("P.208", false);
+        Room other = active("P.209", false);
+        notice(mine.contract(), "2026-12-10");
+        notice(other.contract(), "2026-12-10");
+        String handover = checkOut(other.contract(), "2026-12-04");
+        UUID item = UUID.randomUUID();
+        jdbc.update("""
+                insert into handover_item (id, handover_id, position, name, quantity, created_at, created_by,
+                                           updated_at, updated_by)
+                values (?, ?::uuid, 0, 'Rèm cửa', 1, now(), 't', now(), 't')""", item, handover);
+        expect(addLine(mine.contract(), """
+                {"type":"DAMAGE","description":"Rèm cửa","amountVnd":1000,"handoverItemId":"%s"}"""
+                .formatted(item)), 400, "SETTLEMENT_LINE_INVALID");
+    }
+
+    @Test void amountIsBounded() throws Exception {
+        Room room = active("P.210", false);
+        notice(room.contract(), "2026-12-10");
+        expect(addLine(room.contract(), """
+                {"type":"DAMAGE","description":"Rèm cửa","amountVnd":1000000000001}"""), 400, "VALIDATION_FAILED");
+        expect(addLine(room.contract(), """
+                {"type":"REFUND","description":"Hoàn","amountVnd":-1000000000001,"reason":"x"}"""),
+                400, "VALIDATION_FAILED");
+    }
+
+    /** R5(a) qua API: hai dòng tiền thuê đã lưu trong cùng tháng 12 (giá đổi giữa tháng), gợi ý theo giá từng dòng. */
+    @Test void refundHintUsesEachStoredRentLine() throws Exception {
+        Room room = active("P.211", false);
+        notice(room.contract(), "2026-12-20");
+        UUID p11 = data.closedPeriod(property, "2026-11", "2026-11-25");
+        UUID r11 = data.periodReceivable(room.contract(), p11, "2026-12-01", "2026-12-15", 6_000_000,
+                "2026-11-26", "2026-12-05");
+        jdbc.update("""
+                insert into receivable_line (id, receivable_id, contract_id, position, type, description, quantity,
+                                             unit_price_vnd, amount_vnd, period_from, period_to,
+                                             created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 1, 'RENT', 'Tiền thuê', 1, 6300000, 3251613, date '2026-12-16', date '2026-12-31',
+                        now(), 't', now(), 't')""", UUID.randomUUID(), r11, room.contract());
+        data.markIssued(r11);
+        data.feesChargedThrough(room.contract(), "2026-12");
+
+        // 21–31/12: 11 ngày theo giá 6.300.000 của dòng thứ hai = 2.235.484.
+        preview(room.contract())
+           .andExpect(jsonPath("$.refundHint.paidThrough").value("2026-12-31"))
+           .andExpect(jsonPath("$.refundHint.unusedDays").value(11))
+           .andExpect(jsonPath("$.refundHint.suggestedRefundVnd").value(2_235_484));
+    }
+
+    /** R6: chuỗi chỉ số đứt, chỉ số trả phòng thấp hơn mốc, thiếu giá tại ngày ra: điều kiện chặn, không lỗi 4xx/5xx. */
+    @Test void readingProblemsAreBlockers() throws Exception {
+        Room p201 = p201();
+        UUID p12 = data.closedPeriod(property, "2026-12", "2026-11-29");
+        UUID odd = data.periodReading(p12, p201.electricity(), p201.contract(), 5_450, null, "2026-11-29");
+        preview(p201.contract())
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("READING_CHAIN_BROKEN")))
+           .andExpect(jsonPath("$.lines.length()").value(0))
+           .andExpect(jsonPath("$.totalVnd").value(0));
+        jdbc.update("delete from meter_reading where id = ?", odd);
+
+        jdbc.update("update meter_reading set value = 5400 where meter_id = ? and kind = 'MOVE_OUT'",
+                p201.electricity());
+        preview(p201.contract())
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("READING_ORDER_INVALID")));
+        jdbc.update("update meter_reading set value = 5475 where meter_id = ? and kind = 'MOVE_OUT'",
+                p201.electricity());
+
+        jdbc.update("update fee_item set ended_on = '2026-11-28' where property_id = ? and meter_type = 'WATER'",
+                property);
+        preview(p201.contract())
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains(
+                   "RATE_MISSING_AT_MOVE_OUT")));
     }
 
     @Test void previewWritesNothing() throws Exception {

@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,4 +23,9 @@ public interface SettlementLineRepository extends JpaRepository<SettlementLine, 
     /** Hợp đồng của dòng, đọc giá trị (không nạp thực thể, để khóa hợp đồng trước). */
     @Query("select l.contractId from SettlementLine l where l.id = :id")
     Optional<UUID> findContractId(@Param("id") UUID id);
+
+    /** Xóa mọi dòng nhập tay của hợp đồng (hủy báo trả, phán quyết R7); gọi dưới khóa dòng hợp đồng. */
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("delete from SettlementLine l where l.contractId = :contractId")
+    int deleteByContractId(@Param("contractId") UUID contractId);
 }

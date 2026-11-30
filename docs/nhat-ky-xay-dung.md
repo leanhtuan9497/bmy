@@ -1119,3 +1119,59 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 - Khi một lần đọc kỳ ở giữa bị bỏ vì khoản phí ngừng rồi có lại, chuỗi đoạn bị đứt và xem trước sẽ báo lỗi 500. Trường hợp này hiếm.
 - Một kỳ đã chốt không có lần đọc nào của hợp đồng làm mốc của kỳ sau rơi về lần đọc nhận phòng (quy tắc của 2c). Khi đó bộ tính phát hiện chuỗi đứt thay vì tính trùng.
 - `OneOffChargeService` vẫn chỉ nhận hợp đồng `ACTIVE`, nên chưa thêm được khoản phát sinh cho hợp đồng đã báo trả. Dòng nhập tay `ADJUSTMENT` thay được cho việc này.
+
+*Ghi chú thêm ở việc 7:* quyết định 7 ở trên ("dòng nhập tay ở lại khi hủy báo trả") đã được thay bằng phán quyết R7: hủy báo trả xóa mọi dòng nhập tay. Hai mục "còn treo" về chuỗi đứt gây lỗi 500 đã xử lý ở việc 7 (điều kiện chặn `READING_CHAIN_BROKEN`).
+
+## Kế hoạch 2d, việc 7: chốt quyết toán, trả phòng về lịch trống, tính lại quyết toán (2026-11-30)
+
+**Đã làm:**
+- `V18__settlement_close.sql`:
+  - `receivable.periods_billed_through_before` (kỳ đã lên hóa đơn lúc chốt).
+  - Ràng buộc con trỏ của V10 đổi thành `receivable_pointers_kind_ck`, cho cả `PERIOD` lẫn `SETTLEMENT`.
+  - `one_off_charge.settlement_receivable_id` (quyết toán nào đã thu khoản này).
+- `POST /v1/contracts/{id}/settlement/close` `{version}` (`SettlementService.close`), một giao dịch:
+  - Khóa hợp đồng (`findForUpdate`, lần nạp đầu) → `unit_copy` → `PropertyLock` → các bản tính. Biên bản đọc không khóa.
+  - Dưới khóa, gom lại và kiểm lại mọi điều kiện chặn. Còn điều kiện nào: 409 `SETTLEMENT_NOT_READY` với `errors[{code, message}]` (`SettlementNotReadyException`, `SettlementNotReadyHandler`).
+  - Lưu bản tính `SETTLEMENT` (`Receivable.settlement`) với ba con trỏ trước, kể cả khi không có dòng nào; bản tính này không bao giờ thành "hủy".
+  - Đánh dấu các khoản phát sinh đã thu; con trỏ phí sang tháng chứa X; dòng lịch `[start, X]`; hợp đồng `DEPOSIT_PENDING`.
+  - Phát `ContractUpserted` rồi `ReceivableCalculated` (`kind SETTLEMENT`, phiên bản 1).
+- Phán quyết R6 mở rộng: `SettlementInputAssembler` trả `Assembly(input, problems, pointers, oneOffIds)` thay vì ném lỗi. Ba vấn đề mới thành điều kiện chặn của xem trước và 409 khi chốt: `READING_ORDER_INVALID` (chỉ số nhỏ hơn mốc; trước đây 400), `RATE_MISSING_AT_MOVE_OUT` (đoạn cuối có lượng dùng mà không có đơn giá tại X; trước đây đoạn bị bỏ lặng lẽ), `READING_CHAIN_BROKEN` (trước đây 500). `SettlementCalculator.chainProblem` là bản không ném của chốt chặn cũ, chốt chặn vẫn giữ.
+- Tính lại quyết toán (`RecalculationService.recalculateSettlement`, thay 409 `RECEIVABLE_KIND_NOT_SUPPORTED`):
+  - Chỉ ADMIN, bắt buộc lý do.
+  - Dựng lại bằng `SettlementInputAssembler.reassemble` từ ba con trỏ đã lưu, đúng các khoản phát sinh đã thu, dòng nhập tay hiện tại.
+  - Đường tự tính lại vẫn bỏ qua quyết toán.
+  - Dòng nhập tay sau khi chốt: chỉ ADMIN (STAFF 403), bản tính quyết toán bị đánh dấu `needs_recalc` (`flagSettlement`).
+- `MeterService.replaceMoveOutOfHandover` khóa dòng hợp đồng sau biên bản (H → C). Hợp đồng không còn `NOTICE_GIVEN` thì 409 `CONTRACT_NOT_NOTICE_GIVEN`. Việc này đóng lỗ ghi lệch giữa đường chỉ số nhận phòng và đường chỉ số trả phòng (minor (1) để lại của việc 4).
+- Phán quyết R7: `MoveOutService.cancelNotice` xóa mọi dòng nhập tay dưới khóa hợp đồng. `requireOpenNotice` xét "quyết toán đã chốt" trước trạng thái, nên sửa, hủy báo trả sau khi chốt trả `SETTLEMENT_CLOSED`.
+- `OneOffChargeService`: sửa, xóa khoản đã lên quyết toán: 409 `SETTLEMENT_CLOSED`.
+- Lặt vặt theo rà soát việc 6:
+  - `amountVnd` của dòng nhập tay giới hạn ±1.000.000.000.000.
+  - Tổng của bộ tính và của `Receivable` cộng bằng `addExact`.
+  - Test kiểm nguyên văn câu tiếng Việt của `MOVE_OUT_READING_MISSING`.
+  - Thêm test: biên `OPEN_PERIOD_HAS_READING`, khoản phát sinh của kỳ mở trong xem trước, hạng mục của hợp đồng khác, R5(a) qua API.
+- Tài liệu:
+  - Bản thiết kế 8.5 bước 4: điều kiện chặn mới, đánh dấu khoản phát sinh, dòng nhập tay sau khi chốt, R7 (đều ghi là đề xuất).
+  - `docs/nghiep-vu/06`: các điều trên. Sửa câu mâu thuẫn về lý do của bồi thường: bồi thường không bắt buộc lý do, ba loại kia bắt buộc.
+  - `docs/man-hinh/13-settlement.md`: thao tác chốt và tính lại, quyền sửa dòng sau khi chốt, ba điều kiện chặn mới. Câu "Tài chính hoàn thêm phần này cùng với cọc" được ghi là đề xuất.
+  - `docs/dich-vu/leasing-service.md`: mục mới "Chốt quyết toán và tính lại quyết toán", sửa mục việc 6 và mục "Tính lại", migration, cấu trúc mã, số test.
+
+**Cách chạy và kiểm:** test viết trước.
+- Đỏ: `SettlementCloseApiTest` 18/18 hỏng (404, chưa có đường chốt). `RecalculationApiTest` hỏng 2 (404 ở bước chốt). `SettlementPreviewApiTest` hỏng 2. `HandoverReadingsApiTest.moveInAndMoveOutWritesDoNotSkew` hỏng: cả hai lần ghi cùng được.
+- Xanh:
+  - `SettlementCloseApiTest` 18, `SettlementPreviewApiTest` 15, `RecalculationApiTest` 11, `HandoverReadingsApiTest` 17, `MoveOutNoticeApiTest` 17.
+  - `SettlementRaceTest` 3: chạy 5 lần liên tiếp, đều xanh. Các test đua cũ (`PeriodCloseRaceTest`, `ActivationRaceTest`) vẫn xanh.
+- Kiểm ngược: bỏ `PropertyLock.acquire` khỏi chốt thì `settlementRacingPeriodCloseBillsEachAmountOnce` đỏ (tiền thuê hoặc khoản phát sinh bị thu hai lần). Trả lại thì xanh.
+- `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 511 test (481 + 30).
+
+**Quyết định:**
+1. Dòng nhập tay sau khi chốt làm theo kế hoạch (ADMIN sửa được, STAFF 403). Không đóng băng hẳn. Hợp đồng không còn `DEPOSIT_PENDING` (sau này `ENDED`) thì 409 `SETTLEMENT_CLOSED`.
+2. Chốt hai lần: phiên bản cũ thì 409 `CONCURRENT_UPDATE`; phiên bản mới thì 409 `SETTLEMENT_CLOSED` (xét trước trạng thái).
+3. Tính lại quyết toán dùng lại tiền thuê T + 1…X từ con trỏ đã lưu thay vì áp giá lại từng dòng đã lưu. Hai cách ra cùng khoảng ngày, vì lịch và ngày ra không đổi được sau khi chốt. Tính lại ngay sau khi chốt cho kết quả giống hệt: không ghi, `calcNo` giữ 1, không sự kiện (quy tắc "giống hệt" của Q-30).
+4. Khoản phát sinh: chốt ghi dấu lên dòng khoản. Lần sửa khoản của kỳ mở chạy song song (đường này không khóa hợp đồng) gặp `@Version` và nhận 409. Không thêm khóa mới.
+5. `RATE_MISSING_AT_MOVE_OUT` chỉ khi cơ sở có khoản tính theo đồng hồ đó mà hợp đồng không bỏ. Hợp đồng bỏ khoản (`EXCLUDED`) hay cơ sở không có khoản: không thu, không chặn.
+6. Có vấn đề về chỉ số thì xem trước trả 200 với dòng rỗng, tổng 0, kèm điều kiện chặn; không tính một phần.
+
+**Còn treo:**
+- Các điều kiện chặn `READING_ORDER_INVALID`, `RATE_MISSING_AT_MOVE_OUT`, `READING_CHAIN_BROKEN` và phán quyết R7 là đề xuất của nhóm xây; chủ dự án chưa duyệt.
+- Bản tính kỳ bị Tài chính hủy (`VOIDED`) vẫn tính là "chưa phát hành" cho điều kiện `PERIOD_RECEIVABLE_NOT_ISSUED`; giữ nguyên, để chủ dự án hoặc kế hoạch 3 quyết.
+- Nhập chỉ số kỳ mở (không khóa hợp đồng) chạy song song với chốt quyết toán vẫn có một cửa sổ hẹp: lần đọc mới của kỳ mở (ngày đọc không sau X) có thể ghi vào sau khi chốt đã kiểm. Kỳ đó chốt sau không thu hợp đồng nữa, nhưng tính lại quyết toán sau khi kỳ đó chốt sẽ thấy lần đọc ấy. Không thêm khóa (luật "không thêm khóa").

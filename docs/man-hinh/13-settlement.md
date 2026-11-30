@@ -36,8 +36,10 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 
 | Thao tác | Điều kiện được làm | Hệ thống làm gì | Ai được làm |
 |---|---|---|---|
-| Thêm khoản phát sinh, chốt quyết toán | Quyết toán chưa chốt (trạng thái này chưa vẽ) | Xem "Quy tắc và kiểm tra" | ADMIN, STAFF |
-| Thêm, sửa, xóa dòng nhập tay (bồi thường, hoàn, phạt, điều chỉnh) | Hợp đồng đã báo trả, quyết toán chưa chốt | `POST /api/leasing/v1/contracts/{id}/settlement/lines`, `PUT`/`DELETE /api/leasing/v1/settlement-lines/{id}` (kế hoạch 2d việc 6). "Thêm dòng hoàn" điền sẵn số âm của gợi ý hoàn, sửa được | ADMIN, STAFF |
+| Thêm khoản phát sinh | Quyết toán chưa chốt (trạng thái này chưa vẽ) | Xem "Quy tắc và kiểm tra" | ADMIN, STAFF |
+| Chốt quyết toán | Hợp đồng đã báo trả, `blockers` rỗng (trạng thái này chưa vẽ) | `POST /api/leasing/v1/contracts/{id}/settlement/close` `{version}` (kế hoạch 2d việc 7): kiểm lại mọi điều kiện chặn; còn thì 409 `SETTLEMENT_NOT_READY` kèm `errors[{code, message}]` (hiện từng dòng như `blockers`). Được: trả hợp đồng ở trạng thái "chờ xử lý cọc" và `settlement{receivableId, totalVnd, lines}`; màn chuyển sang trạng thái đã chốt | ADMIN, STAFF |
+| Thêm, sửa, xóa dòng nhập tay (bồi thường, hoàn, phạt, điều chỉnh) | Hợp đồng đã báo trả, quyết toán chưa chốt. Sau khi chốt (hợp đồng chờ xử lý cọc): chỉ quản trị, rồi tính lại quyết toán | `POST /api/leasing/v1/contracts/{id}/settlement/lines`, `PUT`/`DELETE /api/leasing/v1/settlement-lines/{id}` (kế hoạch 2d việc 6). "Thêm dòng hoàn" điền sẵn số âm của gợi ý hoàn, sửa được. Sau khi chốt, bản tính quyết toán bị đánh dấu "cần tính lại" | ADMIN, STAFF; sau khi chốt chỉ ADMIN |
+| Tính lại quyết toán | Quyết toán đã chốt; bắt buộc lý do | `POST /api/leasing/v1/receivables/{id}/recalculate` `{reason}` (kế hoạch 2d việc 7). Khác trước thì số lần tính tăng một và Tài chính nhận bản mới | Chỉ ADMIN |
 | Xem hóa đơn cuối | Quyết toán đã chốt | Mở Chi tiết hóa đơn | ADMIN, STAFF |
 | Ghi nhận đã hoàn cọc | Hợp đồng chờ xử lý cọc; cọc còn dư sau khi trừ | Tài chính ghi biến động hoàn cọc và bút toán, phát sự kiện "cọc đã xử lý xong"; Cho thuê chuyển hợp đồng sang đã kết thúc | ADMIN, STAFF |
 | Ghi nhận khách đã đóng | Cọc không đủ (trạng thái này chỉ có dòng chú thích) | Tài chính ghi thanh toán phần thiếu, rồi như trên | ADMIN, STAFF |
@@ -49,14 +51,18 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 - Cho thuê tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, bồi thường nhập tay (mục 8.5, bước 3).
 - Điện nước của quyết toán chia theo kỳ: mỗi kỳ đã đọc mà chưa lên hóa đơn là một nhóm dòng riêng; đoạn từ lần đọc gần nhất đến chỉ số ngày ra là một nhóm riêng. Bậc thang tính riêng cho từng nhóm với ngưỡng đầy đủ, không cộng dồn lượng dùng giữa các nhóm và không chia ngưỡng theo ngày (quyết định Q-16 trong `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`, chủ dự án duyệt 29/11/2026; mục 8.2). Khoản một giá (nước) cũng tách dòng theo nhóm, tổng tiền không đổi.
 - Tổng còn phải trả bằng tổng mọi dòng; số điện không được tính lại trên tổng lượng dùng của cả khoảng.
-- Dòng nhập tay: bồi thường và phạt là số dương; hoàn là số âm; điều chỉnh khác 0. Hoàn, phạt, điều chỉnh bắt buộc lý do. Bồi thường có thể gắn một hạng mục của biên bản. Sai thì báo lỗi 400 `SETTLEMENT_LINE_INVALID`. Quyết toán đã chốt thì báo 409 `SETTLEMENT_CLOSED`.
-- Tổng có thể âm, ví dụ khi đã thêm dòng hoàn. Khi đó Tài chính hoàn thêm phần này cùng với cọc.
+- Dòng nhập tay: bồi thường và phạt là số dương; hoàn là số âm; điều chỉnh khác 0. Hoàn, phạt, điều chỉnh bắt buộc lý do. Bồi thường có thể gắn một hạng mục của biên bản. Sai thì báo lỗi 400 `SETTLEMENT_LINE_INVALID`. Số tiền mỗi dòng tối đa ±1.000.000.000.000 ₫ (400 `VALIDATION_FAILED`). Quyết toán đã chốt: nhân viên nhận 403 `FORBIDDEN`, quản trị sửa được (hợp đồng đang chờ xử lý cọc); hợp đồng đã kết thúc thì 409 `SETTLEMENT_CLOSED`. Hủy báo trả xóa mọi dòng nhập tay (đề xuất, phán quyết R7).
+- Tổng có thể âm, ví dụ khi đã thêm dòng hoàn. Khi đó Tài chính hoàn thêm phần này cùng với cọc (đề xuất; cách Tài chính xử lý tổng âm chốt ở kế hoạch 3).
 - Nút chốt chỉ bật khi `blockers` rỗng. Mỗi điều kiện chặn hiện một dòng, theo đúng `message`:
   - `HANDOVER_NOT_LOCKED`: chưa có biên bản trả phòng đã khóa.
   - `MOVE_OUT_READING_MISSING`: thiếu chỉ số trả phòng của một đồng hồ.
   - `PERIOD_RECEIVABLE_NOT_ISSUED`: còn hóa đơn kỳ chưa phát hành.
   - `OPEN_PERIOD_HAS_READING`: kỳ đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra, phải chốt kỳ đó trước.
-- Khi chốt, trong cùng một giao dịch: Cho thuê đóng dòng lịch ở ngày ra, chuyển hợp đồng sang "chờ xử lý cọc", phát sự kiện "quyết toán trả phòng đã chốt". Phòng trống từ hôm sau, không chờ hoàn cọc (mục 8.5, bước 4).
+  - `READING_ORDER_INVALID`: chỉ số trả phòng (hay chỉ số kỳ chưa lên hóa đơn) nhỏ hơn mốc trước (kế hoạch 2d việc 7, đề xuất).
+  - `RATE_MISSING_AT_MOVE_OUT`: đoạn cuối có lượng dùng mà chưa có đơn giá tại ngày ra (việc 7, đề xuất).
+  - `READING_CHAIN_BROKEN`: chỉ số của một đồng hồ không nối liền giữa các kỳ chưa lên hóa đơn và đoạn cuối (việc 7, phán quyết R6, đề xuất).
+  - Khi có một trong ba mã cuối, màn không có dòng nào (tổng 0) vì không tính được; sửa chỉ số hoặc đơn giá rồi xem lại.
+- Khi chốt, trong cùng một giao dịch: Cho thuê lưu bản tính quyết toán (kể cả khi không có dòng nào, tổng 0), đóng dòng lịch ở ngày ra, chuyển hợp đồng sang "chờ xử lý cọc", phát sự kiện hợp đồng và "khoản phải thu đã tính" loại quyết toán. Phòng trống từ hôm sau, không chờ hoàn cọc (mục 8.5, bước 4). Khoản phát sinh đã lên quyết toán không sửa, không xóa được nữa.
 - Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách, hoặc khách đóng thêm nếu thiếu (mục 8.5, bước 5).
 - Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận sự kiện "cọc đã xử lý xong" từ Tài chính (mục 8.5, bước 6).
 - Số dư trả thừa của hợp đồng được hoàn cùng với cọc (mục 7.4).
@@ -74,6 +80,7 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 - Số hoàn bằng 0: nút thành "Xác nhận không phải hoàn" (đề xuất).
 - Bấm ghi nhận hai lần hoặc dịch vụ trả lời chậm: không được ghi hai lần hoàn cọc.
 - Không đủ quyền (nhân viên muốn sửa sau khi chốt): ghi rõ cần quản trị ghi đảo.
+- Bấm chốt mà dữ liệu vừa đổi (người khác chốt kỳ, phát hành, sửa hợp đồng): 409 `SETTLEMENT_NOT_READY` với danh sách điều kiện, hoặc 409 `CONCURRENT_UPDATE` khi phiên bản hợp đồng đã đổi; màn tải lại quyết toán. Bấm chốt hai lần: lần sau nhận 409, chỉ có một quyết toán.
 
 ## Điểm còn mở
 

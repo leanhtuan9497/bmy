@@ -65,7 +65,10 @@ public final class SettlementCalculator {
             lines.add(PeriodCalculator.amountLine(manual.type(), manual.description(), manual.amountVnd()));
         }
 
-        long total = lines.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
+        long total = 0;
+        for (ReceivableLine.Value line : lines) {
+            total = Math.addExact(total, line.amountVnd());
+        }
         // Con trỏ phí không bao giờ lùi, như hóa đơn kỳ.
         YearMonth feesThrough = in.feesChargedThrough() != null && in.feesChargedThrough().isAfter(moveOutMonth)
                 ? in.feesChargedThrough() : moveOutMonth;
@@ -120,26 +123,43 @@ public final class SettlementCalculator {
      * Phán quyết R5: mỗi đồng hồ, các đoạn theo thứ tự đưa vào phải nối nhau (chỉ số đầu bằng chỉ số cuối của đoạn
      * trước, kể cả khi thay đồng hồ vì cả hai đều là chỉ số của đồng hồ đang lắp), kỳ tăng dần, tối đa một đoạn cuối
      * ({@code periodMonth} null) và nó đứng sau cùng. Sai: {@link IllegalStateException} (một lượng dùng bị tính hai
-     * lần hay bỏ sót).
+     * lần hay bỏ sót). Chỗ dựa cuối: bên gom ({@link SettlementInputAssembler}) đã kiểm bằng {@link #chainProblem} và
+     * đưa lỗi thành điều kiện chặn {@code READING_CHAIN_BROKEN} (phán quyết R6).
      */
     private static void requireChained(List<MeterUsage> utilities) {
+        chainProblem(utilities).ifPresent(p -> {
+            throw new IllegalStateException(p.detail());
+        });
+    }
+
+    /** Chỗ đứt đầu tiên của chuỗi đoạn điện nước: đồng hồ, loại đồng hồ, chỉ số cuối đoạn trước, chỉ số đầu đoạn sau. */
+    public record ChainProblem(UUID meterId, vn.bmy.leasing.entity.MeterType meterType, long previousTo,
+                               long nextFrom, String detail) {
+    }
+
+    /** Kiểm như {@link #requireChained} mà không ném: rỗng là chuỗi liền (phán quyết R5, R6). */
+    public static java.util.Optional<ChainProblem> chainProblem(List<MeterUsage> utilities) {
         Map<UUID, MeterUsage> previous = new HashMap<>();
         for (MeterUsage usage : utilities) {
             MeterUsage before = previous.put(usage.meterId(), usage);
             if (before == null) {
                 continue;
             }
+            String detail = null;
             if (before.periodMonth() == null) {
-                throw new IllegalStateException("Đồng hồ " + usage.meterId() + " có đoạn sau đoạn cuối");
+                detail = "Đồng hồ " + usage.meterId() + " có đoạn sau đoạn cuối";
+            } else if (usage.periodMonth() != null && !usage.periodMonth().isAfter(before.periodMonth())) {
+                detail = "Đồng hồ " + usage.meterId() + " có kỳ không tăng dần: " + before.periodMonth() + ", "
+                        + usage.periodMonth();
+            } else if (usage.readingFrom() != before.readingTo()) {
+                detail = "Đồng hồ " + usage.meterId() + " có đoạn không nối nhau: " + before.readingTo() + " → "
+                        + usage.readingFrom();
             }
-            if (usage.periodMonth() != null && !usage.periodMonth().isAfter(before.periodMonth())) {
-                throw new IllegalStateException("Đồng hồ " + usage.meterId() + " có kỳ không tăng dần: "
-                        + before.periodMonth() + ", " + usage.periodMonth());
-            }
-            if (usage.readingFrom() != before.readingTo()) {
-                throw new IllegalStateException("Đồng hồ " + usage.meterId() + " có đoạn không nối nhau: "
-                        + before.readingTo() + " → " + usage.readingFrom());
+            if (detail != null) {
+                return java.util.Optional.of(new ChainProblem(usage.meterId(), usage.type(), before.readingTo(),
+                        usage.readingFrom(), detail));
             }
         }
+        return java.util.Optional.empty();
     }
 }

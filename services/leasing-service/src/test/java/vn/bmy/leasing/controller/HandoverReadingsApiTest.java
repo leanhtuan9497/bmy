@@ -433,6 +433,56 @@ class HandoverReadingsApiTest extends IntegrationTestBase {
         }
     }
 
+    /**
+     * Kế hoạch 2d, việc 7: đường chỉ số trả phòng khóa dòng hợp đồng sau biên bản (thứ tự H → C), nên không đan xen với
+     * đường chỉ số nhận phòng (khóa C). Mốc 1.000, trả phòng 1.500; cùng lúc nhận phòng 1.400 và trả phòng 1.300: không
+     * bao giờ cả hai cùng được (sẽ thành mốc cao hơn chỉ số lúc trả).
+     */
+    @Test void moveInAndMoveOutWritesDoNotSkew() throws Exception {
+        UUID unit = data.unit(property, "P.205");
+        UUID electricity = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.activeContract(unit, tenant(), "2026-11-01");
+        data.moveIn(contract, electricity, 1000, "2026-11-01");
+        giveNotice(contract, "2026-11-30");
+        String checkOut = createHandover(contract, "CHECK_OUT", "2026-11-30");
+        putReadings(checkOut, version(checkOut), item(electricity, 1500)).andExpect(status().isOk());
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 10; round++) {
+                jdbc.update("update meter_reading set value = 1000 where kind = 'MOVE_IN' and contract_id = ?",
+                        contract);
+                jdbc.update("update meter_reading set value = 1500 where kind = 'MOVE_OUT' and contract_id = ?",
+                        contract);
+                long handoverVersion = version(checkOut);
+                java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+                java.util.concurrent.Future<Integer> moveIn = pool.submit(() -> {
+                    go.await();
+                    return putContractMoveIn(contract, moveInItem(electricity, 1400)).andReturn().getResponse()
+                            .getStatus();
+                });
+                java.util.concurrent.Future<Integer> moveOut = pool.submit(() -> {
+                    go.await();
+                    return putReadings(checkOut, handoverVersion, item(electricity, 1300)).andReturn().getResponse()
+                            .getStatus();
+                });
+                go.countDown();
+                int in = moveIn.get();
+                int out = moveOut.get();
+                String context = "lượt " + round + ": " + in + " / " + out;
+                assertThat(in).as(context).isLessThan(500);
+                assertThat(out).as(context).isLessThan(500);
+                assertThat(in == 200 && out == 200).as(context).isFalse();
+                long base = jdbc.queryForObject("select value from meter_reading where kind = 'MOVE_IN' "
+                        + "and contract_id = ?", Long.class, contract);
+                long end = jdbc.queryForObject("select value from meter_reading where kind = 'MOVE_OUT' "
+                        + "and contract_id = ?", Long.class, contract);
+                assertThat(base).as(context).isLessThanOrEqualTo(end);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test void readingsOnAppendixAre400() throws Exception {
         UUID unit = data.unit(property, "P.304");
         UUID electricity = data.meter(unit, "ELECTRICITY");

@@ -25,4 +25,11 @@ public interface OneOffChargeRepository extends JpaRepository<OneOffCharge, UUID
             order by p.periodMonth, o.createdAt, o.id""")
     List<OneOffCharge> findBetween(@Param("contractId") UUID contractId, @Param("after") String after,
             @Param("through") String through);
+
+    /** Khoản phát sinh mà quyết toán {@code receivableId} đã thu, cùng thứ tự với {@link #findBetween}. */
+    @Query("""
+            select o from OneOffCharge o, BillingPeriod p
+            where p.id = o.periodId and o.settlementReceivableId = :receivableId
+            order by p.periodMonth, o.createdAt, o.id""")
+    List<OneOffCharge> findSettledBy(@Param("receivableId") UUID receivableId);
 }

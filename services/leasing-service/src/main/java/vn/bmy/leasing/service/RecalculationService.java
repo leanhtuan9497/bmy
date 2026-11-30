@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.dto.ReceivableResponse;
+import vn.bmy.leasing.dto.SettlementResponse;
 import vn.bmy.leasing.dto.UnitCopyResponse;
 import vn.bmy.leasing.entity.BillingPeriod;
 import vn.bmy.leasing.entity.Contract;
@@ -27,6 +29,7 @@ import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.entity.ReceivableLine;
 import vn.bmy.leasing.entity.Tenant;
+import vn.bmy.leasing.exception.SettlementNotReadyException;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
@@ -63,7 +66,6 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
 public class RecalculationService {
 
     static final String RECEIVABLE_NOT_FOUND = "RECEIVABLE_NOT_FOUND";
-    static final String RECEIVABLE_KIND_NOT_SUPPORTED = "RECEIVABLE_KIND_NOT_SUPPORTED";
 
     private final ReceivableRepository receivables;
     private final ContractRepository contracts;
@@ -71,18 +73,21 @@ public class RecalculationService {
     private final TenantRepository tenants;
     private final UnitCopyRepository units;
     private final PeriodInputAssembler assembler;
+    private final SettlementInputAssembler settlementInputs;
     private final PropertyLock propertyLock;
     private final ReceivableEvents events;
 
     public RecalculationService(ReceivableRepository receivables, ContractRepository contracts,
             BillingPeriodRepository periods, TenantRepository tenants, UnitCopyRepository units,
-            PeriodInputAssembler assembler, PropertyLock propertyLock, ReceivableEvents events) {
+            PeriodInputAssembler assembler, SettlementInputAssembler settlementInputs, PropertyLock propertyLock,
+            ReceivableEvents events) {
         this.receivables = receivables;
         this.contracts = contracts;
         this.periods = periods;
         this.tenants = tenants;
         this.units = units;
         this.assembler = assembler;
+        this.settlementInputs = settlementInputs;
         this.propertyLock = propertyLock;
         this.events = events;
     }
@@ -100,6 +105,10 @@ public class RecalculationService {
         Map<UUID, Boolean> issued = lock(contract);
         String why = reason == null || reason.isBlank() ? null : reason.strip();
         boolean wasIssued = issued.getOrDefault(receivableId, false);
+        Receivable receivable = receivables.findById(receivableId).orElseThrow(RecalculationService::notFound);
+        if (receivable.getKind() == ReceivableKind.SETTLEMENT) {
+            return recalculateSettlement(contract, receivable, why, wasIssued);
+        }
         if (wasIssued) {
             if (!currentUserIsAdmin()) {
                 throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
@@ -110,14 +119,49 @@ public class RecalculationService {
                         "Tính lại bản tính đã phát hành phải có lý do");
             }
         }
-        Receivable receivable = receivables.findById(receivableId).orElseThrow(RecalculationService::notFound);
-        if (!supported(receivable)) {
-            // Quyết toán: cách tính và tính lại thuộc kế hoạch 2d.
-            throw new DomainException(HttpStatus.CONFLICT, RECEIVABLE_KIND_NOT_SUPPORTED,
-                    "Chưa tính lại được bản tính loại " + receivable.getKind());
-        }
         boolean changed = apply(contract, receivable, compute(contract, receivable), why);
         return response(receivable, contract, wasIssued && !changed);
+    }
+
+    /**
+     * Tính lại quyết toán (kế hoạch 2d, việc 7; Q-30): chỉ quản trị (nhân viên: 403 {@code FORBIDDEN}), bắt buộc lý do
+     * (400 {@code VALIDATION_FAILED}), dù đã phát hành hay chưa. Dựng lại bằng {@link SettlementInputAssembler#reassemble}
+     * từ ba con trỏ đã lưu lúc chốt (tiền thuê T + 1…X đúng khoảng ngày cũ, giá hiện tại; phí từ sau con trỏ phí cũ đến
+     * tháng chứa X; điện nước của các kỳ đã chốt sau kỳ đã lên hóa đơn lúc chốt và đoạn cuối), đúng các khoản phát sinh
+     * đã thu lúc chốt, dòng nhập tay hiện tại theo {@code position}. Dữ liệu không tính được: 409
+     * {@code SETTLEMENT_NOT_READY} với {@code errors[]}, không ghi gì. Giống hệt: không ghi, không sự kiện (chỉ tắt cờ);
+     * khác: {@code calcNo} + 1, phát {@code ReceivableCalculated} mang lý do. Không bao giờ thành "hủy" (Q-36).
+     */
+    private ReceivableResponse recalculateSettlement(Contract contract, Receivable receivable, String why,
+            boolean wasIssued) {
+        if (!currentUserIsAdmin()) {
+            throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
+                    "Quyết toán: chỉ quản trị tính lại được");
+        }
+        if (why == null) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Tính lại quyết toán phải có lý do");
+        }
+        SettlementInputAssembler.Assembly assembly = settlementInputs.reassemble(contract, receivable);
+        if (assembly.input() == null) {
+            List<SettlementResponse.Blocker> errors = assembly.problems().stream()
+                    .map(p -> new SettlementResponse.Blocker(p.code(), p.message())).toList();
+            throw new SettlementNotReadyException("Chưa tính lại được quyết toán: " + errors.stream()
+                    .map(SettlementResponse.Blocker::code).collect(Collectors.joining(", ")), errors);
+        }
+        boolean changed = apply(contract, receivable, SettlementCalculator.calculate(assembly.input()).lines(), why);
+        return response(receivable, contract, wasIssued && !changed);
+    }
+
+    /**
+     * Sau khi quản trị sửa dòng nhập tay của quyết toán đã chốt (người gọi giữ khóa dòng hợp đồng): khóa cơ sở và các
+     * bản tính, đánh dấu bản tính quyết toán cần tính lại. Không tính, không phát sự kiện.
+     */
+    public void flagSettlement(Contract contract) {
+        lock(contract);
+        receivables.findByContractIdAndKindAndPeriodIdIsNull(contract.getId(), ReceivableKind.SETTLEMENT)
+                .ifPresent(Receivable::markNeedsRecalc);
+        receivables.flush();
     }
 
     /**
@@ -140,7 +184,7 @@ public class RecalculationService {
 
     /**
      * Chưa phát hành: tính lại. Đã phát hành: không đụng dòng; sẽ khác đi thì đánh dấu cần tính lại (trả {@code true}),
-     * giống hệt thì tắt cờ. Loại chưa tính lại được (quyết toán, kế hoạch 2d) bị bỏ qua.
+     * giống hệt thì tắt cờ. Quyết toán bị bỏ qua: chỉ quản trị tính lại nó bằng tay ({@link #recalculateSettlement}).
      */
     private boolean recalculateOrFlag(Contract contract, Receivable receivable, boolean issued, String reason) {
         if (!supported(receivable)) {
@@ -255,7 +299,7 @@ public class RecalculationService {
         return ids.stream().map(byId::get).toList();
     }
 
-    /** Loại bản tính tính lại được ở đây; quyết toán ({@code SETTLEMENT}) là của kế hoạch 2d. */
+    /** Loại bản tính mà đường tự động tính lại; quyết toán ({@code SETTLEMENT}) chỉ tính lại bằng tay. */
     private static boolean supported(Receivable receivable) {
         return receivable.getKind() == ReceivableKind.FIRST || receivable.getKind() == ReceivableKind.PERIOD;
     }

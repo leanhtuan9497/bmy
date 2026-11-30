@@ -45,6 +45,10 @@ public class OneOffCharge extends Auditable {
     @Column(name = "ticket_id")
     private UUID ticketId;
 
+    /** Quyết toán đã thu khoản này (kế hoạch 2d, việc 7); null khi chưa. Có rồi thì không sửa, không xóa được. */
+    @Column(name = "settlement_receivable_id")
+    private UUID settlementReceivableId;
+
     @Version
     private Long version;
 
@@ -72,6 +76,15 @@ public class OneOffCharge extends Auditable {
         return changed;
     }
 
+    /**
+     * Ghi nhận quyết toán {@code receivableId} đã thu khoản này (phiên bản tăng: lần sửa đang chạy song song gặp
+     * {@code @Version} và nhận 409).
+     */
+    public void settledBy(UUID receivableId) {
+        this.settlementReceivableId = receivableId;
+    }
+
+    public UUID getSettlementReceivableId() { return settlementReceivableId; }
     public UUID getId() { return id; }
     public UUID getContractId() { return contractId; }
     public UUID getPeriodId() { return periodId; }

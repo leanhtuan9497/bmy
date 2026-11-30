@@ -263,6 +263,14 @@ public class Contract extends Auditable {
         this.noticeGivenOn = null;
     }
 
+    /**
+     * Đã báo trả sang chờ xử lý cọc (8.5 bước 4): quyết toán đã chốt (kế hoạch 2d, việc 7); người gọi đã kiểm trạng
+     * thái. Ngày ra, ngày báo giữ nguyên.
+     */
+    public void closeSettlement() {
+        this.status = ContractStatus.DEPOSIT_PENDING;
+    }
+
     /** Nháp sang đã hủy; người gọi đã kiểm trạng thái. */
     public void cancel() {
         this.status = ContractStatus.CANCELLED;

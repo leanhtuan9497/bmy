@@ -15,12 +15,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import vn.bmy.leasing.dto.SettlementCloseRequest;
+import vn.bmy.leasing.dto.SettlementCloseResponse;
 import vn.bmy.leasing.dto.SettlementLineRequest;
 import vn.bmy.leasing.dto.SettlementLineResponse;
 import vn.bmy.leasing.dto.SettlementResponse;
 import vn.bmy.leasing.service.SettlementService;
 
-/** Quyết toán trả phòng: xem trước và dòng nhập tay (kế hoạch 2d, việc 6). ADMIN và STAFF (Q-39). */
+/**
+ * Quyết toán trả phòng: xem trước, dòng nhập tay (kế hoạch 2d, việc 6) và chốt (việc 7). ADMIN và STAFF (Q-39); sửa dòng
+ * nhập tay sau khi đã chốt chỉ ADMIN, kiểm trong {@link SettlementService} (cần đọc trạng thái dưới khóa hợp đồng).
+ */
 @RestController
 @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
 public class SettlementController {
@@ -34,6 +39,11 @@ public class SettlementController {
     @GetMapping("/v1/contracts/{id}/settlement")
     public SettlementResponse preview(@PathVariable UUID id) {
         return service.preview(id);
+    }
+
+    @PostMapping("/v1/contracts/{id}/settlement/close")
+    public SettlementCloseResponse close(@PathVariable UUID id, @Validated @RequestBody SettlementCloseRequest request) {
+        return service.close(id, request.version());
     }
 
     @PostMapping("/v1/contracts/{id}/settlement/lines")

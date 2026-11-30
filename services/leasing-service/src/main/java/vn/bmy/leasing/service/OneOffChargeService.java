@@ -129,6 +129,7 @@ public class OneOffChargeService {
     @Transactional
     public OneOffChargeResponse update(UUID id, OneOffChargeRequest request) {
         OneOffCharge charge = charges.findById(id).orElseThrow(OneOffChargeService::notFound);
+        requireNotSettled(charge);
         BillingPeriod period = lockPeriod(charge.getPeriodId());
         Contract closedContract = lockForEdit(charge, period);
         requireVersion(charge, request.version());
@@ -146,6 +147,7 @@ public class OneOffChargeService {
     @Transactional
     public void delete(UUID id, long version) {
         OneOffCharge charge = charges.findById(id).orElseThrow(OneOffChargeService::notFound);
+        requireNotSettled(charge);
         BillingPeriod period = lockPeriod(charge.getPeriodId());
         Contract closedContract = lockForEdit(charge, period);
         requireVersion(charge, version);
@@ -225,6 +227,17 @@ public class OneOffChargeService {
 
     private BillingPeriod lockPeriod(UUID periodId) {
         return periods.findForShare(periodId).orElseThrow(OneOffChargeService::periodNotFound);
+    }
+
+    /**
+     * Khoản đã lên quyết toán (kế hoạch 2d, việc 7): 409 {@code SETTLEMENT_CLOSED}. Chốt quyết toán ghi dấu lên dòng
+     * khoản (phiên bản tăng), nên một lần sửa đã nạp khoản trước đó gặp {@code @Version} lúc ghi và cũng nhận 409.
+     */
+    private static void requireNotSettled(OneOffCharge charge) {
+        if (charge.getSettlementReceivableId() != null) {
+            throw new DomainException(HttpStatus.CONFLICT, "SETTLEMENT_CLOSED",
+                    "Khoản phát sinh đã lên quyết toán: không sửa, không xóa được nữa");
+        }
     }
 
     private static void requireVersion(OneOffCharge charge, Long version) {

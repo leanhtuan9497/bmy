@@ -1,0 +1,549 @@
+package vn.bmy.leasing.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.jayway.jsonpath.JsonPath;
+
+import vn.bmy.common.test.IntegrationTestBase;
+import vn.bmy.common.test.TestJwt;
+import vn.bmy.events.RoutingKeys;
+import vn.bmy.events.finance.InvoiceUpserted;
+import vn.bmy.leasing.EventSender;
+
+/**
+ * Chốt quyết toán (kế hoạch 2d, việc 7; 8.5 bước 4, Q-29, Q-30, Q-36; phán quyết R3, R6, R7). Hôm nay 04/12/2026
+ * ({@link ActivationApiTest.FixedClock}). P.201 như {@link SettlementPreviewApiTest}: ra 30/11, quyết toán 1.498.000.
+ */
+@AutoConfigureMockMvc
+@Import(ActivationApiTest.FixedClock.class)
+class SettlementCloseApiTest extends IntegrationTestBase {
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired EventSender sender;
+
+    PeriodTestData data;
+    UUID property;
+
+    @BeforeEach void setUp() throws Exception {
+        data = new PeriodTestData(mvc, jdbc);
+        data.cleanUp();
+        property = data.property("Apartment", true);
+        data.sampleTariff(property);
+    }
+
+    @AfterEach void cleanUp() {
+        data.cleanUp();
+    }
+
+    // ---- Dựng dữ liệu ----
+
+    record Room(UUID unit, UUID contract, UUID electricity, UUID water, UUID p10, UUID r10, String handover) {
+    }
+
+    private long contractVersion(UUID id) {
+        return jdbc.queryForObject("select version from contract where id = ?", Long.class, id);
+    }
+
+    private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+            String role, String body) throws Exception {
+        return mvc.perform(request.with(TestJwt.withRoles(role)).contentType(APPLICATION_JSON).content(body));
+    }
+
+    private void notice(UUID contract, String moveOut) throws Exception {
+        send(post("/v1/contracts/" + contract + "/notice"), "STAFF",
+                "{\"moveOutDate\":\"" + moveOut + "\",\"version\":" + contractVersion(contract) + "}")
+           .andExpect(status().isOk());
+    }
+
+    private String checkOut(UUID contract, String performedOn) throws Exception {
+        String json = send(post("/v1/contracts/" + contract + "/handovers"), "STAFF",
+                "{\"kind\":\"CHECK_OUT\",\"performedOn\":\"" + performedOn + "\"}")
+           .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(json, "$.id");
+    }
+
+    private long handoverVersion(String id) {
+        return jdbc.queryForObject("select version from handover where id = ?::uuid", Long.class, id);
+    }
+
+    private void moveOutReadings(String handover, UUID electricity, long elec, UUID water, long wat) throws Exception {
+        send(put("/v1/handovers/" + handover + "/readings"), "STAFF",
+                "{\"readings\":[{\"meterId\":\"" + electricity + "\",\"value\":" + elec + "},{\"meterId\":\""
+                        + water + "\",\"value\":" + wat + "}],\"version\":" + handoverVersion(handover) + "}")
+           .andExpect(status().isOk());
+    }
+
+    private void lock(String handover) throws Exception {
+        send(post("/v1/handovers/" + handover + "/lock"), "STAFF",
+                "{\"lockNote\":\"Khách không ký\",\"version\":" + handoverVersion(handover) + "}")
+           .andExpect(status().isOk());
+    }
+
+    /** Hợp đồng 01/03/2026–{@code end}, 6.000.000, kích hoạt hôm nay, hóa đơn đầu đã phát hành. */
+    private UUID active(UUID unit, String code, String end) throws Exception {
+        UUID tenant = data.tenant("Bùi Gia Huy", "09030002" + code.substring(code.length() - 2));
+        UUID contract = data.draft(unit, tenant, "2026-03-01", end, 6_000_000);
+        data.activate(contract);
+        data.markIssued(data.firstReceivableOf(contract));
+        return contract;
+    }
+
+    /**
+     * P.201 (du-lieu-mau mục 7): báo trả, ra 30/11; kỳ 10 đã chốt, đã lên hóa đơn (T = 30/11, phí đến 10/2026,
+     * {@code r10Issued}); kỳ 11 đã chốt và bỏ qua hợp đồng; biên bản trả phòng 30/11 (chỉ số 5.475, 416 khi
+     * {@code readings}; khóa khi {@code locked}).
+     */
+    private Room p201(boolean r10Issued, boolean readings, boolean locked) throws Exception {
+        UUID unit = data.unit(property, "P.201");
+        UUID electricity = data.meter(unit, "ELECTRICITY");
+        UUID water = data.meter(unit, "WATER");
+        UUID contract = active(unit, "P.201", "2027-02-28");
+        notice(contract, "2026-11-30");
+        UUID p10 = data.closedPeriod(property, "2026-10", "2026-10-25");
+        data.periodReading(p10, electricity, contract, 5_210, null, "2026-10-25");
+        data.periodReading(p10, water, contract, 402, null, "2026-10-25");
+        UUID r10 = data.periodReceivable(contract, p10, "2026-11-01", "2026-11-30", 6_000_000, "2026-10-26",
+                "2026-11-05");
+        if (r10Issued) {
+            data.markIssued(r10);
+        }
+        data.feesChargedThrough(contract, "2026-10");
+        UUID p11 = data.closedPeriod(property, "2026-11", "2026-11-25");
+        data.periodReading(p11, electricity, contract, 5_440, 230L, "2026-11-25");
+        data.periodReading(p11, water, contract, 414, 12L, "2026-11-25");
+        String handover = checkOut(contract, "2026-11-30");
+        if (readings) {
+            moveOutReadings(handover, electricity, 5_475, water, 416);
+        }
+        if (locked) {
+            lock(handover);
+        }
+        return new Room(unit, contract, electricity, water, p10, r10, handover);
+    }
+
+    private Room p201() throws Exception {
+        return p201(true, true, true);
+    }
+
+    private ResultActions close(UUID contract, String role, long version) throws Exception {
+        return send(post("/v1/contracts/" + contract + "/settlement/close"), role, "{\"version\":" + version + "}");
+    }
+
+    private ResultActions close(UUID contract) throws Exception {
+        return close(contract, "STAFF", contractVersion(contract));
+    }
+
+    private ResultActions addLine(UUID contract, String role, String body) throws Exception {
+        return send(post("/v1/contracts/" + contract + "/settlement/lines"), role, body);
+    }
+
+    private void damage(UUID contract) throws Exception {
+        addLine(contract, "STAFF", """
+                {"type":"DAMAGE","description":"Rèm cửa rách, theo biên bản trả phòng","amountVnd":350000}""")
+           .andExpect(status().isCreated());
+    }
+
+    private String during(UUID contract) {
+        return jdbc.queryForObject("select during::text from occupancy where source_id = ?", String.class, contract);
+    }
+
+    private String contractStatus(UUID contract) {
+        return jdbc.queryForObject("select status from contract where id = ?", String.class, contract);
+    }
+
+    private long settlements(UUID contract) {
+        return data.count("select count(*) from receivable where contract_id = ? and kind = 'SETTLEMENT'", contract);
+    }
+
+    private List<Map<String, Object>> events() {
+        return jdbc.queryForList("""
+                select routing_key, payload ->> 'aggregateVersion' as version,
+                       payload -> 'payload' ->> 'status' as status, payload -> 'payload' ->> 'moveOutDate' as move_out,
+                       payload -> 'payload' ->> 'kind' as kind, payload -> 'payload' ->> 'voided' as voided,
+                       payload -> 'payload' ->> 'reason' as reason,
+                       jsonb_array_length(payload -> 'payload' -> 'lines') as lines
+                  from outbox_event order by seq""");
+    }
+
+    private static void expect(ResultActions result, int status, String code) throws Exception {
+        result.andExpect(status().is(status))
+              .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+              .andExpect(jsonPath("$.code").value(code));
+    }
+
+    /** 409 {@code SETTLEMENT_NOT_READY}, không ghi gì: trạng thái, dòng lịch, bản tính, sự kiện giữ nguyên. */
+    private void expectNotReady(UUID contract, String... codes) throws Exception {
+        long version = contractVersion(contract);
+        String during = during(contract);
+        jdbc.update("delete from outbox_event");
+        close(contract)
+           .andExpect(status().isConflict())
+           .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+           .andExpect(jsonPath("$.code").value("SETTLEMENT_NOT_READY"))
+           .andExpect(jsonPath("$.errors[*].code").value(contains(codes)));
+        assertThat(contractStatus(contract)).isEqualTo("NOTICE_GIVEN");
+        assertThat(contractVersion(contract)).isEqualTo(version);
+        assertThat(during(contract)).isEqualTo(during);
+        assertThat(settlements(contract)).isZero();
+        assertThat(data.count("select count(*) from outbox_event")).isZero();
+    }
+
+    // ---- Chốt ----
+
+    @Test void closeP201() throws Exception {
+        Room p201 = p201();
+        damage(p201.contract());
+        // Trước khi chốt, dòng lịch còn phủ tới hết hợp đồng: hợp đồng mới từ 01/12 chồng lịch.
+        UUID next = data.draft(p201.unit(), data.tenant("Lý Thu Hà", "0903000299"), "2026-12-01", "2027-11-30",
+                6_500_000);
+        expect(send(post("/v1/contracts/" + next + "/activate"), "STAFF", "{\"version\":0}"), 409,
+                "OCCUPANCY_OVERLAP");
+        assertThat(during(p201.contract())).isEqualTo("[2026-03-01,2027-03-01)");
+        jdbc.update("delete from outbox_event");
+        long version = contractVersion(p201.contract());
+
+        String json = close(p201.contract(), "STAFF", version)
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.id").value(p201.contract().toString()))
+           .andExpect(jsonPath("$.status").value("DEPOSIT_PENDING"))
+           .andExpect(jsonPath("$.moveOutDate").value("2026-11-30"))
+           .andExpect(jsonPath("$.version").value(version + 1))
+           .andExpect(jsonPath("$.settlement.totalVnd").value(1_498_000))
+           .andExpect(jsonPath("$.settlement.calcNo").value(1))
+           .andExpect(jsonPath("$.settlement.issueDate").value("2026-12-04"))
+           .andExpect(jsonPath("$.settlement.dueDate").value("2026-12-04"))
+           .andExpect(jsonPath("$.settlement.lines.length()").value(8))
+           .andExpect(jsonPath("$.settlement.lines[7].type").value("DAMAGE"))
+           .andReturn().getResponse().getContentAsString();
+        UUID receivable = UUID.fromString(JsonPath.read(json, "$.settlement.receivableId"));
+
+        // Bản tính SETTLEMENT: không kỳ, phát hành ngay, ngày phát hành = hạn đóng = hôm nay, hai con trỏ trước.
+        Map<String, Object> row = jdbc.queryForMap("""
+                select kind, period_id, calc_no, issue_immediately, voided, issue_date::text as issue,
+                       due_date::text as due, total_vnd, rent_through_before::text as rent_before,
+                       fees_through_before as fees_before, periods_billed_through_before as billed_before
+                  from receivable where id = ?""", receivable);
+        assertThat(row).containsEntry("kind", "SETTLEMENT").containsEntry("calc_no", 1)
+                .containsEntry("issue_immediately", true).containsEntry("voided", false)
+                .containsEntry("issue", "2026-12-04").containsEntry("due", "2026-12-04")
+                .containsEntry("total_vnd", 1_498_000L).containsEntry("rent_before", "2026-11-30")
+                .containsEntry("fees_before", "2026-10").containsEntry("billed_before", "2026-10");
+        assertThat(row.get("period_id")).isNull();
+        assertThat(data.count("select count(*) from receivable_line where receivable_id = ?", receivable))
+                .isEqualTo(8);
+
+        // Hai sự kiện, đúng thứ tự: hợp đồng (DEPOSIT_PENDING, ngày ra) rồi bản tính (SETTLEMENT, calcNo 1).
+        List<Map<String, Object>> events = events();
+        assertThat(events).hasSize(2);
+        assertThat(events.get(0)).containsEntry("routing_key", RoutingKeys.CONTRACT_UPSERTED)
+                .containsEntry("status", "DEPOSIT_PENDING").containsEntry("move_out", "2026-11-30")
+                .containsEntry("version", String.valueOf(version + 1));
+        assertThat(events.get(1)).containsEntry("routing_key", RoutingKeys.RECEIVABLE_CALCULATED)
+                .containsEntry("kind", "SETTLEMENT").containsEntry("version", "1").containsEntry("lines", 8);
+
+        // Con trỏ phí đến tháng chứa ngày ra; dòng lịch thu về [01/03, 30/11]: phòng trống từ 01/12.
+        assertThat(jdbc.queryForObject("select fees_charged_through from contract_billing_state where contract_id = ?",
+                String.class, p201.contract())).isEqualTo("2026-11");
+        assertThat(during(p201.contract())).isEqualTo("[2026-03-01,2026-12-01)");
+        send(post("/v1/contracts/" + next + "/activate"), "STAFF", "{\"version\":0}").andExpect(status().isOk());
+
+        // Xem: trả bản đã lưu.
+        mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.closed").value(true))
+           .andExpect(jsonPath("$.receivableId").value(receivable.toString()))
+           .andExpect(jsonPath("$.totalVnd").value(1_498_000));
+    }
+
+    /** Q-25: hợp đồng đã qua ngày kết thúc (30/11) không chặn kích hoạt hợp đồng mới sau quyết toán. */
+    @Test void settledContractPastItsEndDateDoesNotBlockTheRoom() throws Exception {
+        UUID unit = data.unit(property, "P.202");
+        // Kích hoạt không nhận hợp đồng đã hết hạn: kích hoạt với hạn 28/02/2027 rồi đặt hạn 30/11 bằng SQL.
+        UUID contract = active(unit, "P.202", "2027-02-28");
+        jdbc.update("update contract set end_date = '2026-11-30' where id = ?", contract);
+        jdbc.update("update occupancy set during = '[2026-03-01,2026-12-01)' where source_id = ?", contract);
+        notice(contract, "2026-11-30");
+        UUID p10 = data.closedPeriod(property, "2026-10", "2026-10-25");
+        data.markIssued(data.periodReceivable(contract, p10, "2026-11-01", "2026-11-30", 6_000_000, "2026-10-26",
+                "2026-11-05"));
+        data.feesChargedThrough(contract, "2026-11");
+        lock(checkOut(contract, "2026-11-30"));
+        close(contract).andExpect(status().isOk());
+
+        UUID next = data.draft(unit, data.tenant("Lý Thu Hà", "0903000298"), "2026-12-01", "2027-11-30", 6_000_000);
+        send(post("/v1/contracts/" + next + "/activate"), "STAFF", "{\"version\":0}").andExpect(status().isOk());
+        // Ngày ra vẫn thuộc hợp đồng cũ: hợp đồng bắt đầu 30/11 chồng lịch.
+        UUID overlapping = data.draft(unit, data.tenant("Lê Hoàng", "0903000297"), "2026-11-30", "2027-11-30",
+                6_000_000);
+        expect(send(post("/v1/contracts/" + overlapping + "/activate"), "STAFF", "{\"version\":0}"), 409,
+                "OCCUPANCY_OVERLAP");
+    }
+
+    @Test void emptySettlementStillCreatesReceivable() throws Exception {
+        // Tiền thuê và phí đã thu tới hết 11, phòng không có đồng hồ, không dòng nhập tay: tổng 0, vẫn có bản tính.
+        UUID unit = data.unit(property, "P.203");
+        UUID contract = active(unit, "P.203", "2027-02-28");
+        notice(contract, "2026-11-30");
+        UUID p10 = data.closedPeriod(property, "2026-10", "2026-10-25");
+        data.markIssued(data.periodReceivable(contract, p10, "2026-11-01", "2026-11-30", 6_000_000, "2026-10-26",
+                "2026-11-05"));
+        data.feesChargedThrough(contract, "2026-11");
+        lock(checkOut(contract, "2026-11-30"));
+        jdbc.update("delete from outbox_event");
+
+        close(contract)
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.settlement.totalVnd").value(0))
+           .andExpect(jsonPath("$.settlement.lines.length()").value(0));
+        assertThat(settlements(contract)).isEqualTo(1);
+        assertThat(data.count("select count(*) from receivable where kind = 'SETTLEMENT' and voided")).isZero();
+        List<Map<String, Object>> events = events();
+        assertThat(events).hasSize(2);
+        assertThat(events.get(1)).containsEntry("kind", "SETTLEMENT").containsEntry("voided", "false")
+                .containsEntry("lines", 0);
+    }
+
+    @Test void negativeTotalIsAllowed() throws Exception {
+        Room p201 = p201();
+        addLine(p201.contract(), "STAFF", """
+                {"type":"REFUND","description":"Hoàn tiền thuê","amountVnd":-2000000,"reason":"Chủ nhà đồng ý"}""")
+           .andExpect(status().isCreated());
+        close(p201.contract()).andExpect(status().isOk())
+           .andExpect(jsonPath("$.settlement.totalVnd").value(1_148_000 - 2_000_000));
+    }
+
+    @Test void closingTwiceIs409() throws Exception {
+        Room p201 = p201();
+        long version = contractVersion(p201.contract());
+        close(p201.contract(), "STAFF", version).andExpect(status().isOk());
+        jdbc.update("delete from outbox_event");
+
+        expect(close(p201.contract(), "STAFF", version), 409, "CONCURRENT_UPDATE");
+        expect(close(p201.contract()), 409, "SETTLEMENT_CLOSED");
+        assertThat(settlements(p201.contract())).isEqualTo(1);
+        assertThat(data.count("select count(*) from outbox_event")).isZero();
+    }
+
+    @Test void closeChecksExistenceVersionAndStatus() throws Exception {
+        expect(close(UUID.randomUUID(), "STAFF", 0), 404, "CONTRACT_NOT_FOUND");
+        UUID contract = active(data.unit(property, "P.204"), "P.204", "2027-02-28");
+        expect(close(contract), 409, "CONTRACT_NOT_NOTICE_GIVEN");
+        send(post("/v1/contracts/" + contract + "/settlement/close"), "STAFF", "{}")
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        close(contract, "TENANT", contractVersion(contract)).andExpect(status().isForbidden());
+    }
+
+    // ---- Điều kiện chặn (mỗi ca: 409, không ghi gì) ----
+
+    @Test void closeBlockedByUnlockedHandover() throws Exception {
+        Room p201 = p201(true, true, false);
+        expectNotReady(p201.contract(), "HANDOVER_NOT_LOCKED");
+    }
+
+    @Test void closeBlockedByMissingMoveOutReading() throws Exception {
+        Room p201 = p201(true, false, false);
+        expectNotReady(p201.contract(), "HANDOVER_NOT_LOCKED", "MOVE_OUT_READING_MISSING");
+    }
+
+    @Test void closeBlockedByUnissuedPeriodReceivable() throws Exception {
+        Room p201 = p201(false, true, true);
+        expectNotReady(p201.contract(), "PERIOD_RECEIVABLE_NOT_ISSUED");
+
+        // Tài chính báo hóa đơn kỳ 10 đã phát hành: chốt được.
+        UUID invoice = UUID.randomUUID();
+        sender.send(sender.envelope(RoutingKeys.INVOICE_UPSERTED, invoice, 1,
+                new InvoiceUpserted(invoice, p201.r10(), 1, "ISSUED")));
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (data.count("select count(*) from receivable where id = ? and invoice_status = 'ISSUED'", p201.r10()) == 0
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100);
+        }
+        close(p201.contract()).andExpect(status().isOk()).andExpect(jsonPath("$.settlement.totalVnd").value(1_148_000));
+    }
+
+    @Test void closeBlockedByReadingInOpenPeriod() throws Exception {
+        Room p201 = p201();
+        UUID p12 = openPeriod("2026-12", "2026-12-25");
+        data.periodReading(p12, p201.electricity(), p201.contract(), 5_470, 30L, "2026-11-30");
+        expectNotReady(p201.contract(), "OPEN_PERIOD_HAS_READING");
+    }
+
+    /**
+     * R6: chuỗi chỉ số đứt: kỳ 12 đã chốt có lần đọc điện không lượng dùng (không lên dòng) nhưng là mốc của đoạn cuối;
+     * kỳ 11 kết thúc ở 5.440, đoạn cuối bắt đầu từ 5.450. 409, không phải 500.
+     */
+    @Test void closeBlockedByBrokenReadingChain() throws Exception {
+        Room p201 = p201();
+        UUID p12 = data.closedPeriod(property, "2026-12", "2026-11-29");
+        data.periodReading(p12, p201.electricity(), p201.contract(), 5_450, null, "2026-11-29");
+        expectNotReady(p201.contract(), "READING_CHAIN_BROKEN");
+    }
+
+    @Test void closeBlockedByMoveOutBelowLatestReading() throws Exception {
+        Room p201 = p201();
+        jdbc.update("update meter_reading set value = 5400 where meter_id = ? and kind = 'MOVE_OUT'",
+                p201.electricity());
+        expectNotReady(p201.contract(), "READING_ORDER_INVALID");
+    }
+
+    @Test void closeBlockedByMissingRateAtMoveOut() throws Exception {
+        Room p201 = p201();
+        // Khoản điện ngừng từ 28/11: lượng dùng 26–30/11 không có giá tại ngày ra.
+        jdbc.update("update fee_item set ended_on = '2026-11-28' where property_id = ? and meter_type = 'ELECTRICITY'",
+                property);
+        expectNotReady(p201.contract(), "RATE_MISSING_AT_MOVE_OUT");
+    }
+
+    // ---- Sau khi chốt ----
+
+    @Test void periodCloseAfterSettlementSkipsContract() throws Exception {
+        Room p201 = p201();
+        close(p201.contract()).andExpect(status().isOk());
+        UUID p12 = openPeriod("2026-12", "2026-12-25");
+        data.close(p12, 0).andExpect(status().isOk())
+           .andExpect(jsonPath("$.receivables.length()").value(0))
+           .andExpect(jsonPath("$.skipped.length()").value(0));
+        assertThat(data.count("select count(*) from receivable where contract_id = ? and period_id = ?",
+                p201.contract(), p12)).isZero();
+    }
+
+    @Test void changesAfterSettlementAre409() throws Exception {
+        Room p201 = p201();
+        close(p201.contract()).andExpect(status().isOk());
+        UUID c = p201.contract();
+        long v = contractVersion(c);
+        jdbc.update("delete from outbox_event");
+
+        expect(send(put("/v1/contracts/" + c + "/notice"), "STAFF",
+                "{\"moveOutDate\":\"2026-12-15\",\"version\":" + v + "}"), 409, "SETTLEMENT_CLOSED");
+        expect(send(post("/v1/contracts/" + c + "/notice/cancel"), "STAFF", "{\"version\":" + v + "}"), 409,
+                "SETTLEMENT_CLOSED");
+        expect(send(post("/v1/contracts/" + c + "/extend"), "STAFF",
+                "{\"newEndDate\":\"2027-12-31\",\"version\":" + v + "}"), 409, "CONTRACT_NOT_ACTIVE");
+        expect(send(put("/v1/contracts/" + c + "/occupants"), "STAFF",
+                "{\"occupants\":[{\"fullName\":\"Trần Văn Bình\"}],\"version\":" + v + "}"), 409,
+                "CONTRACT_NOT_ACTIVE");
+        expect(send(put("/v1/contracts/" + c + "/move-in-readings"), "STAFF",
+                "{\"readings\":[],\"version\":" + v + "}"), 409, "CONTRACT_NOT_ACTIVE");
+        expect(send(post("/v1/contracts/" + c + "/handovers"), "STAFF",
+                "{\"kind\":\"CHECK_OUT\",\"performedOn\":\"2026-12-01\"}"), 409, "CONTRACT_NOT_ACTIVE");
+        // Dòng nhập tay sau khi chốt: nhân viên 403 (chỉ quản trị, rồi tính lại quyết toán).
+        addLine(c, "STAFF", """
+                {"type":"DAMAGE","description":"Thêm","amountVnd":1000}""").andExpect(status().isForbidden());
+        expect(close(c), 409, "SETTLEMENT_CLOSED");
+        assertThat(contractVersion(c)).isEqualTo(v);
+        assertThat(data.count("select count(*) from outbox_event")).isZero();
+    }
+
+    // ---- Khoản phát sinh: lên đúng một bản tính ----
+
+    @Test void oneOffOfOpenPeriodIsBilledOnceBySettlement() throws Exception {
+        UUID unit = data.unit(property, "P.205");
+        UUID contract = active(unit, "P.205", "2027-02-28");
+        UUID p10 = data.closedPeriod(property, "2026-10", "2026-10-25");
+        data.markIssued(data.periodReceivable(contract, p10, "2026-11-01", "2026-11-30", 6_000_000, "2026-10-26",
+                "2026-11-05"));
+        data.feesChargedThrough(contract, "2026-11");
+        // Khoản của kỳ 10 (đã lên hóa đơn kỳ 10): quyết toán không thu lại.
+        jdbc.update("""
+                insert into one_off_charge (id, contract_id, period_id, kind, description, amount_vnd, version,
+                                            created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 'ONE_OFF', 'Khoản đã thu kỳ 10', 70000, 0, now(), 't', now(), 't')""",
+                UUID.randomUUID(), contract, p10);
+        UUID p11 = openPeriod("2026-11", "2026-11-25");
+        String charge = send(post("/v1/contracts/" + contract + "/one-off-charges"), "STAFF",
+                "{\"kind\":\"ONE_OFF\",\"description\":\"Thay bóng đèn\",\"amountVnd\":50000}")
+           .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String chargeId = JsonPath.read(charge, "$.id");
+        notice(contract, "2026-11-30");
+        lock(checkOut(contract, "2026-11-30"));
+
+        String json = close(contract).andExpect(status().isOk())
+           .andExpect(jsonPath("$.settlement.totalVnd").value(50_000))
+           .andExpect(jsonPath("$.settlement.lines[*].description").value(contains("Thay bóng đèn")))
+           .andReturn().getResponse().getContentAsString();
+        String receivable = JsonPath.read(json, "$.settlement.receivableId");
+        assertThat(jdbc.queryForObject("select settlement_receivable_id::text from one_off_charge where id = ?::uuid",
+                String.class, chargeId)).isEqualTo(receivable);
+
+        // Chốt kỳ 11 sau đó: hợp đồng không còn được xét, khoản không lên lần hai.
+        data.close(p11, 0).andExpect(status().isOk());
+        assertThat(data.count("""
+                select count(*) from receivable_line where contract_id = ? and description = 'Thay bóng đèn'""",
+                contract)).isEqualTo(1);
+        // Khoản đã lên quyết toán không sửa, không xóa được nữa.
+        expect(send(put("/v1/one-off-charges/" + chargeId), "STAFF",
+                "{\"kind\":\"ONE_OFF\",\"description\":\"Thay bóng đèn\",\"amountVnd\":60000,\"version\":1}"),
+                409, "SETTLEMENT_CLOSED");
+        expect(mvc.perform(delete("/v1/one-off-charges/" + chargeId).param("version", "1")
+                .with(TestJwt.withRoles("STAFF"))), 409, "SETTLEMENT_CLOSED");
+    }
+
+    // ---- R7: hủy báo trả xóa dòng nhập tay ----
+
+    @Test void cancellingNoticeDeletesManualLines() throws Exception {
+        Room p201 = p201();
+        damage(p201.contract());
+        addLine(p201.contract(), "STAFF", """
+                {"type":"REFUND","description":"Hoàn 5 ngày","amountVnd":-967742,"reason":"Ra sớm"}""")
+           .andExpect(status().isCreated());
+        send(post("/v1/contracts/" + p201.contract() + "/notice/cancel"), "STAFF",
+                "{\"version\":" + contractVersion(p201.contract()) + "}").andExpect(status().isOk());
+        assertThat(data.count("select count(*) from settlement_line where contract_id = ?", p201.contract()))
+                .isZero();
+
+        // Báo trả lại: quyết toán không còn dòng cũ; đường đọc chỉ số trả phòng của biên bản cũ đã bị chặn khi hủy.
+        notice(p201.contract(), "2026-12-15");
+        mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.manualLines.length()").value(0))
+           .andExpect(jsonPath("$.lines[*].type").value(org.hamcrest.Matchers.not(hasItem("REFUND"))));
+    }
+
+    @Test void checkOutReadingsAfterNoticeCancelAre409() throws Exception {
+        Room p201 = p201(true, true, false);
+        send(post("/v1/contracts/" + p201.contract() + "/notice/cancel"), "STAFF",
+                "{\"version\":" + contractVersion(p201.contract()) + "}").andExpect(status().isOk());
+        expect(send(put("/v1/handovers/" + p201.handover() + "/readings"), "STAFF",
+                "{\"readings\":[{\"meterId\":\"" + p201.electricity() + "\",\"value\":5480},{\"meterId\":\""
+                        + p201.water() + "\",\"value\":416}],\"version\":" + handoverVersion(p201.handover()) + "}"),
+                409, "CONTRACT_NOT_NOTICE_GIVEN");
+        assertThat(jdbc.queryForObject("select value from meter_reading where meter_id = ? and kind = 'MOVE_OUT'",
+                Long.class, p201.electricity())).isEqualTo(5_475L);
+    }
+
+    private UUID openPeriod(String month, String readingDate) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into billing_period (id, property_id, period_month, reading_date, status, version,
+                                            created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, cast(? as date), 'OPEN', 0, now(), 't', now(), 't')""", id, property, month,
+                readingDate);
+        return id;
+    }
+}

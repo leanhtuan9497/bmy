@@ -16,6 +16,7 @@ import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.Occupancy;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.repository.ReceivableRepository;
+import vn.bmy.leasing.repository.SettlementLineRepository;
 import vn.bmy.leasing.service.ContractService.Change;
 
 /**
@@ -38,11 +39,14 @@ public class MoveOutService {
 
     private final ContractService contracts;
     private final ReceivableRepository receivables;
+    private final SettlementLineRepository settlementLines;
     private final Clock clock;
 
-    public MoveOutService(ContractService contracts, ReceivableRepository receivables, Clock clock) {
+    public MoveOutService(ContractService contracts, ReceivableRepository receivables,
+            SettlementLineRepository settlementLines, Clock clock) {
         this.contracts = contracts;
         this.receivables = receivables;
+        this.settlementLines = settlementLines;
         this.clock = clock;
     }
 
@@ -83,11 +87,16 @@ public class MoveOutService {
         return save(contract, occupancy);
     }
 
-    /** Hủy báo trả (Q-27): {@code NOTICE_GIVEN} → {@code ACTIVE}, xóa ngày ra và ngày báo, dòng lịch về thời hạn. */
+    /**
+     * Hủy báo trả (Q-27): {@code NOTICE_GIVEN} → {@code ACTIVE}, xóa ngày ra và ngày báo, dòng lịch về thời hạn. Phán
+     * quyết R7 (mặc định của nhóm xây, chờ chủ dự án duyệt): xóa luôn mọi dòng nhập tay của quyết toán, dưới khóa dòng
+     * hợp đồng; dòng hoàn tính cho ngày ra cũ không được lặng lẽ hiện lại ở lần báo trả sau.
+     */
     @Transactional
     public Change cancelNotice(UUID id, long version) {
         Contract contract = contracts.lockForChange(id, version);
         requireOpenNotice(contract);
+        settlementLines.deleteByContractId(contract.getId());
         contracts.lockUnitAndProperty(contract);
         Occupancy occupancy = contracts.occupancyOf(contract);
         contract.cancelNotice();
@@ -126,13 +135,14 @@ public class MoveOutService {
 
     /** Hợp đồng đã báo trả và quyết toán chưa chốt (chưa có bản tính {@code SETTLEMENT}). */
     private void requireOpenNotice(Contract contract) {
-        if (contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
-            throw new DomainException(HttpStatus.CONFLICT, CONTRACT_NOT_NOTICE_GIVEN,
-                    "Chỉ làm được trên hợp đồng đã báo trả phòng");
-        }
+        // Quyết toán đã chốt xét trước: sau khi chốt hợp đồng đã sang DEPOSIT_PENDING, mã đúng là SETTLEMENT_CLOSED.
         if (receivables.existsByContractIdAndKind(contract.getId(), ReceivableKind.SETTLEMENT)) {
             throw new DomainException(HttpStatus.CONFLICT, "SETTLEMENT_CLOSED",
                     "Quyết toán đã chốt: không sửa hay hủy báo trả được nữa, phải làm hợp đồng mới");
+        }
+        if (contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
+            throw new DomainException(HttpStatus.CONFLICT, CONTRACT_NOT_NOTICE_GIVEN,
+                    "Chỉ làm được trên hợp đồng đã báo trả phòng");
         }
     }
 }

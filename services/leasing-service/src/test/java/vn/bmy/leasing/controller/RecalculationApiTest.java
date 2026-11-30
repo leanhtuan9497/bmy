@@ -23,6 +23,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.jayway.jsonpath.JsonPath;
+
 import vn.bmy.common.test.IntegrationTestBase;
 import vn.bmy.common.test.TestJwt;
 import vn.bmy.events.RoutingKeys;
@@ -171,7 +173,122 @@ class RecalculationApiTest extends IntegrationTestBase {
         assertThat(receivableEvents()).isZero();
     }
 
-    @Test void settlementReceivableIsNotRecalculatedYet() throws Exception {
+    // ---- Quyết toán (kế hoạch 2d, việc 7) ----
+
+    /**
+     * P.203 báo trả, ra 25/11 (hôm nay), biên bản trả phòng 25/11 khóa với chỉ số bằng kỳ 11, một dòng bồi thường
+     * 350.000; bản tính kỳ 11 đã phát hành; chốt quyết toán. Trả mã bản tính quyết toán và mã dòng bồi thường.
+     */
+    private UUID[] settled(PeriodTestData.P203 h) throws Exception {
+        data.markIssued(h.r11());
+        UUID c = h.contractId();
+        send("STAFF", post("/v1/contracts/" + c + "/notice"),
+                "{\"moveOutDate\":\"2026-11-25\",\"version\":" + version(c) + "}").andExpect(status().isOk());
+        String handover = JsonPath.read(send("STAFF", post("/v1/contracts/" + c + "/handovers"),
+                "{\"kind\":\"CHECK_OUT\",\"performedOn\":\"2026-11-25\"}").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        send("STAFF", put("/v1/handovers/" + handover + "/readings"), "{\"readings\":[{\"meterId\":\""
+                + h.electricity() + "\",\"value\":4327},{\"meterId\":\"" + h.water() + "\",\"value\":329}],\"version\":"
+                + handoverVersion(handover) + "}").andExpect(status().isOk());
+        send("STAFF", post("/v1/handovers/" + handover + "/lock"),
+                "{\"lockNote\":\"Khách không ký\",\"version\":" + handoverVersion(handover) + "}")
+           .andExpect(status().isOk());
+        String line = JsonPath.read(send("STAFF", post("/v1/contracts/" + c + "/settlement/lines"),
+                "{\"type\":\"DAMAGE\",\"description\":\"Rèm cửa rách\",\"amountVnd\":350000}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String closed = send("STAFF", post("/v1/contracts/" + c + "/settlement/close"),
+                "{\"version\":" + version(c) + "}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new UUID[] {UUID.fromString(JsonPath.read(closed, "$.settlement.receivableId")),
+                UUID.fromString(line)};
+    }
+
+    private ResultActions send(String role,
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String body)
+            throws Exception {
+        return mvc.perform(request.with(TestJwt.withRoles(role)).contentType(APPLICATION_JSON).content(body));
+    }
+
+    private long version(UUID contract) {
+        return data.count("select version from contract where id = ?", contract);
+    }
+
+    private long handoverVersion(String handover) {
+        return data.count("select version from handover where id = ?::uuid", handover);
+    }
+
+    private String lines(UUID receivable) {
+        return jdbc.queryForObject("select string_agg(type || ':' || description || ':' || amount_vnd, '|' "
+                + "order by position) from receivable_line where receivable_id = ?", String.class, receivable);
+    }
+
+    @Test void adminRecalculatesSettlementAfterEditingManualLine() throws Exception {
+        PeriodTestData.P203 h = history();
+        UUID[] s = settled(h);
+        UUID settlement = s[0];
+        long total = data.count("select total_vnd from receivable where id = ?", settlement);
+        String before = lines(settlement);
+        assertThat(before).contains("DAMAGE:Rèm cửa rách:350000");
+        jdbc.update("delete from outbox_event");
+
+        // Tính lại ngay sau khi chốt, dựng lại từ các con trỏ đã lưu: giống hệt, không ghi, không sự kiện.
+        recalculate(settlement, "ADMIN", "{\"reason\":\"Kiểm tra\"}")
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.kind").value("SETTLEMENT"))
+           .andExpect(jsonPath("$.calcNo").value(1))
+           .andExpect(jsonPath("$.totalVnd").value(total));
+        assertThat(lines(settlement)).isEqualTo(before);
+        assertThat(receivableEvents()).isZero();
+
+        // Quản trị sửa dòng bồi thường sau khi chốt: ghi, đánh dấu cần tính lại, chưa phát gì.
+        send("ADMIN", put("/v1/settlement-lines/" + s[1]),
+                "{\"type\":\"DAMAGE\",\"description\":\"Rèm cửa rách\",\"amountVnd\":400000,\"version\":0}")
+           .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select needs_recalc from receivable where id = ?", Boolean.class,
+                settlement)).isTrue();
+        assertThat(receivableEvents()).isZero();
+
+        recalculate(settlement, "ADMIN", "{\"reason\":\"Sửa tiền bồi thường theo hóa đơn thợ\"}")
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.calcNo").value(2))
+           .andExpect(jsonPath("$.totalVnd").value(total + 50_000))
+           .andExpect(jsonPath("$.needsRecalc").value(false))
+           .andExpect(jsonPath("$.lastReason").value("Sửa tiền bồi thường theo hóa đơn thợ"));
+        assertThat(lines(settlement)).isEqualTo(before.replace("DAMAGE:Rèm cửa rách:350000",
+                "DAMAGE:Rèm cửa rách:400000"));
+        assertThat(receivableEvents()).isEqualTo(1);
+        assertThat(eventField("reason")).isEqualTo("Sửa tiền bồi thường theo hóa đơn thợ");
+        assertThat(eventField("kind")).isEqualTo("SETTLEMENT");
+        assertThat(eventField("voided")).isEqualTo("false");
+    }
+
+    @Test void staffCannotEditLinesOrRecalculateClosedSettlement() throws Exception {
+        PeriodTestData.P203 h = history();
+        UUID[] s = settled(h);
+        jdbc.update("delete from outbox_event");
+
+        send("STAFF", put("/v1/settlement-lines/" + s[1]),
+                "{\"type\":\"DAMAGE\",\"description\":\"Rèm\",\"amountVnd\":1000,\"version\":0}")
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        send("STAFF", post("/v1/contracts/" + h.contractId() + "/settlement/lines"),
+                "{\"type\":\"DAMAGE\",\"description\":\"Rèm\",\"amountVnd\":1000}")
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/v1/settlement-lines/" + s[1]).param("version", "0").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        recalculate(s[0], "STAFF", "{\"reason\":\"x\"}")
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        recalculate(s[0], "ADMIN", "{}")
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(calcNo(s[0])).isEqualTo(1);
+        assertThat(data.count("select count(*) from settlement_line where contract_id = ?", h.contractId()))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select needs_recalc from receivable where id = ?", Boolean.class, s[0]))
+                .isFalse();
+        assertThat(receivableEvents()).isZero();
+    }
+
+    @Test void automaticRecalculationSkipsSettlement() throws Exception {
         PeriodTestData.P203 h = history();
         UUID settlement = UUID.randomUUID();
         jdbc.update("""
@@ -182,9 +299,6 @@ class RecalculationApiTest extends IntegrationTestBase {
                         'PREPAID', 26, 0, now(), 't', now(), 't')""", settlement, h.contractId());
         jdbc.update("delete from outbox_event");
 
-        recalculate(settlement, "ADMIN", "{\"reason\":\"x\"}")
-           .andExpect(status().isConflict())
-           .andExpect(jsonPath("$.code").value("RECEIVABLE_KIND_NOT_SUPPORTED"));
         // Đường tự tính lại bỏ qua bản tính quyết toán, không lỗi.
         mvc.perform(post("/v1/contracts/" + h.contractId() + "/extend").with(TestJwt.withRoles("STAFF"))
                 .contentType(APPLICATION_JSON).content("{\"newEndDate\":\"2027-10-31\",\"version\":"

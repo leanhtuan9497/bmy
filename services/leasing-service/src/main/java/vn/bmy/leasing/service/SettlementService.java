@@ -17,36 +17,54 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
+import vn.bmy.leasing.dto.SettlementCloseResponse;
 import vn.bmy.leasing.dto.SettlementLineRequest;
 import vn.bmy.leasing.dto.SettlementLineResponse;
 import vn.bmy.leasing.dto.SettlementResponse;
 import vn.bmy.leasing.dto.SettlementResponse.Blocker;
 import vn.bmy.leasing.entity.Contract;
+import vn.bmy.leasing.entity.ContractBillingState;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.Handover;
 import vn.bmy.leasing.entity.HandoverKind;
 import vn.bmy.leasing.entity.HandoverStatus;
 import vn.bmy.leasing.entity.Meter;
 import vn.bmy.leasing.entity.MeterType;
+import vn.bmy.leasing.entity.Occupancy;
 import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.entity.ReceivableLine;
 import vn.bmy.leasing.entity.SettlementLine;
 import vn.bmy.leasing.entity.SettlementLineType;
 import vn.bmy.leasing.exception.Constraints;
+import vn.bmy.leasing.exception.SettlementNotReadyException;
+import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.HandoverRepository;
 import vn.bmy.leasing.repository.MeterReadingRepository;
+import vn.bmy.leasing.repository.OccupancyRepository;
+import vn.bmy.leasing.repository.OneOffChargeRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.SettlementLineRepository;
+import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
- * Xem trước quyết toán và dòng nhập tay (kế hoạch 2d, việc 6; 8.5 bước 3–4; Q-24, Q-29; phán quyết R5).
+ * Quyết toán trả phòng (kế hoạch 2d, việc 6, 7; 8.5 bước 3–4; Q-24, Q-29, Q-30, Q-36; phán quyết R3, R5, R6, R7):
+ * xem trước, dòng nhập tay, chốt.
  *
  * <p>Xem trước: đọc, không ghi, không lấy khóa bi quan; tính bằng {@link SettlementInputAssembler} và
- * {@link SettlementCalculator} với ngày chốt là hôm nay. Dòng nhập tay: khóa dòng hợp đồng trước
- * ({@code findForUpdate}, lần nạp đầu của hợp đồng trong giao dịch), rồi kiểm "chưa chốt" và trạng thái, rồi ghi.
- * Dòng nhập tay không đổi dòng hợp đồng, không phát sự kiện (lên quyết toán khi chốt, việc 7).
+ * {@link SettlementCalculator} với ngày chốt là hôm nay. Dữ liệu chỉ số không tính được thành điều kiện chặn (R6), không
+ * thành lỗi của cả yêu cầu.
+ *
+ * <p>Chốt ({@link #close}), một giao dịch, thứ tự khóa chung: dòng hợp đồng ({@code findForUpdate}, lần nạp đầu) → dòng
+ * bản sao phòng → khóa cơ sở ({@link PropertyLock}) → các dòng bản tính của hợp đồng ({@code for update}). Mọi thứ còn
+ * lại (biên bản, chỉ số, bản tính kỳ, con trỏ phí, khoản phát sinh) đọc sau các khóa đó, không khóa: chốt kỳ chỉ giữ
+ * khóa cơ sở và dòng kỳ nên chạy lần lượt với chốt quyết toán và thấy kết quả của nhau. Biên bản đọc không khóa (đường
+ * chỉ số nhận phòng của biên bản khóa biên bản rồi hợp đồng; khóa ngược lại sẽ khóa chéo).
+ *
+ * <p>Dòng nhập tay: khóa dòng hợp đồng trước. Quyết toán chưa chốt: hợp đồng phải {@code NOTICE_GIVEN}. Đã chốt và hợp
+ * đồng {@code DEPOSIT_PENDING}: chỉ quản trị sửa được (nhân viên 403), bản tính quyết toán được đánh dấu cần tính lại
+ * (quản trị tính lại kèm lý do, {@link RecalculationService#recalculate}); trạng thái khác: 409 {@code SETTLEMENT_CLOSED}.
  */
 @Service
 public class SettlementService {
@@ -68,27 +86,49 @@ public class SettlementService {
     private final SettlementLineRepository lines;
     private final HandoverRepository handovers;
     private final MeterReadingRepository readings;
+    private final ContractBillingStateRepository states;
+    private final OccupancyRepository occupancies;
+    private final OneOffChargeRepository oneOffs;
+    private final UnitCopyRepository units;
     private final MeterService meters;
     private final SettlementInputAssembler assembler;
+    private final PropertyLock propertyLock;
+    private final ContractService contractService;
+    private final ContractEvents contractEvents;
+    private final ReceivableEvents receivableEvents;
+    private final RecalculationService recalculation;
     private final Clock clock;
 
     public SettlementService(ContractRepository contracts, ReceivableRepository receivables,
             SettlementLineRepository lines, HandoverRepository handovers, MeterReadingRepository readings,
-            MeterService meters, SettlementInputAssembler assembler, Clock clock) {
+            ContractBillingStateRepository states, OccupancyRepository occupancies, OneOffChargeRepository oneOffs,
+            UnitCopyRepository units, MeterService meters, SettlementInputAssembler assembler,
+            PropertyLock propertyLock, ContractService contractService, ContractEvents contractEvents,
+            ReceivableEvents receivableEvents, RecalculationService recalculation, Clock clock) {
         this.contracts = contracts;
         this.receivables = receivables;
         this.lines = lines;
         this.handovers = handovers;
         this.readings = readings;
+        this.states = states;
+        this.occupancies = occupancies;
+        this.oneOffs = oneOffs;
+        this.units = units;
         this.meters = meters;
         this.assembler = assembler;
+        this.propertyLock = propertyLock;
+        this.contractService = contractService;
+        this.contractEvents = contractEvents;
+        this.receivableEvents = receivableEvents;
+        this.recalculation = recalculation;
         this.clock = clock;
     }
 
     /**
      * Quyết toán của hợp đồng. Đã có bản tính {@code SETTLEMENT}: trả bản đã lưu ({@code closed}). Chưa có: hợp đồng
-     * phải {@code NOTICE_GIVEN} (khác: 409 {@code CONTRACT_NOT_NOTICE_GIVEN}), tính tại chỗ, kèm {@code blockers}.
-     * Không có hợp đồng: 404 {@code CONTRACT_NOT_FOUND}.
+     * phải {@code NOTICE_GIVEN} (khác: 409 {@code CONTRACT_NOT_NOTICE_GIVEN}), tính tại chỗ, kèm {@code blockers}. Dữ
+     * liệu chỉ số không tính được (R6): các dòng rỗng, tổng 0, không gợi ý hoàn, lý do ở {@code blockers}. Không có hợp
+     * đồng: 404 {@code CONTRACT_NOT_FOUND}.
      */
     @Transactional(readOnly = true)
     public SettlementResponse preview(UUID contractId) {
@@ -104,26 +144,89 @@ public class SettlementService {
                     contract.getDepositVnd(), null, List.of(), manual, true, r.getId());
         }
         requireNoticeGiven(contract);
-        SettlementResult result = SettlementCalculator.calculate(assembler.assemble(contract, LocalDate.now(clock)));
+        SettlementInputAssembler.Assembly assembly = assembler.assemble(contract, LocalDate.now(clock));
+        List<Blocker> blockers = blockers(contract, assembly);
+        if (assembly.input() == null) {
+            return new SettlementResponse(contractId, contract.getMoveOutDate(), List.of(), 0,
+                    contract.getDepositVnd(), null, blockers, manual, false, null);
+        }
+        SettlementResult result = SettlementCalculator.calculate(assembly.input());
         SettlementResponse.RefundHint hint = result.refundHint() == null ? null
                 : new SettlementResponse.RefundHint(result.refundHint().paidThrough(),
                         result.refundHint().unusedDays(), result.refundHint().suggestedRefundVnd());
         return new SettlementResponse(contractId, contract.getMoveOutDate(),
                 result.lines().stream().map(SettlementResponse::line).toList(), result.totalVnd(),
-                contract.getDepositVnd(), hint, blockers(contract), manual, false, null);
+                contract.getDepositVnd(), hint, blockers, manual, false, null);
     }
 
     /**
-     * Điều kiện chặn chốt quyết toán (Q-29), theo thứ tự cố định; rỗng là chốt được. Việc 7 gọi lại dưới khóa.
+     * Chốt quyết toán (8.5 bước 4; Q-29, Q-36), một giao dịch. Thứ tự kiểm: hợp đồng có (404
+     * {@code CONTRACT_NOT_FOUND}; khóa dòng); phiên bản (409 {@code CONCURRENT_UPDATE}); chưa chốt (409
+     * {@code SETTLEMENT_CLOSED}); {@code NOTICE_GIVEN} (409 {@code CONTRACT_NOT_NOTICE_GIVEN}). Khóa dòng bản sao phòng,
+     * khóa cơ sở, khóa các bản tính; rồi mọi điều kiện chặn của xem trước, đọc lại dưới khóa (409
+     * {@code SETTLEMENT_NOT_READY}, {@code errors[]} đủ danh sách; không ghi gì).
+     *
+     * <p>Ghi: bản tính {@code SETTLEMENT} ({@code calcNo} 1, không kỳ, phát hành ngay, ngày phát hành = hạn đóng = hôm
+     * nay, lịch của hợp đồng, ba con trỏ trước), kể cả khi không có dòng nào; khoản phát sinh đã đưa vào được ghi mã
+     * quyết toán; con trỏ phí sang tháng chứa ngày ra (không lùi); dòng lịch thu về {@code [start, X]} (phòng trống từ
+     * X + 1; không bao giờ nới ra nên không chồng được); hợp đồng sang {@code DEPOSIT_PENDING} (phiên bản + 1). Phát
+     * {@code ContractUpserted} rồi {@code ReceivableCalculated} ({@code kind SETTLEMENT}, {@code aggregateVersion} 1).
+     * Dòng tiền thuê đã lưu không bị thu hẹp (phán quyết R3).
+     */
+    @Transactional
+    public SettlementCloseResponse close(UUID contractId, long version) {
+        Contract contract = contracts.findForUpdate(contractId).orElseThrow(SettlementService::contractNotFound);
+        if (contract.getVersion() != version) {
+            throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
+                    Problems.concurrentUpdate().getDetail());
+        }
+        if (receivables.existsByContractIdAndKind(contractId, ReceivableKind.SETTLEMENT)) {
+            throw closedException();
+        }
+        requireNoticeGiven(contract);
+        units.findByIdForUpdate(contract.getUnitId());
+        propertyLock.acquire(contract.getPropertyId());
+        receivables.lockOfContract(contractId);
+
+        LocalDate today = LocalDate.now(clock);
+        SettlementInputAssembler.Assembly assembly = assembler.assemble(contract, today);
+        List<Blocker> blockers = blockers(contract, assembly);
+        if (!blockers.isEmpty()) {
+            throw new SettlementNotReadyException("Chưa chốt được quyết toán: "
+                    + blockers.stream().map(Blocker::code).collect(Collectors.joining(", ")), blockers);
+        }
+        SettlementResult result = SettlementCalculator.calculate(assembly.input());
+        SettlementInputAssembler.Pointers before = assembly.pointers();
+        Receivable settlement = Receivable.settlement(contractId, today, contract.getSchedule(), result.lines(),
+                before.rentThrough(), before.feesThrough(), before.periodsBilledThrough());
+        receivables.save(settlement);
+        oneOffs.findAllById(assembly.oneOffIds()).forEach(o -> o.settledBy(settlement.getId()));
+        states.findById(contractId).ifPresentOrElse(
+                s -> s.chargeFeesThrough(result.feesChargedThrough()),
+                () -> states.save(new ContractBillingState(contractId, result.feesChargedThrough())));
+        Occupancy occupancy = occupancies.findBySourceId(contractId).orElseThrow(() ->
+                new IllegalStateException("Hợp đồng đã báo trả không có dòng lịch: " + contractId));
+        occupancy.cover(contract.getStartDate(), contract.getMoveOutDate());
+        contract.closeSettlement();
+        contracts.flush();
+        contractEvents.publish(contract);
+        receivableEvents.publish(settlement, contract);
+        return new SettlementCloseResponse(contractService.view(contractId),
+                SettlementCloseResponse.Settlement.of(settlement));
+    }
+
+    /**
+     * Điều kiện chặn chốt quyết toán (Q-29), theo thứ tự cố định; rỗng là chốt được. Chốt gọi lại dưới khóa.
      * <ol>
      *   <li>{@code HANDOVER_NOT_LOCKED}: chưa có biên bản trả phòng chính đã khóa.</li>
      *   <li>{@code MOVE_OUT_READING_MISSING}: phòng có đồng hồ đang dùng thiếu lần đọc trả phòng.</li>
      *   <li>{@code PERIOD_RECEIVABLE_NOT_ISSUED}: còn bản tính kỳ chưa hủy mà lần tính hiện hành chưa phát hành.</li>
-     *   <li>{@code OPEN_PERIOD_HAS_READING}: kỳ đang mở có lần đọc của hợp đồng với ngày đọc không sau ngày ra (phải chốt
-     *       kỳ đó trước, để chỉ số không bị bỏ rơi).</li>
+     *   <li>{@code OPEN_PERIOD_HAS_READING}: kỳ đang mở có lần đọc của hợp đồng với ngày đọc không sau ngày ra.</li>
+     *   <li>Vấn đề của dữ liệu chỉ số và dòng nhập tay do bên gom báo (phán quyết R6): {@code READING_ORDER_INVALID},
+     *       {@code RATE_MISSING_AT_MOVE_OUT}, {@code READING_CHAIN_BROKEN}, {@code SETTLEMENT_LINE_INVALID}.</li>
      * </ol>
      */
-    public List<Blocker> blockers(Contract contract) {
+    private List<Blocker> blockers(Contract contract, SettlementInputAssembler.Assembly assembly) {
         UUID contractId = contract.getId();
         List<Blocker> result = new ArrayList<>();
         Optional<Handover> checkOut = handovers.findByContractIdAndKindAndParentIdIsNull(contractId,
@@ -152,22 +255,23 @@ public class SettlementService {
                     + " đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra "
                     + DATE.format(contract.getMoveOutDate()) + "; chốt kỳ đó trước"));
         }
+        assembly.problems().forEach(p -> result.add(new Blocker(p.code(), p.message())));
         return result;
     }
 
     /**
-     * Thêm dòng nhập tay. Thứ tự kiểm: hợp đồng có (404), khóa dòng hợp đồng; quyết toán chưa chốt (409
-     * {@code SETTLEMENT_CLOSED}); hợp đồng {@code NOTICE_GIVEN} (409 {@code CONTRACT_NOT_NOTICE_GIVEN}); giá trị (400
-     * {@code SETTLEMENT_LINE_INVALID}). Dòng mới đứng sau cùng.
+     * Thêm dòng nhập tay. Thứ tự kiểm: hợp đồng có (404), khóa dòng hợp đồng; quy tắc theo trạng thái quyết toán
+     * ({@link #lockForLines}); giá trị (400 {@code SETTLEMENT_LINE_INVALID}). Dòng mới đứng sau cùng.
      */
     @Transactional
     public SettlementLineResponse addLine(UUID contractId, SettlementLineRequest request) {
-        lockOpen(contractId);
+        Contract contract = lockForLines(contractId);
         Normalized value = normalize(contractId, request);
         SettlementLine line = new SettlementLine(contractId, lines.maxPosition(contractId) + 1, value.type(),
                 value.description(), value.amountVnd(), value.reason(), value.handoverItemId());
         lines.save(line);
         flush();
+        afterClosedEdit(contract, true);
         return SettlementLineResponse.of(line);
     }
 
@@ -177,42 +281,62 @@ public class SettlementService {
      */
     @Transactional
     public SettlementLineResponse updateLine(UUID id, SettlementLineRequest request) {
-        SettlementLine line = lockLine(id);
+        UUID contractId = lines.findContractId(id).orElseThrow(SettlementService::lineNotFound);
+        Contract contract = lockForLines(contractId);
+        SettlementLine line = lines.findById(id).orElseThrow(SettlementService::lineNotFound);
         requireVersion(line, request.version());
         Normalized value = normalize(line.getContractId(), request);
-        line.apply(value.type(), value.description(), value.amountVnd(), value.reason(), value.handoverItemId());
+        boolean changed = line.apply(value.type(), value.description(), value.amountVnd(), value.reason(),
+                value.handoverItemId());
         flush();
+        afterClosedEdit(contract, changed);
         return SettlementLineResponse.of(line);
     }
 
     /** Xóa dòng nhập tay; kiểm như {@link #updateLine}. */
     @Transactional
     public void deleteLine(UUID id, long version) {
-        SettlementLine line = lockLine(id);
+        UUID contractId = lines.findContractId(id).orElseThrow(SettlementService::lineNotFound);
+        Contract contract = lockForLines(contractId);
+        SettlementLine line = lines.findById(id).orElseThrow(SettlementService::lineNotFound);
         requireVersion(line, version);
         lines.delete(line);
         flush();
+        afterClosedEdit(contract, true);
     }
 
     /**
-     * Dòng {@code id} sau khi đã khóa dòng hợp đồng của nó: đọc mã hợp đồng bằng truy vấn giá trị (không nạp thực thể
-     * nào trước khóa), khóa hợp đồng, kiểm như {@link #lockOpen}, rồi mới nạp dòng.
+     * Khóa dòng hợp đồng ({@code for update}, lần nạp đầu; dòng nhập tay nạp sau khóa), rồi kiểm theo trạng thái quyết
+     * toán. Chưa chốt: hợp đồng {@code NOTICE_GIVEN} (409 {@code CONTRACT_NOT_NOTICE_GIVEN}). Đã chốt: hợp đồng
+     * {@code DEPOSIT_PENDING} và người dùng quản trị (nhân viên: 403 {@code FORBIDDEN}); trạng thái khác: 409
+     * {@code SETTLEMENT_CLOSED}.
      */
-    private SettlementLine lockLine(UUID id) {
-        UUID contractId = lines.findContractId(id).orElseThrow(SettlementService::lineNotFound);
-        lockOpen(contractId);
-        return lines.findById(id).orElseThrow(SettlementService::lineNotFound);
+    private Contract lockForLines(UUID contractId) {
+        Contract contract = contracts.findForUpdate(contractId).orElseThrow(SettlementService::contractNotFound);
+        if (!receivables.existsByContractIdAndKind(contractId, ReceivableKind.SETTLEMENT)) {
+            requireNoticeGiven(contract);
+            return contract;
+        }
+        if (contract.getStatus() != ContractStatus.DEPOSIT_PENDING) {
+            throw closedException();
+        }
+        if (!RecalculationService.currentUserIsAdmin()) {
+            throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
+                    "Quyết toán đã chốt: chỉ quản trị sửa được dòng nhập tay, rồi tính lại quyết toán");
+        }
+        return contract;
     }
 
-    /** Khóa dòng hợp đồng ({@code for update}, lần nạp đầu), rồi đòi quyết toán chưa chốt và {@code NOTICE_GIVEN}. */
-    private Contract lockOpen(UUID contractId) {
-        Contract contract = contracts.findForUpdate(contractId).orElseThrow(SettlementService::contractNotFound);
-        if (receivables.existsByContractIdAndKind(contractId, ReceivableKind.SETTLEMENT)) {
-            throw new DomainException(HttpStatus.CONFLICT, SETTLEMENT_CLOSED,
-                    "Quyết toán đã chốt: không thêm, sửa, xóa dòng được nữa");
+    /** Sau khi sửa dòng nhập tay của quyết toán đã chốt: đánh dấu bản tính quyết toán cần tính lại. */
+    private void afterClosedEdit(Contract contract, boolean changed) {
+        if (changed && contract.getStatus() == ContractStatus.DEPOSIT_PENDING) {
+            recalculation.flagSettlement(contract);
         }
-        requireNoticeGiven(contract);
-        return contract;
+    }
+
+    private static DomainException closedException() {
+        return new DomainException(HttpStatus.CONFLICT, SETTLEMENT_CLOSED,
+                "Quyết toán đã chốt: không chốt lại, không thêm, sửa, xóa dòng được nữa");
     }
 
     private static void requireNoticeGiven(Contract contract) {

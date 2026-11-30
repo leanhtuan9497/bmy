@@ -395,12 +395,22 @@ public class MeterService {
      * đọc kỳ mới nhất, không có thì lần đọc nhận phòng) trừ khi thay đồng hồ giữa chừng, khi đó áp quy tắc của lần đọc
      * kỳ (chỉ số cuối đồng hồ cũ không nhỏ hơn mốc, chỉ số mới không nhỏ hơn chỉ số đầu): 400 {@code READING_DECREASED}.
      * Lượng dùng để trống (quyết toán tính đoạn cuối). Đúng như đang lưu thì không ghi gì. Trả {@code true} nếu có ghi.
+     *
+     * <p>Khóa (kế hoạch 2d, việc 7): người gọi đã khóa dòng biên bản; ở đây khóa dòng hợp đồng ({@code for update}, lần
+     * nạp đầu của hợp đồng trong giao dịch), đúng thứ tự chung biên bản → hợp đồng. Nhờ vậy đường này chạy lần lượt với
+     * đường chỉ số nhận phòng (khóa hợp đồng) và với chốt quyết toán: mốc nhận phòng đọc dưới khóa là mốc mới nhất, nên
+     * không thể cùng lúc nâng mốc và hạ chỉ số trả phòng qua nhau. Hợp đồng không còn {@code NOTICE_GIVEN} (đã hủy báo
+     * trả, đã chốt quyết toán): 409 {@code CONTRACT_NOT_NOTICE_GIVEN}.
      */
     @Transactional
     public boolean replaceMoveOutOfHandover(UUID contractId, UUID handoverId, LocalDate readingDate,
             List<HandoverReadingsRequest.Item> items) {
-        Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(
+        Contract contract = contracts.findForUpdate(contractId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        if (contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
+            throw new DomainException(HttpStatus.CONFLICT, MoveOutService.CONTRACT_NOT_NOTICE_GIVEN,
+                    "Chỉ ghi chỉ số trả phòng cho hợp đồng đã báo trả phòng mà quyết toán chưa chốt");
+        }
         Map<UUID, HandoverReadingsRequest.Item> wanted = new HashMap<>();
         for (HandoverReadingsRequest.Item item : items) {
             if (wanted.put(item.meterId(), item) != null) {

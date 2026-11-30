@@ -70,6 +70,13 @@ public class Receivable extends Auditable {
     @Column(name = "fees_through_before", updatable = false)
     private String feesThroughBefore;
 
+    /**
+     * Quyết toán: kỳ của bản tính {@code PERIOD} mới nhất lúc chốt (dạng {@code 2026-10}; kế hoạch 2d, việc 7); null nếu
+     * lúc đó chưa có kỳ nào lên hóa đơn. Điện nước của các kỳ đã chốt sau kỳ này lên quyết toán.
+     */
+    @Column(name = "periods_billed_through_before", updatable = false)
+    private String periodsBilledThroughBefore;
+
     /** Trạng thái hóa đơn Tài chính báo (DRAFT, ISSUED, VOIDED); chỉ bên nghe sự kiện ghi, JPA không ghi. */
     @Column(name = "invoice_status", insertable = false, updatable = false)
     private String invoiceStatus;
@@ -116,7 +123,20 @@ public class Receivable extends Auditable {
         for (int i = 0; i < lines.size(); i++) {
             this.lines.add(new ReceivableLine(this, i, lines.get(i)));
         }
-        this.totalVnd = lines.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
+        this.totalVnd = total(lines);
+    }
+
+    private static long total(List<ReceivableLine.Value> lines) {
+        long sum = 0;
+        for (ReceivableLine.Value line : lines) {
+            sum = Math.addExact(sum, line.amountVnd());
+        }
+        return sum;
+    }
+
+    /** Lần tính rỗng làm bản tính thành "hủy" (Q-30, Q-51), trừ quyết toán: nó luôn còn, tổng 0 (Q-36). */
+    private boolean voidsWhenEmpty() {
+        return kind != ReceivableKind.SETTLEMENT;
     }
 
     /**
@@ -130,6 +150,21 @@ public class Receivable extends Auditable {
                 lines);
         r.rentThroughBefore = rentThroughBefore;
         r.feesThroughBefore = feesThroughBefore == null ? null : feesThroughBefore.toString();
+        return r;
+    }
+
+    /**
+     * Lần tính đầu của quyết toán ({@link ReceivableKind#SETTLEMENT}; kế hoạch 2d, việc 7; Q-36): không kỳ, phát hành
+     * ngay, ngày phát hành = hạn đóng = {@code date}; có cả khi không dòng nào (ngoại lệ của Q-51), không bao giờ "hủy".
+     * Giữ ba con trỏ mà phép tính bắt đầu từ đó, để tính lại chạy lại đúng phép tính.
+     */
+    public static Receivable settlement(UUID contractId, LocalDate date, PaymentSchedule schedule,
+            List<ReceivableLine.Value> lines, LocalDate rentThroughBefore, YearMonth feesThroughBefore,
+            String periodsBilledThroughBefore) {
+        Receivable r = new Receivable(contractId, ReceivableKind.SETTLEMENT, null, date, date, true, schedule, lines);
+        r.rentThroughBefore = rentThroughBefore;
+        r.feesThroughBefore = feesThroughBefore == null ? null : feesThroughBefore.toString();
+        r.periodsBilledThroughBefore = periodsBilledThroughBefore;
         return r;
     }
 
@@ -159,8 +194,8 @@ public class Receivable extends Auditable {
      */
     public boolean sameAs(List<ReceivableLine.Value> recalculated) {
         List<ReceivableLine.Value> current = lines.stream().map(ReceivableLine::toValue).toList();
-        long total = recalculated.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
-        return current.equals(recalculated) && totalVnd == total && voided == recalculated.isEmpty();
+        return current.equals(recalculated) && totalVnd == total(recalculated)
+                && voided == (recalculated.isEmpty() && voidsWhenEmpty());
     }
 
     /**
@@ -184,8 +219,8 @@ public class Receivable extends Auditable {
         for (int i = 0; i < values.size(); i++) {
             lines.add(new ReceivableLine(this, i, values.get(i)));
         }
-        this.totalVnd = values.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
-        this.voided = values.isEmpty();
+        this.totalVnd = total(values);
+        this.voided = values.isEmpty() && voidsWhenEmpty();
         this.calcNo++;
         this.needsRecalc = false;
         this.lastReason = reason;
@@ -214,4 +249,5 @@ public class Receivable extends Auditable {
 
     public LocalDate getRentThroughBefore() { return rentThroughBefore; }
     public YearMonth getFeesThroughBefore() { return feesThroughBefore == null ? null : YearMonth.parse(feesThroughBefore); }
+    public String getPeriodsBilledThroughBefore() { return periodsBilledThroughBefore; }
 }

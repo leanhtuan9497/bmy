@@ -268,6 +268,14 @@ public class PeriodInputAssembler {
                     .filter(i -> !excluded(i) && !endedOn(i, d)).findFirst();
         }
 
+        /**
+         * Cơ sở có khoản tính theo đồng hồ loại {@code type} mà hợp đồng không bỏ (kể cả khoản đã ngừng): lượng dùng của
+         * loại đó là thứ phải thu (quyết toán dùng để phân biệt "thiếu giá" với "không thu", kế hoạch 2d, việc 7).
+         */
+        boolean chargesMeter(MeterType type) {
+            return items.stream().anyMatch(i -> i.getKind().isMetered() && i.getMeterType() == type && !excluded(i));
+        }
+
         /** Đơn giá hiệu lực tại {@code d}: ghi đè của hợp đồng nếu có, không thì của cơ sở; null nếu chưa có. */
         FeeRate rateAt(FeeItem item, LocalDate d) {
             ContractFeeOverride o = overrides.get(item.getId());

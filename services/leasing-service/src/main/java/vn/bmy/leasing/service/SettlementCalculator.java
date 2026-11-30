@@ -4,12 +4,16 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import vn.bmy.leasing.entity.ReceivableLine;
 import vn.bmy.leasing.service.PeriodInput.MeterUsage;
 import vn.bmy.leasing.service.PeriodInput.OneOff;
 import vn.bmy.leasing.service.SettlementInput.ManualLine;
+import vn.bmy.leasing.service.SettlementInput.PaidRent;
 import vn.bmy.leasing.service.SettlementResult.RefundHint;
 
 /**
@@ -21,10 +25,10 @@ import vn.bmy.leasing.service.SettlementResult.RefundHint;
  *   <li>Tiền thuê: từ T + 1 (chưa có T: ngày bắt đầu) đến ngày ra X, mỗi tháng tiền thuê một dòng, giá tại ngày đầu
  *       dòng, chia theo số ngày của tháng tiền thuê khi không trọn. X sau ngày kết thúc vẫn tính đến X (Q-26). T ≥ X:
  *       không dòng nào.</li>
- *   <li>Gợi ý hoàn (Q-24): T > X thì số ngày X + 1…T và tổng theo từng tháng tiền thuê của giá tháng × số ngày chưa
- *       ở ÷ số ngày của tháng, làm tròn từng tháng; không thành dòng.</li>
+ *   <li>Gợi ý hoàn (Q-24, phán quyết R5): T > X thì số ngày X + 1…T và tổng theo từng dòng tiền thuê đã lưu của giá
+ *       trên dòng × số ngày chưa ở của dòng ÷ số ngày của tháng tiền thuê, làm tròn từng dòng; không thành dòng.</li>
  *   <li>Điện nước (Q-16): mỗi {@link MeterUsage} một nhóm dòng, bậc thang riêng; đoạn cuối ({@code periodMonth} null)
- *       ghi nhãn "… đến ngày trả dd/MM/yyyy".</li>
+ *       ghi nhãn "… đến ngày trả dd/MM/yyyy". Mỗi đồng hồ các đoạn phải nối nhau (phán quyết R5).</li>
  *   <li>Phí tháng: từ sau con trỏ phí đến tháng chứa X, chia ngày theo phần tháng trong [ngày bắt đầu, X]; đơn giá
  *       tại X cho tháng chứa X, tại ngày cuối tháng cho tháng thu bù.</li>
  *   <li>Khoản phát sinh chưa lên hóa đơn, rồi dòng nhập tay theo thứ tự nhập.</li>
@@ -43,6 +47,7 @@ public final class SettlementCalculator {
         LocalDate moveOut = in.moveOutDate();
         List<ReceivableLine.Value> lines = new ArrayList<>();
 
+        requireChained(in.utilities());
         LocalDate rentThrough = rent(in, calendar, lines);
         for (MeterUsage usage : in.utilities()) {
             String label = usage.periodMonth() == null
@@ -82,27 +87,59 @@ public final class SettlementCalculator {
     }
 
     /**
-     * Q-24: ngày X + 1…T đã tính tiền mà không ở. Giá của mỗi tháng tiền thuê là giá tại ngày đầu dòng tiền thuê của
-     * tháng đó (ngày đầu tháng, hoặc ngày bắt đầu hợp đồng ở tháng đầu), đúng giá đã thu.
+     * Q-24, phán quyết R5: ngày X + 1…T đã tính tiền mà không ở, định giá theo chính các dòng tiền thuê đã lưu: mỗi
+     * dòng phần sau X là {@code prorate(giá trên dòng, số ngày sau X, số ngày của tháng tiền thuê)}, làm tròn một lần
+     * mỗi dòng. Các dòng phải phủ đúng X + 1…T, không thì {@link IllegalStateException} (bên gom thiếu dòng).
      */
     private static RefundHint refundHint(SettlementInput in, RentCalendar calendar) {
         LocalDate paidThrough = in.rentCalculatedThrough();
-        if (paidThrough == null || !paidThrough.isAfter(in.moveOutDate())) {
+        LocalDate moveOut = in.moveOutDate();
+        if (paidThrough == null || !paidThrough.isAfter(moveOut)) {
             return null;
         }
         int unusedDays = 0;
         long suggested = 0;
-        LocalDate from = in.moveOutDate().plusDays(1);
-        while (!from.isAfter(paidThrough)) {
+        for (PaidRent line : in.paidRent()) {
+            if (!line.to().isAfter(moveOut)) {
+                continue;
+            }
+            LocalDate from = line.from().isAfter(moveOut) ? line.from() : moveOut.plusDays(1);
             RentMonth month = calendar.monthContaining(from);
-            LocalDate to = paidThrough.isBefore(month.to()) ? paidThrough : month.to();
-            LocalDate billedFrom = in.startDate().isAfter(month.from()) ? in.startDate() : month.from();
-            int days = Proration.daysInclusive(from, to);
-            suggested = Math.addExact(suggested,
-                    Proration.prorate(in.rentAt().applyAsLong(billedFrom), days, month.days()));
+            int days = Proration.daysInclusive(from, line.to());
+            suggested = Math.addExact(suggested, Proration.prorate(line.monthlyRentVnd(), days, month.days()));
             unusedDays += days;
-            from = to.plusDays(1);
+        }
+        if (unusedDays != Proration.daysInclusive(moveOut.plusDays(1), paidThrough)) {
+            throw new IllegalStateException("Các dòng tiền thuê đã lưu không phủ đúng " + moveOut.plusDays(1) + " – "
+                    + paidThrough + " (" + unusedDays + " ngày)");
         }
         return new RefundHint(paidThrough, unusedDays, suggested);
+    }
+
+    /**
+     * Phán quyết R5: mỗi đồng hồ, các đoạn theo thứ tự đưa vào phải nối nhau (chỉ số đầu bằng chỉ số cuối của đoạn
+     * trước, kể cả khi thay đồng hồ vì cả hai đều là chỉ số của đồng hồ đang lắp), kỳ tăng dần, tối đa một đoạn cuối
+     * ({@code periodMonth} null) và nó đứng sau cùng. Sai: {@link IllegalStateException} (một lượng dùng bị tính hai
+     * lần hay bỏ sót).
+     */
+    private static void requireChained(List<MeterUsage> utilities) {
+        Map<UUID, MeterUsage> previous = new HashMap<>();
+        for (MeterUsage usage : utilities) {
+            MeterUsage before = previous.put(usage.meterId(), usage);
+            if (before == null) {
+                continue;
+            }
+            if (before.periodMonth() == null) {
+                throw new IllegalStateException("Đồng hồ " + usage.meterId() + " có đoạn sau đoạn cuối");
+            }
+            if (usage.periodMonth() != null && !usage.periodMonth().isAfter(before.periodMonth())) {
+                throw new IllegalStateException("Đồng hồ " + usage.meterId() + " có kỳ không tăng dần: "
+                        + before.periodMonth() + ", " + usage.periodMonth());
+            }
+            if (usage.readingFrom() != before.readingTo()) {
+                throw new IllegalStateException("Đồng hồ " + usage.meterId() + " có đoạn không nối nhau: "
+                        + before.readingTo() + " → " + usage.readingFrom());
+            }
+        }
     }
 }

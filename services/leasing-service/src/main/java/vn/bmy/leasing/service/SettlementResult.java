@@ -27,8 +27,8 @@ public record SettlementResult(List<ReceivableLine.Value> lines, long totalVnd,
      *
      * @param paidThrough        T
      * @param unusedDays         số ngày từ ngày ra + 1 đến T
-     * @param suggestedRefundVnd tổng theo từng tháng tiền thuê của giá tháng × số ngày chưa ở ÷ số ngày của tháng,
-     *                           làm tròn từng tháng (dương)
+     * @param suggestedRefundVnd tổng theo từng dòng tiền thuê đã lưu của giá trên dòng × số ngày chưa ở của dòng ÷ số
+     *                           ngày của tháng tiền thuê, làm tròn từng dòng (dương; phán quyết R5)
      */
     public record RefundHint(LocalDate paidThrough, int unusedDays, long suggestedRefundVnd) {
     }

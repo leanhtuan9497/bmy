@@ -25,6 +25,7 @@ import vn.bmy.leasing.service.PeriodInput.FeeCharge;
 import vn.bmy.leasing.service.PeriodInput.MeterUsage;
 import vn.bmy.leasing.service.PeriodInput.OneOff;
 import vn.bmy.leasing.service.SettlementInput.ManualLine;
+import vn.bmy.leasing.service.SettlementInput.PaidRent;
 import vn.bmy.leasing.service.SettlementResult.RefundHint;
 
 /**
@@ -61,6 +62,7 @@ class SettlementCalculatorTest {
         List<FeeCharge> monthlyFees = new ArrayList<>(List.of(SERVICE));
         List<OneOff> oneOffs = new ArrayList<>();
         List<ManualLine> manualLines = new ArrayList<>();
+        List<PaidRent> paidRent = new ArrayList<>();
 
         In(LocalDate start, LocalDate end, LocalDate moveOut, long rent, LocalDate t, YearMonth fees) {
             this.start = start;
@@ -74,7 +76,13 @@ class SettlementCalculatorTest {
 
         SettlementInput build() {
             return new SettlementInput(settlementDate, schedule, start, end, moveOut, t, fees, rentAt, heads,
-                    utilities, monthlyFees, oneOffs, manualLines);
+                    utilities, monthlyFees, oneOffs, manualLines, paidRent);
+        }
+
+        /** Thêm một dòng tiền thuê đã lưu (giá trọn tháng như lưu trên dòng). */
+        In paid(LocalDate from, LocalDate to, long monthlyRent) {
+            paidRent.add(new PaidRent(from, to, monthlyRent));
+            return this;
         }
 
         SettlementResult calc() {
@@ -176,7 +184,8 @@ class SettlementCalculatorTest {
 
     @Test void earlyMoveOutSuggestsRefundButChargesNothing() {
         // Q-24: đã thu đến 31/12, ra 10/12: không dòng thuê; gợi ý 21 ngày = 6.000.000 × 21 ÷ 31 = 4.064.516.
-        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 10), 6_000_000, d(2026, 12, 31), P11);
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 10), 6_000_000, d(2026, 12, 31), P11)
+                .paid(d(2026, 12, 1), d(2026, 12, 31), 6_000_000);
         SettlementResult r = in.calc();
 
         assertThat(ofType(r, "RENT")).isEmpty();
@@ -189,9 +198,10 @@ class SettlementCalculatorTest {
 
     @Test void refundHintAcrossTwoRentMonths() {
         // Đã thu đến 31/01/2027, ra 20/12: tháng 12 11 ngày 6.000.000 × 11 ÷ 31 = 2.129.032; tháng 1 trọn 31 ngày,
-        // giá tháng 1 6.300.000 → 2.129.032 + 6.300.000 = 8.429.032 (mỗi tháng làm tròn riêng, giá của từng tháng).
-        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 20), 0, d(2027, 1, 31), P11);
-        in.rentAt = x -> x.isBefore(d(2027, 1, 1)) ? 6_000_000L : 6_300_000L;
+        // giá tháng 1 6.300.000 → 2.129.032 + 6.300.000 = 8.429.032 (mỗi dòng đã lưu làm tròn riêng, giá của dòng đó).
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 20), 6_000_000, d(2027, 1, 31), P11)
+                .paid(d(2026, 12, 1), d(2026, 12, 31), 6_000_000)
+                .paid(d(2027, 1, 1), d(2027, 1, 31), 6_300_000);
         SettlementResult r = in.calc();
 
         assertThat(ofType(r, "RENT")).isEmpty();
@@ -217,7 +227,8 @@ class SettlementCalculatorTest {
         // Q-28: bắt đầu 10/12, hóa đơn đầu thu 10/12–31/12 (T = 31/12), chưa tính phí tháng nào; ra = ngày bắt đầu.
         // Không dòng thuê; gợi ý 11/12–31/12 = 21 ngày, 7.000.000 × 21 ÷ 31 = 4.741.935. Phí T12 một ngày:
         // 300.000 × 1 ÷ 31 = 9.677.
-        In in = new In(d(2026, 12, 10), d(2027, 12, 9), d(2026, 12, 10), 7_000_000, d(2026, 12, 31), null);
+        In in = new In(d(2026, 12, 10), d(2027, 12, 9), d(2026, 12, 10), 7_000_000, d(2026, 12, 31), null)
+                .paid(d(2026, 12, 10), d(2026, 12, 31), 7_000_000);
         SettlementResult r = in.calc();
 
         assertThat(ofType(r, "RENT")).isEmpty();
@@ -283,7 +294,8 @@ class SettlementCalculatorTest {
 
     @Test void totalCanBeNegativeWithRefund() {
         // Ra sớm 10/12 (đã thu đến 31/12), người vận hành nhận gợi ý và thêm dòng hoàn: 96.774 − 4.064.516.
-        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 10), 6_000_000, d(2026, 12, 31), P11);
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 10), 6_000_000, d(2026, 12, 31), P11)
+                .paid(d(2026, 12, 1), d(2026, 12, 31), 6_000_000);
         in.manualLines.add(new ManualLine("REFUND", "Hoàn 21 ngày chưa ở", -4_064_516));
         SettlementResult r = in.calc();
 
@@ -332,6 +344,7 @@ class SettlementCalculatorTest {
 
         // Đã thu trọn tháng 16/11–15/12 mà ra 30/11: gợi ý 15 ngày ÷ 30 = 3.000.000.
         in.t = d(2026, 12, 15);
+        in.paid(d(2026, 11, 16), d(2026, 12, 15), 6_000_000);
         SettlementResult early = in.calc();
         assertThat(ofType(early, "RENT")).isEmpty();
         assertThat(early.refundHint()).isEqualTo(new RefundHint(d(2026, 12, 15), 15, 3_000_000));
@@ -361,5 +374,147 @@ class SettlementCalculatorTest {
     @Test void rejectsMoveOutBeforeStart() {
         assertThatThrownBy(() -> new In(d(2026, 3, 1), null, d(2026, 2, 28), 6_000_000, null, null).build())
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---- Phán quyết R5 (kế hoạch 2d, việc 6) ----
+
+    @Test void refundHintUsesThePriceOfEachStoredLine() {
+        // R5(a): gia hạn sau khi hết hạn giữa tháng nên tháng 5/2027 có hai dòng đã lưu: 01–15/05 giá 6.000.000 và
+        // 16–31/05 giá 6.300.000. Ra 20/05: 11 ngày chưa ở đều thuộc dòng thứ hai → 6.300.000 × 11 ÷ 31 = 2.235.484
+        // (không phải giá đầu tháng 6.000.000 × 11 ÷ 31 = 2.129.032).
+        In in = new In(d(2026, 6, 1), d(2027, 11, 30), d(2027, 5, 20), 6_000_000, d(2027, 5, 31), YearMonth.of(2027, 5))
+                .paid(d(2027, 5, 1), d(2027, 5, 15), 6_000_000)
+                .paid(d(2027, 5, 16), d(2027, 5, 31), 6_300_000);
+        in.schedule = new PaymentSchedule(FIXED_DAY, 5, PREPAID, 26);
+        in.rentAt = x -> x.isBefore(d(2027, 5, 16)) ? 6_000_000L : 6_300_000L;
+        SettlementResult r = in.calc();
+
+        assertThat(ofType(r, "RENT")).isEmpty();
+        assertThat(r.refundHint()).isEqualTo(new RefundHint(d(2027, 5, 31), 11, 2_235_484));
+    }
+
+    @Test void refundHintRejectsStoredLinesThatDoNotCoverTheUnusedDays() {
+        // Bên gom phải đưa đủ các dòng tiền thuê đã lưu phủ (X, T]; thiếu thì bộ tính không đoán giá.
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 20), 6_000_000, d(2027, 1, 31), P11)
+                .paid(d(2026, 12, 1), d(2026, 12, 31), 6_000_000);
+        assertThatThrownBy(in::calc).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void utilitiesMustChainPerMeter() {
+        // R5(b): mỗi đồng hồ, các đoạn nối nhau (chỉ số đầu = chỉ số cuối của đoạn trước), tối đa một đoạn cuối
+        // (periodMonth null) và nó đứng sau cùng. Lần đọc kỳ 11 đưa hai lần → lỗi; đoạn cuối phủ lại kỳ 11 → lỗi.
+        In twice = p201Input();
+        twice.utilities.add(1, electricity(P11, 5_210, 5_440, d(2026, 10, 26), d(2026, 11, 25)));
+        assertThatThrownBy(twice::calc).isInstanceOf(IllegalStateException.class);
+
+        In overlapping = p201Input();
+        overlapping.utilities.set(2, electricity(null, 5_210, 5_475, d(2026, 10, 26), d(2026, 11, 30)));
+        assertThatThrownBy(overlapping::calc).isInstanceOf(IllegalStateException.class);
+
+        In twoFinals = p201Input();
+        twoFinals.utilities.add(electricity(null, 5_475, 5_480, d(2026, 11, 30), d(2026, 11, 30)));
+        assertThatThrownBy(twoFinals::calc).isInstanceOf(IllegalStateException.class);
+
+        In finalFirst = p201Input();
+        finalFirst.utilities.clear();
+        finalFirst.utilities.add(electricity(null, 5_440, 5_475, d(2026, 11, 26), d(2026, 11, 30)));
+        finalFirst.utilities.add(electricity(P11, 5_475, 5_500, d(2026, 10, 26), d(2026, 11, 25)));
+        assertThatThrownBy(finalFirst::calc).isInstanceOf(IllegalStateException.class);
+
+        // Thay đồng hồ giữa chừng: chỉ số mới nhỏ hơn mà vẫn nối nhau theo thứ tự kỳ → hợp lệ. Kỳ 10 140 kWh
+        // 300.000; kỳ 11 180 kWh 400.000; đoạn cuối 10 kWh 20.000.
+        In replaced = p201Input();
+        replaced.utilities.clear();
+        replaced.monthlyFees.clear();
+        replaced.utilities.add(new MeterUsage(P10, ELEC, MeterType.ELECTRICITY, "Điện", FeeKind.METERED_TIERED, 5_000,
+                120, 140, null, TIERS, d(2026, 9, 26), d(2026, 10, 25)));
+        replaced.utilities.add(electricity(P11, 120, 300, d(2026, 10, 26), d(2026, 11, 25)));
+        replaced.utilities.add(electricity(null, 300, 310, d(2026, 11, 26), d(2026, 11, 30)));
+        assertThat(replaced.calc().totalVnd()).isEqualTo(300_000 + 400_000 + 20_000);
+    }
+
+    @Test void rejectsRentPointerBeforeTheDayBeforeStart() {
+        // R5(e): T không được trước ngày bắt đầu − 1 (T = ngày bắt đầu − 1 vẫn được: chưa có ngày nào).
+        assertThatThrownBy(() -> new In(d(2026, 3, 1), null, d(2026, 11, 30), 6_000_000, d(2026, 2, 27), null).build())
+                .isInstanceOf(IllegalArgumentException.class);
+        SettlementResult r = new In(d(2026, 3, 1), null, d(2026, 3, 10), 6_000_000, d(2026, 2, 28), null).calc();
+        assertThat(ofType(r, "RENT")).containsExactly(
+                rent("Tiền thuê 01/03/2026–10/03/2026 (10/31 ngày)", 6_000_000, 1_935_484, d(2026, 3, 1),
+                        d(2026, 3, 10)));
+    }
+
+    @Test void rentCatchUpAcrossRentChangeUsesEachMonthsPrice() {
+        // R5(d): T = 30/09 < X = 15/11, giá lên 6.300.000 từ 01/11: tháng 10 giá cũ 6.000.000; 01–15/11 giá mới
+        // 6.300.000 × 15 ÷ 30 = 3.150.000.
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 11, 15), 0, d(2026, 9, 30), P11);
+        in.rentAt = x -> x.isBefore(d(2026, 11, 1)) ? 6_000_000L : 6_300_000L;
+        SettlementResult r = in.calc();
+
+        assertThat(ofType(r, "RENT")).containsExactly(
+                rent("Tiền thuê 01/10/2026–31/10/2026", 6_000_000, 6_000_000, d(2026, 10, 1), d(2026, 10, 31)),
+                rent("Tiền thuê 01/11/2026–15/11/2026 (15/30 ngày)", 6_300_000, 3_150_000, d(2026, 11, 1),
+                        d(2026, 11, 15)));
+        assertThat(r.rentCalculatedThrough()).isEqualTo(d(2026, 11, 15));
+    }
+
+    @Test void moveOutTheDayAfterRentPointerIsOneDayLine() {
+        // R5(d): X = T + 1: một dòng một ngày 6.000.000 × 1 ÷ 31 = 193.548; phí T12 300.000 × 1 ÷ 31 = 9.677.
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 1), 6_000_000, d(2026, 11, 30), P11);
+        SettlementResult r = in.calc();
+
+        assertThat(r.lines()).containsExactly(
+                rent("Tiền thuê 01/12/2026–01/12/2026 (1/31 ngày)", 6_000_000, 193_548, d(2026, 12, 1),
+                        d(2026, 12, 1)),
+                fee("Phí dịch vụ tháng 12/2026 (1/31 ngày)", 300_000, 9_677, d(2026, 12, 1), d(2026, 12, 1)));
+        assertThat(r.refundHint()).isNull();
+    }
+
+    @Test void leapYearFebruary() {
+        // R5(d): tháng 2/2028 có 29 ngày. Ra 29/02: trọn tháng, không ghi "(…/… ngày)"; ra 15/02: 15/29.
+        In full = new In(d(2027, 6, 1), d(2028, 5, 31), d(2028, 2, 29), 6_000_000, d(2028, 1, 31),
+                YearMonth.of(2028, 1));
+        assertThat(full.calc().lines()).containsExactly(
+                rent("Tiền thuê 01/02/2028–29/02/2028", 6_000_000, 6_000_000, d(2028, 2, 1), d(2028, 2, 29)),
+                fee("Phí dịch vụ tháng 02/2028", 300_000, 300_000, d(2028, 2, 1), d(2028, 2, 29)));
+
+        // 6.000.000 × 15 ÷ 29 = 3.103.448,3 → 3.103.448; 300.000 × 15 ÷ 29 = 155.172,4 → 155.172.
+        In half = new In(d(2027, 6, 1), d(2028, 5, 31), d(2028, 2, 15), 6_000_000, d(2028, 1, 31),
+                YearMonth.of(2028, 1));
+        assertThat(half.calc().lines()).containsExactly(
+                rent("Tiền thuê 01/02/2028–15/02/2028 (15/29 ngày)", 6_000_000, 3_103_448, d(2028, 2, 1),
+                        d(2028, 2, 15)),
+                fee("Phí dịch vụ tháng 02/2028 (15/29 ngày)", 300_000, 155_172, d(2028, 2, 1), d(2028, 2, 15)));
+
+        // Đã thu trọn tháng 2/2028, ra 15/02: gợi ý 14 ngày ÷ 29 = 2.896.552.
+        In early = new In(d(2027, 6, 1), d(2028, 5, 31), d(2028, 2, 15), 6_000_000, d(2028, 2, 29),
+                YearMonth.of(2028, 1)).paid(d(2028, 2, 1), d(2028, 2, 29), 6_000_000);
+        assertThat(early.calc().refundHint()).isEqualTo(new RefundHint(d(2028, 2, 29), 14, 2_896_552));
+    }
+
+    @Test void catchUpFeeUsesEachMonthsRate() {
+        // R5(d): phí đã tính đến 09/2026, đơn giá 300.000 đến 31/10 rồi 350.000 từ 01/11; ra 15/11 (T = X).
+        // Tháng 10 thu bù, giá tại 31/10 = 300.000; tháng 11 giá tại X = 350.000 × 15 ÷ 30 = 175.000.
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 11, 15), 6_000_000, d(2026, 11, 15),
+                YearMonth.of(2026, 9));
+        in.monthlyFees = new ArrayList<>(List.of(new FeeCharge("Phí dịch vụ", FeeKind.FIXED, 1,
+                x -> x.isBefore(d(2026, 11, 1)) ? 300_000L : 350_000L)));
+        SettlementResult r = in.calc();
+
+        assertThat(r.lines()).containsExactly(
+                fee("Phí dịch vụ tháng 10/2026", 300_000, 300_000, d(2026, 10, 1), d(2026, 10, 31)),
+                fee("Phí dịch vụ tháng 11/2026 (15/30 ngày)", 350_000, 175_000, d(2026, 11, 1), d(2026, 11, 15)));
+        assertThat(r.feesChargedThrough()).isEqualTo(P11);
+    }
+
+    @Test void perHeadFeeWithSeveralHeads() {
+        // R5(d): 3 người, phí rác 20.000/người, ra 10/12: 20.000 × 3 × 10 ÷ 31 = 19.354,8 → 19.355.
+        In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 10), 6_000_000, d(2026, 12, 10), P11);
+        in.heads = 3;
+        in.monthlyFees = new ArrayList<>(List.of(new FeeCharge("Rác", FeeKind.PER_HEAD, 1, x -> 20_000L)));
+        SettlementResult r = in.calc();
+
+        assertThat(r.lines()).containsExactly(new ReceivableLine.Value("PER_HEAD_FEE",
+                "Rác tháng 12/2026 (10/31 ngày)", 3L, 20_000L, 19_355, d(2026, 12, 1), d(2026, 12, 10), null, null,
+                null));
     }
 }

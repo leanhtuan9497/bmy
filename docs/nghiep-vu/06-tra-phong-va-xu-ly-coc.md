@@ -27,7 +27,7 @@ Kết thúc một hợp đồng cho sạch: biết ngày ra, có biên bản tr�
 | 2 | Người vận hành, khách | Ngày ra: lập biên bản trả phòng theo từng hạng mục của biên bản nhận phòng, chụp ảnh, đọc chỉ số cuối; xem nhận và trả cạnh nhau; khách ký; biên bản khóa. Khách vắng mặt thì người vận hành khóa với ghi chú "khách không ký" (Q-29, Q-48) | Cho thuê: biên bản loại "trả phòng", lần đọc đồng hồ cuối | Không |
 | 3 | Cho thuê | Tính quyết toán: tiền thuê từ T + 1 đến ngày ra; điện nước của mọi kỳ chưa lên hóa đơn và của đoạn cuối đến ngày ra; phí của các tháng chưa tính đến tháng chứa ngày ra. Xem "Quyết toán gồm gì" bên dưới | Cho thuê: bản tính quyết toán (chưa chốt) | Không |
 | 4 | Người vận hành | Nhập các khoản bồi thường (theo biên bản) và các dòng nhập tay; nếu khách ra trước hạn thì tự quyết có thêm dòng "hoàn" hoặc dòng "phạt" (Q-24); xem lại | Cho thuê: dòng bồi thường, dòng nhập tay | Không |
-| 5 | Người vận hành, Cho thuê | Chốt quyết toán. Bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (Q-29). Trong **một giao dịch**: đóng dòng lịch ở ngày ra, hợp đồng sang "chờ xử lý cọc", ghi sự kiện vào bảng chờ gửi | Cho thuê: dòng lịch, hợp đồng, bảng chờ gửi | "Khoản phải thu đã tính" loại quyết toán, có cờ "phát hành ngay"; "Hợp đồng được tạo, sửa" mang trạng thái "chờ xử lý cọc" |
+| 5 | Người vận hành, Cho thuê | Chốt quyết toán. Bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (Q-29); cũng bị chặn khi thiếu chỉ số trả phòng của một đồng hồ đang dùng, hoặc khi kỳ đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra (đề xuất, kế hoạch 2d việc 6). Màn quyết toán liệt kê các điều kiện còn chặn. Trong **một giao dịch**: đóng dòng lịch ở ngày ra, hợp đồng sang "chờ xử lý cọc", ghi sự kiện vào bảng chờ gửi | Cho thuê: dòng lịch, hợp đồng, bảng chờ gửi | "Khoản phải thu đã tính" loại quyết toán, có cờ "phát hành ngay"; "Hợp đồng được tạo, sửa" mang trạng thái "chờ xử lý cọc" |
 | 6 | Tài chính | Tạo hóa đơn cuối từ các dòng nhận được, phát hành ngay không qua bước nháp (Q-29), và phiếu xử lý cọc: cọc − số còn nợ (kể cả hóa đơn cũ chưa trả) − bồi thường; cộng số dư trả thừa nếu có | Tài chính: hóa đơn cuối "đã phát hành", biến động cọc "trừ" kèm lý do, bút toán Nợ cọc đang giữ / Có phải thu | "Hóa đơn đã phát hành" |
 | 7 | Thông báo | Mở việc "cọc chờ hoàn" khi bản sao hợp đồng sang "chờ xử lý cọc" (Q-36) | Việc cần chú ý | Không |
 | 8a | Người vận hành | **Còn dư:** chuyển tiền cho khách ngoài hệ thống, rồi ghi nhận đã hoàn | Tài chính: biến động cọc "hoàn", bút toán Nợ cọc đang giữ / Có ngân hàng hoặc tiền mặt | "Cọc đã xử lý xong" |
@@ -43,6 +43,16 @@ Một quy tắc cho cả hợp đồng trả trước lẫn trả sau (Q-29; quy
 - **Điện nước** của mọi kỳ chưa lên hóa đơn, và của đoạn từ lần đọc gần nhất đến chỉ số ngày ra. Mỗi kỳ và đoạn cuối là **một nhóm dòng riêng**, tính bậc thang riêng với ngưỡng đầy đủ; ngưỡng bậc không chia theo ngày (Q-16; chủ dự án duyệt 29/11).
 - **Phí** của các tháng chưa tính đến tháng chứa X; tháng chứa X chia theo ngày.
 - **Bồi thường** và các dòng nhập tay (hoàn, phạt, giảm trừ), mỗi dòng có lý do.
+
+Dòng nhập tay (kế hoạch 2d việc 6): bốn loại, dấu số tiền theo loại. Bồi thường và phạt là số dương; hoàn là số âm; điều chỉnh khác 0, âm hay dương đều được. Hoàn, phạt, điều chỉnh bắt buộc lý do. Bồi thường không bắt buộc lý do, vì biên bản đã ghi, và có thể gắn với một hạng mục của biên bản. Thêm, sửa, xóa được khi quyết toán chưa chốt.
+
+Xem trước quyết toán chỉ tính, không ghi gì. Cách tính điện nước:
+
+- Mỗi lần đọc kỳ chưa lên hóa đơn của một kỳ **đã chốt** được tính đúng một lần.
+- Đoạn cuối bắt đầu từ lần đọc kỳ gần nhất, không từ mốc cũ hơn. Nếu chưa có lần đọc kỳ nào thì bắt đầu từ lần đọc nhận phòng.
+- Các đoạn của một đồng hồ phải nối nhau. Nếu không nối thì hệ thống báo lỗi chứ không tính.
+
+Ví dụ P.201: điện 540.000 + 70.000 = 610.000 ₫, không bao giờ 645.000 ₫.
 
 Hệ quả theo lịch đóng tiền của hợp đồng (7.2b):
 
@@ -74,6 +84,8 @@ Quy tắc này chủ dự án duyệt ngày 29/11 (Q-24):
 
 - Hệ thống **không** tự tính phạt và **không** tự hoàn tiền thuê đã thu cho những ngày không ở.
 - Màn quyết toán hiện một dòng thông tin: "đã thu tiền thuê đến T, ra ngày X, N ngày chưa ở, chia theo ngày là Y ₫".
+- Y tính theo đúng các dòng tiền thuê đã thu. Mỗi dòng có phần ngày sau X thì lấy giá ghi trên dòng đó, nhân với số ngày sau X, chia cho số ngày của tháng tiền thuê, làm tròn một lần cho mỗi dòng. Không lấy giá đầu tháng (phán quyết R5 của nhóm xây, kế hoạch 2d việc 6).
+- Ví dụ: hợp đồng gia hạn giữa tháng nên tháng 5/2027 có hai dòng, 01–15/05 giá 6.000.000 và 16–31/05 giá 6.300.000. Khách ra 20/05: Y = 6.300.000 × 11 ÷ 31 = 2.235.484 ₫.
 - Người vận hành bấm "thêm dòng hoàn" (số điền sẵn Y, sửa được) hoặc "thêm dòng phạt"; cả hai bắt buộc lý do.
 - Không ràng buộc số ngày báo trước; hệ thống lưu ngày báo để đối chiếu với hợp đồng.
 
@@ -101,7 +113,8 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 - Hợp đồng đã báo trả phòng mà tiền thuê đã tính đến ngày ra, hoặc ngày ra trước ngày phát hành của hóa đơn kỳ, thì không có hóa đơn kỳ đó; mọi khoản còn lại dồn vào quyết toán (8.5; Q-23; chủ dự án duyệt 29/11).
 - Trả phòng trước hạn: hệ thống không tự phạt và không tự hoàn tiền thuê đã thu; màn quyết toán chỉ hiện số gợi ý, người vận hành tự thêm dòng "hoàn" hoặc "phạt" kèm lý do. Không ràng buộc số ngày báo trước; ngày báo được lưu (8.5; Q-24; chủ dự án duyệt 29/11).
 - Quyết toán phải đúng với cả hợp đồng trả trước lẫn trả sau, cả kiểu ngày cố định lẫn theo ngày bắt đầu: nó chỉ thu tiền thuê của những ngày đã ở mà chưa lên hóa đơn nào. Trả trước thì tháng cuối thường đã thu rồi; trả sau thì quyết toán thu tiền thuê tháng cuối đến ngày ra. Cộng mọi hóa đơn và quyết toán, mỗi ngày ở được tính tiền thuê đúng một lần (7.2b, 8.5; Q-12, Q-29; quyết định 29/11).
-- Chốt quyết toán bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (8.5 bước 4; Q-29; quyết định 29/11).
+- Chốt quyết toán bị chặn khi biên bản trả phòng chưa khóa, hoặc khi hợp đồng còn bản tính kỳ đã tạo mà chưa phát hành (8.5 bước 4; Q-29; quyết định 29/11). Cũng bị chặn khi thiếu chỉ số trả phòng của một đồng hồ đang dùng, hoặc khi kỳ đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra (8.5 bước 4; đề xuất, kế hoạch 2d việc 6).
+- Dòng nhập tay của quyết toán: bồi thường, phạt dương; hoàn âm; điều chỉnh khác 0; hoàn, phạt, điều chỉnh bắt buộc lý do (Q-24; quy tắc dấu là đề xuất của kế hoạch 2d).
 - Chốt quyết toán, đóng dòng lịch ở ngày ra, chuyển "chờ xử lý cọc" và ghi sự kiện nằm trong cùng một giao dịch (8.5 bước 4) (không nhãn; mục có sửa 28/11).
 - Sau khi chốt quyết toán, hợp đồng không còn bản tính kỳ nào (8.5 bước 4; Q-29; quyết định 29/11).
 - Hóa đơn cuối được phát hành ngay khi Tài chính nhận, không qua bước nháp (8.5 bước 5; Q-29; quyết định 29/11).
@@ -157,6 +170,7 @@ chờ xử lý cọc ──"cọc đã xử lý xong" từ Tài chính──> đ
 - Chốt hai lần đồng thời: một hóa đơn cuối, một phiếu xử lý cọc.
 - Sự kiện khoản phải thu loại quyết toán đến hai lần: không trừ cọc hai lần. Hóa đơn cuối được phát hành ngay, không có bản nháp.
 - Chốt quyết toán khi biên bản trả phòng chưa khóa: bị từ chối. Khóa với ghi chú "khách không ký" rồi chốt: được.
+- Xem trước quyết toán liệt kê đủ các điều kiện chặn (biên bản, chỉ số trả phòng, bản tính kỳ chưa phát hành, kỳ đang mở có chỉ số) và không ghi gì; dòng hoàn dương, dòng phạt hay điều chỉnh thiếu lý do bị từ chối; lần đọc kỳ chưa lên hóa đơn cộng đoạn cuối không tính một kWh hai lần.
 - Chốt quyết toán khi hợp đồng còn bản tính kỳ chưa phát hành: bị từ chối; phát hành hóa đơn đó (kể cả sớm hơn ngày phát hành) rồi chốt: được. Sau khi chốt, kỳ kế tiếp không tạo bản tính nào cho hợp đồng.
 - Hợp đồng đã báo trả: ra 30/11 với T = 30/11 thì kỳ 11 không có hóa đơn kỳ, điện nước và phí tháng 11 nằm ở quyết toán; ra 10/12 thì kỳ 11 thu 01/12–10/12 = 1.935.484 ₫ và quyết toán chỉ còn đoạn cuối; hợp đồng trả sau ra 30/11 thì kỳ 11 thu tiền thuê tháng 11.
 - Trả trước hạn (đã đóng tháng 12, ra 10/12, giá 6.000.000): quyết toán không tự có dòng hoàn hay dòng phạt; dòng thông tin báo 21 ngày chưa ở, gợi ý 4.064.516 ₫; thêm dòng hoàn hoặc dòng phạt thiếu lý do bị từ chối.

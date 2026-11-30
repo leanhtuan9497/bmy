@@ -32,6 +32,7 @@ public final class PeriodTestData {
 
     /** Xóa theo thứ tự khóa ngoại mọi bảng các test này ghi. */
     public void cleanUp() {
+        jdbc.update("delete from settlement_line");
         jdbc.update("delete from meter_reading");
         jdbc.update("delete from handover");
         jdbc.update("delete from one_off_charge");

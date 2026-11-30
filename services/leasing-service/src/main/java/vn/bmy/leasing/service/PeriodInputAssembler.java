@@ -153,7 +153,20 @@ public class PeriodInputAssembler {
 
     /** Mỗi lần đọc kỳ chưa lên hóa đơn có lượng dùng và có khoản phí áp dụng: một {@link MeterUsage}. */
     private List<MeterUsage> utilities(Contract contract, String after, String through, Fees fees) {
-        List<MeterReading> list = readings.findPeriodReadingsBetween(contract.getId(), after, through);
+        return usagesOf(contract, readings.findPeriodReadingsBetween(contract.getId(), after, through), fees);
+    }
+
+    /** Khoản phí, đơn giá và ghi đè của hợp đồng; dùng chung với {@link SettlementInputAssembler}. */
+    Fees fees(Contract contract) {
+        return new Fees(contract);
+    }
+
+    /**
+     * Lượng dùng của các lần đọc kỳ {@code list} của hợp đồng (mỗi lần đọc có lượng dùng và có khoản phí áp dụng tại
+     * ngày đọc của kỳ: một {@link MeterUsage}), cũ trước; trong một kỳ điện trước nước. Dùng chung với
+     * {@link SettlementInputAssembler}.
+     */
+    List<MeterUsage> usagesOf(Contract contract, List<MeterReading> list, Fees fees) {
         if (list.isEmpty()) {
             return List.of();
         }
@@ -225,7 +238,7 @@ public class PeriodInputAssembler {
     }
 
     /** Khoản phí của cơ sở, đơn giá của chúng và ghi đè của hợp đồng (Q-15, Q-17). */
-    private final class Fees {
+    final class Fees {
 
         private final List<FeeItem> items;
         private final Map<UUID, List<FeeRate>> propertyRates = new HashMap<>();

@@ -1,5 +1,6 @@
 package vn.bmy.leasing.repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -76,6 +77,45 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
             order by p.periodMonth, r.meterId""")
     List<MeterReading> findPeriodReadingsBetween(@Param("contractId") UUID contractId, @Param("after") String after,
             @Param("through") String through);
+
+    /**
+     * Lần đọc kỳ của hợp đồng ở các kỳ <b>đã chốt</b> sau kỳ {@code after} (mã kỳ dạng {@code 2026-11}), theo kỳ (cũ
+     * trước) rồi theo đồng hồ: điện nước chưa lên hóa đơn của quyết toán (kế hoạch 2d, việc 6).
+     */
+    @Query("""
+            select r from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and p.periodMonth > :after
+              and p.status = vn.bmy.leasing.entity.PeriodStatus.CLOSED
+            order by p.periodMonth, r.meterId""")
+    List<MeterReading> findClosedPeriodReadingsAfter(@Param("contractId") UUID contractId,
+            @Param("after") String after);
+
+    /**
+     * Lần đọc kỳ mới nhất (kỳ mới nhất) của hợp đồng trên đồng hồ này trong các kỳ <b>đã chốt</b>; gọi với
+     * {@code Limit.of(1)}. Mốc đầu của đoạn cuối trong quyết toán.
+     */
+    @Query("""
+            select r from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and r.meterId = :meterId
+              and p.status = vn.bmy.leasing.entity.PeriodStatus.CLOSED
+            order by p.periodMonth desc""")
+    List<MeterReading> findLatestClosedPeriodReading(@Param("contractId") UUID contractId,
+            @Param("meterId") UUID meterId, Limit limit);
+
+    /**
+     * Kỳ (dạng {@code 2026-12}) của các kỳ <b>đang mở</b> có lần đọc của hợp đồng với ngày đọc không sau {@code date},
+     * theo kỳ (điều kiện chặn {@code OPEN_PERIOD_HAS_READING} của quyết toán).
+     */
+    @Query("""
+            select distinct p.periodMonth from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and r.readingDate <= :date
+              and p.status = vn.bmy.leasing.entity.PeriodStatus.OPEN
+            order by p.periodMonth""")
+    List<String> findOpenPeriodMonthsWithReadingNotAfter(@Param("contractId") UUID contractId,
+            @Param("date") LocalDate date);
 
     /**
      * Kỳ (dạng {@code 2026-12}) của lần đọc kỳ kế tiếp sau kỳ {@code periodMonth} của cùng hợp đồng trên cùng đồng hồ:

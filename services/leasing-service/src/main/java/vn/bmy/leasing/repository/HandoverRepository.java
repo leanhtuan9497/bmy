@@ -23,6 +23,10 @@ public interface HandoverRepository extends JpaRepository<Handover, UUID> {
 
     boolean existsByContractIdAndKindAndParentIdIsNull(UUID contractId, HandoverKind kind);
 
+    /** Hợp đồng của biên bản chứa hạng mục {@code itemId}, đọc giá trị; rỗng nếu không có hạng mục đó. */
+    @Query("select i.handover.contractId from HandoverItem i where i.id = :itemId")
+    Optional<UUID> findContractIdOfItem(@Param("itemId") UUID itemId);
+
     /**
      * Tải và khóa dòng biên bản ({@code select ... for update}) tới hết giao dịch. Dùng khi báo tệp xong và khi xóa tệp
      * (sau khi đã khóa dòng tệp), để một biên bản vừa khóa không nhận hay mất tệp.

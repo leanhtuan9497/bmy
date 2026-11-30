@@ -26,6 +26,7 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 | Dòng trạng thái: hợp đồng chờ xử lý cọc, phòng trống từ ngày nào | Cho thuê: trạng thái hợp đồng, dòng lịch đã đóng | |
 | Thanh 5 bước kèm ngày hoàn thành | Cho thuê (bước 1–3, 5), Tài chính (bước 4) | Báo trả phòng · Biên bản và chỉ số cuối · Chốt quyết toán · Xử lý cọc · Kết thúc hợp đồng |
 | Các khoản còn phải trả: điện, nước, phí dịch vụ, bồi thường, tiền thuê | Trước khi chốt: Cho thuê tính. Sau khi chốt: các dòng của hóa đơn cuối ở Tài chính | Điện, nước: mỗi kỳ chưa lên hóa đơn một nhóm dòng, đoạn từ lần đọc gần nhất đến ngày ra một nhóm riêng (Q-16). Mỗi dòng kèm tên kỳ hoặc "đoạn cuối", lượng dùng, chỉ số đầu, cuối và khoảng ngày |
+| Trước khi chốt: các dòng, tổng, cọc, gợi ý hoàn, điều kiện còn chặn, dòng nhập tay | Cho thuê: `GET /api/leasing/v1/contracts/{id}/settlement` (`lines`, `totalVnd`, `depositVnd`, `refundHint`, `blockers`, `manualLines`; `closed` sai) | Xem trước tính tại chỗ, không ghi. `refundHint` có khi tiền thuê đã tính qua ngày ra: "đã thu đến T, N ngày chưa ở, chia theo ngày là Y ₫". Y tính theo giá ghi trên từng dòng tiền thuê đã thu (Q-24; phán quyết R5). Sau khi chốt, cùng đường trả bản tính đã lưu (`closed` đúng) |
 | Mã hóa đơn cuối, tổng còn phải trả | Tài chính: hóa đơn cuối | |
 | Dòng "Quyết toán đã chốt ngày ..." | Cho thuê | Thay cho nút thêm khoản phát sinh |
 | Xử lý tiền cọc: cọc đang giữ, trừ các khoản, số dư trả thừa, số hoàn cho khách | Tài chính: cọc, số dư trả thừa, phiếu xử lý cọc (mục 7.4) | |
@@ -36,6 +37,7 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 | Thao tác | Điều kiện được làm | Hệ thống làm gì | Ai được làm |
 |---|---|---|---|
 | Thêm khoản phát sinh, chốt quyết toán | Quyết toán chưa chốt (trạng thái này chưa vẽ) | Xem "Quy tắc và kiểm tra" | ADMIN, STAFF |
+| Thêm, sửa, xóa dòng nhập tay (bồi thường, hoàn, phạt, điều chỉnh) | Hợp đồng đã báo trả, quyết toán chưa chốt | `POST /api/leasing/v1/contracts/{id}/settlement/lines`, `PUT`/`DELETE /api/leasing/v1/settlement-lines/{id}` (kế hoạch 2d việc 6). "Thêm dòng hoàn" điền sẵn số âm của gợi ý hoàn, sửa được | ADMIN, STAFF |
 | Xem hóa đơn cuối | Quyết toán đã chốt | Mở Chi tiết hóa đơn | ADMIN, STAFF |
 | Ghi nhận đã hoàn cọc | Hợp đồng chờ xử lý cọc; cọc còn dư sau khi trừ | Tài chính ghi biến động hoàn cọc và bút toán, phát sự kiện "cọc đã xử lý xong"; Cho thuê chuyển hợp đồng sang đã kết thúc | ADMIN, STAFF |
 | Ghi nhận khách đã đóng | Cọc không đủ (trạng thái này chỉ có dòng chú thích) | Tài chính ghi thanh toán phần thiếu, rồi như trên | ADMIN, STAFF |
@@ -47,6 +49,13 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 - Cho thuê tính quyết toán: điện nước đến ngày ra, tiền thuê chia theo ngày nếu tháng cuối không trọn, bồi thường nhập tay (mục 8.5, bước 3).
 - Điện nước của quyết toán chia theo kỳ: mỗi kỳ đã đọc mà chưa lên hóa đơn là một nhóm dòng riêng; đoạn từ lần đọc gần nhất đến chỉ số ngày ra là một nhóm riêng. Bậc thang tính riêng cho từng nhóm với ngưỡng đầy đủ, không cộng dồn lượng dùng giữa các nhóm và không chia ngưỡng theo ngày (quyết định Q-16 trong `docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`, chủ dự án duyệt 29/11/2026; mục 8.2). Khoản một giá (nước) cũng tách dòng theo nhóm, tổng tiền không đổi.
 - Tổng còn phải trả bằng tổng mọi dòng; số điện không được tính lại trên tổng lượng dùng của cả khoảng.
+- Dòng nhập tay: bồi thường và phạt là số dương; hoàn là số âm; điều chỉnh khác 0. Hoàn, phạt, điều chỉnh bắt buộc lý do. Bồi thường có thể gắn một hạng mục của biên bản. Sai thì báo lỗi 400 `SETTLEMENT_LINE_INVALID`. Quyết toán đã chốt thì báo 409 `SETTLEMENT_CLOSED`.
+- Tổng có thể âm, ví dụ khi đã thêm dòng hoàn. Khi đó Tài chính hoàn thêm phần này cùng với cọc.
+- Nút chốt chỉ bật khi `blockers` rỗng. Mỗi điều kiện chặn hiện một dòng, theo đúng `message`:
+  - `HANDOVER_NOT_LOCKED`: chưa có biên bản trả phòng đã khóa.
+  - `MOVE_OUT_READING_MISSING`: thiếu chỉ số trả phòng của một đồng hồ.
+  - `PERIOD_RECEIVABLE_NOT_ISSUED`: còn hóa đơn kỳ chưa phát hành.
+  - `OPEN_PERIOD_HAS_READING`: kỳ đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra, phải chốt kỳ đó trước.
 - Khi chốt, trong cùng một giao dịch: Cho thuê đóng dòng lịch ở ngày ra, chuyển hợp đồng sang "chờ xử lý cọc", phát sự kiện "quyết toán trả phòng đã chốt". Phòng trống từ hôm sau, không chờ hoàn cọc (mục 8.5, bước 4).
 - Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách, hoặc khách đóng thêm nếu thiếu (mục 8.5, bước 5).
 - Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận sự kiện "cọc đã xử lý xong" từ Tài chính (mục 8.5, bước 6).
@@ -58,7 +67,8 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 
 ## Trạng thái lỗi và trống
 
-- Chưa có biên bản trả phòng đã ký: màn dừng ở bước 2, không cho chốt (đề xuất).
+- Chưa có biên bản trả phòng đã ký: màn dừng ở bước 2, không cho chốt (đề xuất). API báo trong `blockers` (`HANDOVER_NOT_LOCKED`).
+- Hợp đồng chưa báo trả: API trả 409 `CONTRACT_NOT_NOTICE_GIVEN`; màn không mở được quyết toán.
 - Sau khi chốt mà Tài chính chưa kịp tạo hóa đơn cuối (sự kiện đến chậm vài giây): khối xử lý cọc ghi "đang tạo hóa đơn cuối", nút ghi nhận tạm khóa (đề xuất).
 - Cọc không đủ: khối bên phải đổi thành "Khách phải đóng thêm" và nút "Ghi nhận khách đã đóng" (mới có chú thích, chưa vẽ).
 - Số hoàn bằng 0: nút thành "Xác nhận không phải hoàn" (đề xuất).

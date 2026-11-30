@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
+import vn.bmy.leasing.entity.ReceivableLine;
 
 public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
 
@@ -115,4 +116,25 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
 
     /** Bản tính của một kỳ. */
     List<Receivable> findByPeriodId(UUID periodId);
+
+    /**
+     * Dòng {@code RENT} của hợp đồng có ngày cuối sau {@code date}, theo ngày đầu: những ngày đã tính tiền thuê sau
+     * ngày ra (gợi ý hoàn của quyết toán, Q-24, phán quyết R5).
+     */
+    @Query("""
+            select l from ReceivableLine l
+            where l.contractId = :contractId and l.type = 'RENT' and l.periodTo > :date
+            order by l.periodFrom""")
+    List<ReceivableLine> findRentLinesEndingAfter(@Param("contractId") UUID contractId,
+            @Param("date") LocalDate date);
+
+    /**
+     * Số bản tính {@code PERIOD} của hợp đồng chưa hủy mà lần tính hiện hành chưa phát hành (Q-29, Q-35), đọc bằng
+     * câu lệnh gốc như {@link #lockOfContract} (các cột hóa đơn do bên nghe sự kiện ghi bằng SQL).
+     */
+    @Query(value = """
+            select count(*) from receivable
+             where contract_id = :contractId and kind = 'PERIOD' and not voided
+               and not coalesce(invoice_status = 'ISSUED' and issued_calc_no = calc_no, false)""", nativeQuery = true)
+    long countUnissuedPeriodReceivables(@Param("contractId") UUID contractId);
 }

@@ -7,6 +7,13 @@ import org.postgresql.util.PSQLException;
 /** Nhận diện ràng buộc cơ sở dữ liệu bị vi phạm theo tên ràng buộc, không theo loại ngoại lệ chung. */
 public final class Constraints {
 
+    /** {@code settlement_line} (V17): loại dòng nhập tay của quyết toán. */
+    public static final String SETTLEMENT_LINE_TYPE = "settlement_line_type_ck";
+    /** {@code settlement_line} (V17): dấu số tiền theo loại ({@code DAMAGE}, {@code PENALTY} dương; {@code REFUND} âm). */
+    public static final String SETTLEMENT_LINE_SIGN = "settlement_line_sign_ck";
+    /** {@code settlement_line} (V17): lý do bắt buộc với {@code REFUND}, {@code PENALTY}, {@code ADJUSTMENT}. */
+    public static final String SETTLEMENT_LINE_REASON = "settlement_line_reason_ck";
+
     private Constraints() {
     }
 

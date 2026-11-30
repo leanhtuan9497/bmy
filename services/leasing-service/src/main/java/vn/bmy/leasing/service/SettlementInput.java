@@ -24,10 +24,14 @@ import vn.bmy.leasing.entity.PaymentSchedule;
  * @param rentAt                giá thuê trọn tháng có hiệu lực tại một ngày
  * @param heads                 khách đứng tên + người ở cùng (Q-14)
  * @param utilities             lượng dùng của mọi kỳ đã chốt chưa lên hóa đơn (cũ trước), rồi đoạn cuối từ lần đọc
- *                              gần nhất đến chỉ số trả phòng ({@code periodMonth} null); mỗi lần đọc đúng một lần
+ *                              gần nhất đến chỉ số trả phòng ({@code periodMonth} null); mỗi lần đọc đúng một lần.
+ *                              Mỗi đồng hồ các đoạn phải nối nhau và đoạn cuối đứng sau cùng (bộ tính kiểm)
  * @param monthlyFees           khoản {@code FIXED}, {@code PER_HEAD} đang áp dụng
  * @param oneOffs               khoản phát sinh chưa lên hóa đơn
  * @param manualLines           dòng nhập tay theo thứ tự nhập
+ * @param paidRent              các dòng tiền thuê đã lưu có ngày cuối sau ngày ra (phủ X + 1…T), giá trọn tháng như
+ *                              lưu trên dòng; dùng cho gợi ý hoàn (phán quyết R5). Dòng nào kết thúc không sau X thì
+ *                              bị bỏ qua
  */
 public record SettlementInput(
         LocalDate settlementDate,
@@ -37,7 +41,8 @@ public record SettlementInput(
         List<PeriodInput.MeterUsage> utilities,
         List<PeriodInput.FeeCharge> monthlyFees,
         List<PeriodInput.OneOff> oneOffs,
-        List<ManualLine> manualLines) {
+        List<ManualLine> manualLines,
+        List<PaidRent> paidRent) {
 
     public SettlementInput {
         Objects.requireNonNull(settlementDate, "settlementDate");
@@ -51,6 +56,10 @@ public record SettlementInput(
         if (moveOutDate.isBefore(startDate)) {
             throw new IllegalArgumentException("Ngày ra trước ngày bắt đầu: " + startDate + " – " + moveOutDate);
         }
+        if (rentCalculatedThrough != null && rentCalculatedThrough.isBefore(startDate.minusDays(1))) {
+            throw new IllegalArgumentException("Ngày đã tính tiền thuê trước ngày bắt đầu − 1: " + startDate + " – "
+                    + rentCalculatedThrough);
+        }
         if (heads < 0) {
             throw new IllegalArgumentException("Số người âm: " + heads);
         }
@@ -58,6 +67,22 @@ public record SettlementInput(
         monthlyFees = monthlyFees == null ? List.of() : List.copyOf(monthlyFees);
         oneOffs = oneOffs == null ? List.of() : List.copyOf(oneOffs);
         manualLines = manualLines == null ? List.of() : List.copyOf(manualLines);
+        paidRent = paidRent == null ? List.of() : List.copyOf(paidRent);
+    }
+
+    /**
+     * Một dòng tiền thuê đã lưu [{@code from}, {@code to}] (trong một tháng tiền thuê) với giá trọn tháng
+     * {@code monthlyRentVnd} như lưu trên dòng ({@code unit_price_vnd}).
+     */
+    public record PaidRent(LocalDate from, LocalDate to, long monthlyRentVnd) {
+
+        public PaidRent {
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(to, "to");
+            if (to.isBefore(from) || monthlyRentVnd < 0) {
+                throw new IllegalArgumentException("Dòng tiền thuê đã lưu sai: " + from + " – " + to);
+            }
+        }
     }
 
     /**

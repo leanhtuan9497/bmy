@@ -1073,3 +1073,49 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 **Cách chạy và kiểm:** test viết trước (`SettlementCalculatorTest`, 15). Đỏ (`-Dtest=SettlementCalculatorTest`): lỗi biên dịch, `SettlementInput`, `SettlementResult`, `SettlementCalculator` chưa có. Xanh sau khi viết, lần chạy đầu; `PeriodCalculatorTest` 22/22 giữ nguyên. `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 458 (443 + 15).
 **Quyết định:** (1) Giá của tháng trong gợi ý hoàn là giá tại ngày đầu dòng đã thu của tháng đó (đầu tháng tiền thuê, hoặc ngày bắt đầu ở tháng đầu), khớp số đã thu. (2) Đơn giá phí của tháng chứa X lấy tại X (tương ứng "ngày đọc" của hóa đơn kỳ), tháng thu bù lấy tại ngày cuối tháng. (3) Con trỏ phí không lùi khi con trỏ vào đã sau tháng chứa X (brief ghi "tháng chứa X"; giữ bất biến của hóa đơn kỳ). (4) Nhãn đoạn cuối dùng ngày ra X, không dùng ngày của lần đọc trả phòng. (5) `settlementDate` chỉ được kiểm khác null; bộ tính không dùng (việc 7 đặt ngày phát hành, hạn đóng). (6) Sai dấu dòng nhập tay ném ngay ở `ManualLine`, việc 6 kiểm trước để trả 400.
 **Còn treo:** việc 6 (bộ gom đầu vào) phải đưa mỗi lần đọc chưa lên hóa đơn đúng một lần, đoạn cuối bắt đầu từ lần đọc gần nhất (điểm chuyển tiếp của việc 2); bộ tính không tự kiểm chồng lần đọc.
+
+## Kế hoạch 2d, việc 6: dòng nhập tay và xem trước quyết toán (2026-11-30)
+**Đã làm:**
+- `V17__settlement_line.sql`: bảng `settlement_line`. Có các ràng buộc loại, dấu theo loại, lý do, mô tả, `position` duy nhất theo hợp đồng; khóa ngoại `handover_item` để `on delete set null`. Thêm thực thể `SettlementLine`, enum `SettlementLineType`, `SettlementLineRepository`. `exception.Constraints` giữ tên ba ràng buộc.
+- `SettlementInputAssembler` gom đầu vào:
+  - Điện nước của các kỳ đã chốt chưa lên hóa đơn, mỗi lần đọc đúng một lần.
+  - Đoạn cuối, mỗi lần đọc `MOVE_OUT` một đoạn. Đoạn bắt đầu từ lần đọc kỳ mới nhất trong các kỳ đã chốt, chưa có thì từ lần đọc nhận phòng. Đơn giá lấy tại ngày ra.
+  - Khoản phát sinh chưa lên hóa đơn, dòng nhập tay, và các dòng `RENT` đã lưu sau X.
+  - `PeriodInputAssembler` mở `fees` và `usagesOf` ở mức gói; hành vi không đổi.
+- `SettlementService` và `SettlementController`:
+  - `GET /v1/contracts/{id}/settlement`: xem trước tại chỗ, không ghi, không khóa. Đã có bản tính `SETTLEMENT` thì trả bản đã lưu.
+  - Bốn `blockers` theo thứ tự cố định.
+  - `POST`/`PUT`/`DELETE` dòng nhập tay. Khóa dòng hợp đồng trước (`findForUpdate`, lần nạp đầu; sửa, xóa đọc mã hợp đồng bằng truy vấn giá trị). Rồi kiểm `SETTLEMENT_CLOSED`, `CONTRACT_NOT_NOTICE_GIVEN`, phiên bản. Kiểm loại, dấu, lý do, hạng mục **trước** khi dựng `ManualLine`; sai thì 400 `SETTLEMENT_LINE_INVALID`.
+- Phán quyết R5 trong bộ tính:
+  - (a) `SettlementInput.paidRent` (`PaidRent`). Gợi ý hoàn tính theo giá trên từng dòng đã lưu, làm tròn một lần mỗi dòng. Các dòng phải phủ đúng X + 1…T.
+  - (b) Kiểm các đoạn điện nước nối nhau theo từng đồng hồ.
+  - (e) T không được trước ngày bắt đầu − 1.
+  - (d) Thêm test.
+- Tài liệu:
+  - `docs/dich-vu/leasing-service.md`: mục mới; mục "Quyết toán" sửa quy tắc 2, 3 và bảng ví dụ (dòng "Đã thu qua hai tháng" 193.548, con trỏ phí ở hai dòng theo ngày bắt đầu, bảy ca mới); danh sách migration V14–V17; cấu trúc mã; số test.
+  - Bản thiết kế 8.5 bước 4 và `docs/nghiep-vu/06-tra-phong-va-xu-ly-coc.md`: hai điều kiện chặn mới (đề xuất), quy tắc dòng nhập tay, gợi ý hoàn theo dòng đã lưu.
+  - `docs/man-hinh/13-settlement.md`: dữ liệu xem trước, thao tác dòng nhập tay, điều kiện chặn.
+
+**Cách chạy và kiểm:** test viết trước.
+- Đỏ:
+  - `SettlementCalculatorTest` lỗi biên dịch vì chưa có `SettlementInput.PaidRent`.
+  - `SettlementPreviewApiTest`: 9/9 lỗi vì chưa có bảng `settlement_line`.
+- Xanh: `SettlementCalculatorTest` 24/24, `PeriodCalculatorTest` 22/22, `SettlementPreviewApiTest` 9/9.
+  - Sửa hai chỗ trong chính test: SQL hủy bản tính vướng `receivable_invoice_triple_ck`; đếm sự kiện đã tính cả sự kiện của kích hoạt.
+- Chạy `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 481 test (463 + 9 + 9).
+- Mẫu P.201 qua API: tổng 1.498.000, điện 540.000 + 70.000 = 610.000.
+
+**Quyết định:**
+1. Kiểm nối đoạn theo thứ tự đưa vào (thứ tự kỳ), không sắp theo `readingFrom` như phán quyết R5 viết. Lý do: sau khi thay đồng hồ, chỉ số mới nhỏ hơn chỉ số cũ, sắp theo chỉ số sẽ báo sai. Có test thay đồng hồ hợp lệ.
+2. Đoạn cuối bắt đầu từ lần đọc kỳ mới nhất trong các kỳ **đã chốt**. Lần đọc ở kỳ đang mở đã có điều kiện chặn `OPEN_PERIOD_HAS_READING`.
+3. Khoản phát sinh chưa lên hóa đơn lấy ở mọi kỳ sau kỳ đã lên hóa đơn, kể cả kỳ đang mở, để không bỏ sót khi kỳ đó sau này bỏ qua hợp đồng.
+4. Lý do không bắt buộc với `DAMAGE` (bồi thường đã có biên bản), bắt buộc với ba loại còn lại.
+5. Hạng mục gắn vào dòng phải thuộc một biên bản của chính hợp đồng (biên bản nhận phòng hay trả phòng đều được).
+6. GET khi đã chốt trả bản tính đã lưu ở mọi trạng thái hợp đồng, `refundHint` null.
+7. Dòng nhập tay ở lại khi hủy báo trả; báo trả lại thì hiện lại.
+
+**Còn treo:**
+- Hai điều kiện chặn mới (`MOVE_OUT_READING_MISSING`, `OPEN_PERIOD_HAS_READING`) đã ghi vào bản thiết kế 8.5 dưới dạng đề xuất; chủ dự án chưa duyệt.
+- Khi một lần đọc kỳ ở giữa bị bỏ vì khoản phí ngừng rồi có lại, chuỗi đoạn bị đứt và xem trước sẽ báo lỗi 500. Trường hợp này hiếm.
+- Một kỳ đã chốt không có lần đọc nào của hợp đồng làm mốc của kỳ sau rơi về lần đọc nhận phòng (quy tắc của 2c). Khi đó bộ tính phát hiện chuỗi đứt thay vì tính trùng.
+- `OneOffChargeService` vẫn chỉ nhận hợp đồng `ACTIVE`, nên chưa thêm được khoản phát sinh cho hợp đồng đã báo trả. Dòng nhập tay `ADJUSTMENT` thay được cho việc này.

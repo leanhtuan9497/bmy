@@ -1431,6 +1431,12 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
   - **M5.** `smoke.sh` chưa từng chạy thật vào ngày 1 đến 20 của tháng. Những ngày đó chỉ số nhận phòng, chỉ số kỳ, chỉ số trả phòng và ngày trả rơi cùng một ngày; đọc mã thì kịch bản và dịch vụ khớp nhau, bằng chứng thật đầu tiên là một lần CI chạy đầu tháng.
   - **M7.** Bước cuối của `smoke.sh` (ngừng dùng P.102 trả 200) không thể đỏ vì bước 28: property-service đã cho ngừng dùng phòng từ `DEPOSIT_PENDING`. Trạng thái `ENDED` được kiểm riêng ở leasing-service.
   - **M9.** Các test sẵn có của `DepositSettledListenerTest` dùng `settledOn` 10/12 so với "hôm nay" cố định 04/12 nên nay in thêm dòng `WARN` "ngày ở tương lai"; chỉ là nhiễu ở đầu ra test.
+- Từ lượt rà soát lại đợt sửa cuối (không có lỗi nghiêm trọng hay quan trọng):
+  - Điều kiện chặn `OPEN_PERIOD_HAS_READING` chỉ gỡ được bằng chốt kỳ đó, vì chưa có API xóa lần đọc kỳ; chốt kỳ lại cần chỉ số của mọi phòng khác, nên quyết toán có thể phải chờ. Câu "hoặc xóa chỉ số nếu nhập nhầm" đã bỏ khỏi thông điệp.
+  - Hủy báo trả xóa đối tượng trong kho tệp ngay trong giao dịch database: lỗi giữa chừng thì dòng dữ liệu được khôi phục nhưng ảnh đã xóa thì mất, và kho tệp chậm sẽ giữ khóa cơ sở lâu hơn (cùng kiểu với các đường thay chỉ số sẵn có).
+  - Cảnh báo `PERIOD_RECEIVABLE_NEEDS_RECALC` không lọc khoản phải thu đã hủy và luôn nói "đã phát hành", nên có thể hiện một cảnh báo hơi sai, không chặn (suy ra từ đọc mã, chưa có test).
+  - `smoke.sh` chạy vắt qua 00:00 giờ Việt Nam báo "chạy lại" dù mọi bước đều qua.
+  - Sửa ngày trả (không hủy) khi biên bản trả phòng đã khóa vẫn được phép. Nếu ngày trả dời qua ngày đọc của một kỳ sau và người vận hành nhập chỉ số kỳ cao hơn chỉ số trả phòng đã khóa, quyết toán báo `READING_ORDER_INVALID`; lối ra là dời ngày trả về hoặc sửa chỉ số kỳ.
 
 ### Để lại có chủ ý (theo kế hoạch 2d)
 - 2e: nhập hợp đồng và chỉ số mở đầu.

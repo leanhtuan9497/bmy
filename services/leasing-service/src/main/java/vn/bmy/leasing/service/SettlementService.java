@@ -281,7 +281,7 @@ public class SettlementService {
         if (!openMonths.isEmpty()) {
             result.add(new Blocker(OPEN_PERIOD_HAS_READING, "Kỳ "
                     + openMonths.stream().map(m -> YearMonth.parse(m).format(MONTH)).collect(Collectors.joining(", "))
-                    + " đang mở đã có chỉ số của hợp đồng; chốt kỳ đó trước (hoặc xóa chỉ số nếu nhập nhầm)"));
+                    + " đang mở đã có chỉ số của hợp đồng; chốt kỳ đó trước"));
         }
         assembly.problems().forEach(p -> result.add(new Blocker(p.code(), p.message())));
         return result;

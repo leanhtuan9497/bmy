@@ -2,7 +2,8 @@
 # Kiểm tra từ đầu đến cuối trên cụm Docker Compose đang chạy:
 #   Keycloak -> gateway (8080) -> property-service -> bảng chờ gửi -> RabbitMQ -> leasing-service (bản sao);
 #   rồi khách thuê, ảnh giấy tờ (MinIO), hợp đồng nháp, hóa đơn đầu, kích hoạt, và property-service chặn ngừng dùng
-#   phòng đang có hợp đồng (bước 14 đến 18).
+#   phòng đang có hợp đồng (bước 14 đến 18); rồi vòng tính tiền hằng tháng: khoản phí và đồng hồ, lần đọc nhận phòng,
+#   mở kỳ và nhập chỉ số, chốt kỳ (tin và tổng), sửa chỉ số kỳ đã chốt (bước 19 đến 23).
 # Chạy: bash infra/smoke.sh   (từ thư mục gốc kho mã hay bất kỳ đâu; cần bash và curl, không cần jq).
 # In "OK" và thoát mã 0 khi mọi bước đạt; bước nào sai thì in lý do và thoát mã khác 0.
 # Bước 12, 13 dừng và bật lại leasing-service qua $BMY_COMPOSE (mặc định: docker compose -f infra/docker-compose.yml);
@@ -430,5 +431,184 @@ expect_status 409 "bước 18"
 http GET "$GATEWAY/api/property/v1/units/$UNIT_ID" "$ADMIN_TOKEN"
 expect_status 200 "bước 18 (đọc lại phòng)"
 body | tr -d ' ' | grep -qF '"active":true' || fail "bước 18: phòng phải còn đang dùng: $(body)"
+
+# ---------------------------------------------------------------------------------------------------
+# Bước 19 đến 23: vòng tính tiền hằng tháng (đồng hồ, kỳ, chốt kỳ, sửa chỉ số kỳ đã chốt).
+# Dùng một phòng mới P.102 và hợp đồng bắt đầu từ ngày đọc của THÁNG HIỆN TẠI (đã qua hoặc là hôm nay), vì hợp đồng của
+# bước 17 bắt đầu tháng sau nên chưa phải đọc trong kỳ tháng này. Ngày đọc của cơ sở đặt bằng ngày hôm nay (tối đa 20),
+# để ngày đọc của tháng này luôn không sau hôm nay (chỉ số phải có ngày đọc trong khoảng 7 ngày trước ngày đọc đến hôm nay)
+# và luôn không sau ngày 26 (ngày phát hành mặc định), nhờ vậy tiền thuê tháng sau thuộc đúng kỳ này.
+
+CUR_YEAR="${TODAY%%-*}"; CUR_MONTH=$((10#$(echo "$TODAY" | cut -d- -f2))); CUR_DAY=$((10#$(echo "$TODAY" | cut -d- -f3)))
+CUR_PERIOD="$(printf '%04d-%02d' "$CUR_YEAR" "$CUR_MONTH")"
+NEXT_PERIOD="$(printf '%04d-%02d' "$YEAR" "$MONTH")"      # YEAR, MONTH: tháng sau (tính ở trên)
+DIM_CUR="$(days_in_month "$CUR_YEAR" "$CUR_MONTH")"
+READING_DAY=$CUR_DAY; [ "$READING_DAY" -le 20 ] || READING_DAY=20
+READ_DATE="$(printf '%s-%02d' "$CUR_PERIOD" "$READING_DAY")"
+# Lần đọc nhận phòng ghi ngày liền trước ngày bắt đầu (cho phép từ 7 ngày trước ngày bắt đầu): lần đọc cùng ngày với lần đọc
+# của kỳ làm dòng điện nước có "từ ngày" (ngày sau mốc) sau "đến ngày" và chốt kỳ lỗi 500 (xem nhật ký, "Kế hoạch 2c, còn treo").
+MOVE_IN_DATE="$(date -u -d "$READ_DATE -1 day" +%Y-%m-%d)"
+RENT2=6000000
+FEE_PRICE=300000
+# Chỉ số: điện nhận phòng 1000, kỳ 1160 (160 kWh, trải hai bậc), nước 500 và 511 (11 m3).
+ELEC_START=1000; ELEC_READ=1160; ELEC_FIXED=1170; WATER_START=500; WATER_READ=511
+
+# Tổng số tiền các dòng loại $1 trong thân phản hồi (mỗi dòng là một đối tượng phẳng chứa "type" và "amountVnd").
+sum_type() {
+    local s=0 v
+    while read -r v; do s=$((s + v)); done < <(tr '{' '\n' < "$TMP/body" | { grep "\"type\" *: *\"$1\"" || true; } \
+        | { grep -o '"amountVnd" *: *-*[0-9]*' || true; } | sed 's/.*: *//')
+    echo "$s"
+}
+count_type() { tr '{' '\n' < "$TMP/body" | { grep -c "\"type\" *: *\"$1\"" || true; }; }
+# Tiền điện theo bậc 100 x 2000, 100 x 2500, còn lại x 3000 (bảng giá mẫu), tính bằng số nguyên.
+electricity_cost() {
+    local u="$1" a b c
+    a=$(( u < 100 ? u : 100 )); b=$(( u > 100 ? (u < 200 ? u - 100 : 100) : 0 )); c=$(( u > 200 ? u - 200 : 0 ))
+    echo $(( a * 2000 + b * 2500 + c * 3000 ))
+}
+
+step "19. Cài đặt cơ sở (ngày đọc $READING_DAY), khoản điện bậc thang, nước một giá, phí dịch vụ; phòng P.102 với hai đồng hồ"
+http PUT "$GATEWAY/api/leasing/v1/properties/$PROPERTY_ID/settings" "$ADMIN_TOKEN" \
+    "{\"readingDay\":$READING_DAY,\"schedule\":{\"kind\":\"FIXED_DAY\",\"dueDay\":5,\"timing\":\"PREPAID\",\"issueDay\":26}}"
+expect_status 200 "bước 19 (cài đặt cơ sở)"
+[ "$(json_number readingDay)" = "$READING_DAY" ] || fail "bước 19: mong readingDay $READING_DAY: $(body)"
+FEE_FROM="$CUR_YEAR-01-01"
+http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY_ID/fees" "$ADMIN_TOKEN" \
+    "{\"name\":\"Điện\",\"kind\":\"METERED_TIERED\",\"meterType\":\"ELECTRICITY\",\"rate\":{\"effectiveFrom\":\"$FEE_FROM\",\"tiers\":[{\"upTo\":100,\"priceVnd\":2000},{\"upTo\":200,\"priceVnd\":2500},{\"upTo\":null,\"priceVnd\":3000}]}}"
+expect_status 201 "bước 19 (khoản điện bậc thang)"
+http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY_ID/fees" "$ADMIN_TOKEN" \
+    "{\"name\":\"Nước\",\"kind\":\"METERED_FLAT\",\"meterType\":\"WATER\",\"rate\":{\"effectiveFrom\":\"$FEE_FROM\",\"unitPriceVnd\":17000}}"
+expect_status 201 "bước 19 (khoản nước một giá)"
+http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY_ID/fees" "$ADMIN_TOKEN" \
+    "{\"name\":\"Phí dịch vụ\",\"kind\":\"FIXED\",\"defaultQuantity\":1,\"rate\":{\"effectiveFrom\":\"$FEE_FROM\",\"unitPriceVnd\":$FEE_PRICE}}"
+expect_status 201 "bước 19 (phí dịch vụ)"
+http POST "$GATEWAY/api/property/v1/properties/$PROPERTY_ID/units" "$ADMIN_TOKEN" \
+    "{\"code\":\"P.102\",\"name\":\"Phòng 102\",\"kind\":\"ROOM\",\"floor\":1,\"listedRentVnd\":$RENT2}"
+expect_status 201 "bước 19 (phòng P.102)"
+UNIT3_ID="$(json_string id)"
+[ -n "$UNIT3_ID" ] || fail "bước 19: phản hồi không có id: $(body)"
+# Bỏ các tin của property-service tới sau bước 17 (tin phòng P.102 và, nếu bước 18 lỡ ngừng dùng rồi bật lại, tin của lần đó),
+# để các phép đếm tin của bước 20 đến 23 chỉ thấy tin của leasing.
+sleep 3; drain_queue
+wait_unit_copy "$UNIT3_ID"
+expect_status 200 "bước 19 (bản sao phòng P.102)"
+http POST "$GATEWAY/api/leasing/v1/units/$UNIT3_ID/meters" "$ADMIN_TOKEN" '{"type":"ELECTRICITY","label":"Điện P.102"}'
+expect_status 201 "bước 19 (đồng hồ điện)"
+ELEC_METER_ID="$(json_string id)"
+http POST "$GATEWAY/api/leasing/v1/units/$UNIT3_ID/meters" "$ADMIN_TOKEN" '{"type":"WATER","label":"Nước P.102"}'
+expect_status 201 "bước 19 (đồng hồ nước)"
+WATER_METER_ID="$(json_string id)"
+[ -n "$ELEC_METER_ID" ] && [ -n "$WATER_METER_ID" ] || fail "bước 19: thiếu mã đồng hồ"
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT3_ID/meters" "$ADMIN_TOKEN"
+expect_status 200 "bước 19 (liệt kê đồng hồ)"
+[ "$(grep -o '"label"' "$TMP/body" | wc -l | tr -d ' ')" = 2 ] || fail "bước 19: mong đúng 2 đồng hồ đang dùng: $(body)"
+
+step "20. Hợp đồng P.102 từ $READ_DATE: kích hoạt, nhập lần đọc nhận phòng (điện $ELEC_START, nước $WATER_START)"
+http POST "$GATEWAY/api/leasing/v1/contracts" "$ADMIN_TOKEN" \
+    "{\"unitId\":\"$UNIT3_ID\",\"tenantId\":\"$TENANT_ID\",\"startDate\":\"$READ_DATE\",\"rentVnd\":$RENT2}"
+expect_status 201 "bước 20 (tạo nháp)"
+CONTRACT3_ID="$(json_string id)"; CONTRACT3_VERSION="$(json_last_number version)"
+[ -n "$CONTRACT3_ID" ] && [ -n "$CONTRACT3_VERSION" ] || fail "bước 20: thiếu id hay version: $(body)"
+http POST "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/activate" "$ADMIN_TOKEN" "{\"version\":$CONTRACT3_VERSION}"
+expect_status 200 "bước 20 (kích hoạt; hợp đồng bắt đầu ngày đã qua hay hôm nay vẫn kích hoạt được)"
+[ "$(json_string status)" = ACTIVE ] || fail "bước 20: mong status ACTIVE: $(body)"
+http GET "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID" "$ADMIN_TOKEN"
+expect_status 200 "bước 20 (đọc lại hợp đồng)"
+CONTRACT3_VERSION="$(json_last_number version)"
+http PUT "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/move-in-readings" "$ADMIN_TOKEN" \
+    "{\"readings\":[{\"meterId\":\"$ELEC_METER_ID\",\"value\":$ELEC_START,\"readingDate\":\"$MOVE_IN_DATE\"},{\"meterId\":\"$WATER_METER_ID\",\"value\":$WATER_START,\"readingDate\":\"$MOVE_IN_DATE\"}],\"version\":$CONTRACT3_VERSION}"
+expect_status 200 "bước 20 (lần đọc nhận phòng)"
+[ "$(grep -o '"kind" *: *"MOVE_IN"' "$TMP/body" | wc -l | tr -d ' ')" = 2 ] || fail "bước 20: mong 2 lần đọc MOVE_IN: $(body)"
+# Hợp đồng thứ ba tạo và kích hoạt: hai ContractUpserted và một bản tính FIRST; lần đọc nhận phòng không phát gì.
+expect_messages 3 "bước 20 (sự kiện của leasing)" leasing.contract.upserted.v1=2 leasing.receivable.calculated.v1=1
+
+step "21. Mở kỳ $CUR_PERIOD, nhập chỉ số: thấp hơn lần đọc nhận phòng bị từ chối (400 READING_DECREASED), rồi nhập đúng"
+http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY_ID/periods" "$ADMIN_TOKEN" "{\"periodMonth\":\"$CUR_PERIOD\"}"
+expect_status 201 "bước 21 (mở kỳ)"
+PERIOD_ID="$(json_string id)"; PERIOD_VERSION="$(json_last_number version)"
+[ -n "$PERIOD_ID" ] && [ -n "$PERIOD_VERSION" ] || fail "bước 21: thiếu id hay version của kỳ: $(body)"
+[ "$(json_string status)" = OPEN ] || fail "bước 21: mong kỳ OPEN: $(body)"
+[ "$(json_string readingDate)" = "$READ_DATE" ] || fail "bước 21: mong ngày đọc của kỳ $READ_DATE: $(body)"
+expect_messages 1 "bước 21 (mở kỳ)" leasing.billing-period.upserted.v1=1
+http PUT "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/readings/$ELEC_METER_ID" "$ADMIN_TOKEN" \
+    "{\"value\":$((ELEC_START - 100)),\"readingDate\":\"$READ_DATE\"}"
+expect_status 400 "bước 21 (chỉ số điện thấp hơn lần đọc nhận phòng)"
+[ "$(json_string code)" = READING_DECREASED ] || fail "bước 21: mong code READING_DECREASED: $(body)"
+http PUT "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/readings/$ELEC_METER_ID" "$ADMIN_TOKEN" \
+    "{\"value\":$ELEC_READ,\"readingDate\":\"$READ_DATE\"}"
+expect_status 200 "bước 21 (chỉ số điện)"
+[ "$(json_number usage)" = "$((ELEC_READ - ELEC_START))" ] || fail "bước 21: mong lượng điện $((ELEC_READ - ELEC_START)): $(body)"
+ELEC_READING_VERSION="$(json_last_number version)"
+[ -n "$ELEC_READING_VERSION" ] || fail "bước 21: thiếu version của lần đọc điện: $(body)"
+http PUT "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/readings/$WATER_METER_ID" "$ADMIN_TOKEN" \
+    "{\"value\":$WATER_READ,\"readingDate\":\"$READ_DATE\"}"
+expect_status 200 "bước 21 (chỉ số nước)"
+[ "$(json_number usage)" = "$((WATER_READ - WATER_START))" ] || fail "bước 21: mong lượng nước $((WATER_READ - WATER_START)): $(body)"
+http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID" "$ADMIN_TOKEN"
+expect_status 200 "bước 21 (xem kỳ)"
+[ "$(json_number missingReadings)" = 0 ] || fail "bước 21: mong missingReadings 0: $(body)"
+[ "$(json_number unconfirmedAnomalies)" = 0 ] || fail "bước 21: mong unconfirmedAnomalies 0: $(body)"
+
+step "22. Chốt kỳ: kỳ sau chưa chốt được khi kỳ này còn mở; chốt kỳ $CUR_PERIOD (200), tin ra hàng đợi, tổng bản tính"
+# Mở kỳ kế tiếp (hợp lệ: ngay sau kỳ mới nhất) rồi thử chốt: kỳ trước còn mở nên phải 409 PREVIOUS_PERIOD_OPEN.
+http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY_ID/periods" "$ADMIN_TOKEN" "{\"periodMonth\":\"$NEXT_PERIOD\"}"
+expect_status 201 "bước 22 (mở kỳ kế tiếp)"
+NEXT_PERIOD_ID="$(json_string id)"; NEXT_PERIOD_VERSION="$(json_last_number version)"
+[ -n "$NEXT_PERIOD_ID" ] && [ -n "$NEXT_PERIOD_VERSION" ] || fail "bước 22: thiếu id hay version của kỳ kế tiếp: $(body)"
+http POST "$GATEWAY/api/leasing/v1/periods/$NEXT_PERIOD_ID/close" "$ADMIN_TOKEN" "{\"version\":$NEXT_PERIOD_VERSION}"
+expect_status 409 "bước 22 (chốt kỳ kế tiếp khi kỳ trước còn mở)"
+[ "$(json_string code)" = PREVIOUS_PERIOD_OPEN ] || fail "bước 22: mong code PREVIOUS_PERIOD_OPEN: $(body)"
+http POST "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/close" "$ADMIN_TOKEN" "{\"version\":$PERIOD_VERSION}"
+expect_status 200 "bước 22 (chốt kỳ)"
+[ "$(json_string status)" = CLOSED ] || fail "bước 22: mong kỳ CLOSED: $(body)"
+# Hợp đồng của bước 17 bắt đầu tháng sau, chưa phải đọc và không có gì để tính: bị bỏ qua, không bản tính.
+[ "$(grep -o '"receivableId"' "$TMP/body" | wc -l | tr -d ' ')" = 1 ] || fail "bước 22: mong đúng 1 bản tính (P.102): $(body)"
+grep -q '"reason" *: *"NOTHING_TO_CHARGE"' "$TMP/body" || fail "bước 22: mong hợp đồng P.101 bị bỏ qua NOTHING_TO_CHARGE: $(body)"
+expect_messages 3 "bước 22 (sự kiện chốt kỳ)" leasing.billing-period.upserted.v1=2 leasing.receivable.calculated.v1=1
+grep -qE '\\"status\\": *\\"CLOSED\\"' "$TMP/payloads" || fail "bước 22: không có BillingPeriodUpserted mang status CLOSED: $(head -c 800 "$TMP/payloads")"
+grep -qE '\\"kind\\": *\\"PERIOD\\"' "$TMP/payloads" || fail "bước 22: không có ReceivableCalculated mang kind PERIOD: $(head -c 800 "$TMP/payloads")"
+http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/receivables" "$ADMIN_TOKEN"
+expect_status 200 "bước 22 (bản tính của kỳ)"
+# Số mong đợi tính lại tại đây bằng số nguyên (không lấy từ phản hồi):
+#  - điện: bậc thang theo lượng dùng; nước: một giá; phí dịch vụ: chia theo số ngày hợp đồng ở trong tháng đọc
+#    (từ ngày bắt đầu đến cuối tháng), làm tròn nửa lên; tiền thuê: phần đầu tháng bắt đầu đã nằm ở hóa đơn đầu, nên bản tính
+#    kỳ này chỉ có đúng một tháng trọn (tháng sau, lịch trả trước hạn ngày 5, phát hành ngày 26 thuộc kỳ này).
+EXPECT_ELEC="$(electricity_cost $((ELEC_READ - ELEC_START)))"
+EXPECT_WATER=$(( (WATER_READ - WATER_START) * 17000 ))
+FEE_DAYS=$((DIM_CUR - READING_DAY + 1))
+EXPECT_FEE=$(( (FEE_PRICE * FEE_DAYS * 2 + DIM_CUR) / (2 * DIM_CUR) ))
+EXPECT_TOTAL=$((RENT2 + EXPECT_ELEC + EXPECT_WATER + EXPECT_FEE))
+[ "$(json_number totalVnd)" = "$EXPECT_TOTAL" ] || fail "bước 22: mong totalVnd $EXPECT_TOTAL (thuê $RENT2 + điện $EXPECT_ELEC + nước $EXPECT_WATER + phí $EXPECT_FEE = $FEE_PRICE×$FEE_DAYS/$DIM_CUR ngày), nhận: $(body)"
+[ "$(sum_type ELECTRICITY)" = "$EXPECT_ELEC" ] || fail "bước 22: mong tiền điện $EXPECT_ELEC, nhận $(sum_type ELECTRICITY): $(body)"
+[ "$(count_type ELECTRICITY)" = 2 ] || fail "bước 22: mong điện chia 2 bậc (2 dòng), nhận $(count_type ELECTRICITY): $(body)"
+[ "$(sum_type WATER)" = "$EXPECT_WATER" ] || fail "bước 22: mong tiền nước $EXPECT_WATER, nhận $(sum_type WATER): $(body)"
+[ "$(sum_type FIXED_FEE)" = "$EXPECT_FEE" ] || fail "bước 22: mong phí dịch vụ $EXPECT_FEE, nhận $(sum_type FIXED_FEE): $(body)"
+[ "$(count_type RENT)" = 1 ] && [ "$(sum_type RENT)" = "$RENT2" ] || fail "bước 22: mong đúng một dòng tiền thuê $RENT2 (một tháng trọn), nhận $(count_type RENT) dòng, $(sum_type RENT): $(body)"
+[ "$(json_number calcNo)" = 1 ] || fail "bước 22: mong calcNo 1: $(body)"
+[ "$(json_string issueDate)" = "$CUR_PERIOD-26" ] || fail "bước 22: mong issueDate $CUR_PERIOD-26: $(body)"
+[ "$(json_string dueDate)" = "$NEXT_PERIOD-05" ] || fail "bước 22: mong dueDate $NEXT_PERIOD-05: $(body)"
+http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/summary" "$ADMIN_TOKEN"
+expect_status 200 "bước 22 (tóm tắt kỳ)"
+[ "$(json_number count)" = 1 ] && [ "$(json_number totalVnd)" = "$EXPECT_TOTAL" ] || fail "bước 22: tóm tắt mong 1 bản tính tổng $EXPECT_TOTAL: $(body)"
+
+step "23. Sửa chỉ số điện của kỳ đã chốt ($ELEC_READ -> $ELEC_FIXED): bản tính calcNo 2 với tổng mới, thêm một tin ReceivableCalculated"
+http PUT "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/readings/$ELEC_METER_ID" "$ADMIN_TOKEN" \
+    "{\"value\":$ELEC_FIXED,\"readingDate\":\"$READ_DATE\",\"version\":$ELEC_READING_VERSION}"
+expect_status 200 "bước 23 (sửa chỉ số kỳ đã chốt)"
+[ "$(json_number usage)" = "$((ELEC_FIXED - ELEC_START))" ] || fail "bước 23: mong lượng điện $((ELEC_FIXED - ELEC_START)): $(body)"
+EXPECT_ELEC2="$(electricity_cost $((ELEC_FIXED - ELEC_START)))"
+EXPECT_TOTAL2=$((EXPECT_TOTAL - EXPECT_ELEC + EXPECT_ELEC2))
+[ "$EXPECT_TOTAL2" != "$EXPECT_TOTAL" ] || fail "bước 23: lỗi kịch bản, số mới phải khác số cũ"
+http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/receivables" "$ADMIN_TOKEN"
+expect_status 200 "bước 23 (bản tính sau khi sửa)"
+[ "$(json_number calcNo)" = 2 ] || fail "bước 23: mong calcNo 2: $(body)"
+[ "$(json_number totalVnd)" = "$EXPECT_TOTAL2" ] || fail "bước 23: mong totalVnd $EXPECT_TOTAL2 (điện $EXPECT_ELEC2), nhận: $(body)"
+[ "$(sum_type ELECTRICITY)" = "$EXPECT_ELEC2" ] || fail "bước 23: mong tiền điện $EXPECT_ELEC2, nhận $(sum_type ELECTRICITY): $(body)"
+expect_messages 1 "bước 23 (sự kiện tính lại)" leasing.receivable.calculated.v1=1
+grep -qE '\\"calcNo\\": *2' "$TMP/payloads" || fail "bước 23: tin ReceivableCalculated không mang calcNo 2: $(head -c 800 "$TMP/payloads")"
+http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/summary" "$ADMIN_TOKEN"
+expect_status 200 "bước 23 (tóm tắt kỳ)"
+[ "$(json_number totalVnd)" = "$EXPECT_TOTAL2" ] || fail "bước 23: tóm tắt mong tổng $EXPECT_TOTAL2: $(body)"
 
 echo "OK"

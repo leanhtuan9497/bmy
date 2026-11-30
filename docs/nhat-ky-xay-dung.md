@@ -902,3 +902,66 @@ Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c
 **Cách chạy và kiểm:** test viết trước, đỏ: 6 hỏng (đường `/summary` 404, thiếu `$.periods` trong phản hồi phát lại). Sau khi viết: xanh. `./mvnw -B -pl services/leasing-service -am clean verify` (`clean` chạy được) xanh, 354 test.
 **Quyết định:** kỳ đã chốt tính `readingProgress` từ lần đọc đã lưu, `required` = `entered` (chốt được chỉ khi đủ chỉ số); kỳ mở tính theo phòng phải đọc hiện tại. `byType` xếp theo thứ tự cố định, loại lạ (nếu có) xếp cuối.
 **Giới hạn đã biết:** `skipped[]` luôn rỗng vì danh sách hợp đồng bị bỏ qua không lưu sau khi chốt (chỉ có trong phản hồi lần chốt); không thêm bảng. Ở kỳ đã chốt, `required` không phản ánh đồng hồ phải đọc nhưng chưa có lần đọc (không xảy ra với kỳ chốt bằng API, vì chốt đòi đủ chỉ số).
+
+## Kế hoạch 2c, việc 12: `smoke.sh` qua đồng hồ, kỳ, chốt kỳ, tính lại; tài liệu tổng (2026-11-30)
+**Đã làm:** `infra/smoke.sh` thêm bước 19 đến 23 (vòng tính tiền hằng tháng trên cụm thật): 19 cài đặt cơ sở (ngày đọc = hôm nay, tối đa 20), ba khoản (điện bậc thang 100 × 2.000, 100 × 2.500, còn lại × 3.000; nước 17.000; phí dịch vụ cố định 300.000), phòng `P.102` ở property-service, hai đồng hồ; 20 hợp đồng nháp bắt đầu đúng ngày đọc của tháng này, kích hoạt, lần đọc nhận phòng điện 1.000 và nước 500; 21 mở kỳ tháng này, chỉ số điện thấp hơn mốc: 400 `READING_DECREASED`, rồi điện 1.160 và nước 511; 22 mở kỳ tháng sau và thử chốt nó: 409 `PREVIOUS_PERIOD_OPEN`, chốt kỳ này: 200, hợp đồng của bước 17 bị bỏ qua `NOTHING_TO_CHARGE`, hàng đợi tạm nhận `billing-period.upserted` (`CLOSED`) và `receivable.calculated` (`PERIOD`), tổng bản tính bằng số script tự tính; 23 sửa điện kỳ đã chốt 1.160 thành 1.170: `calcNo` 2, tổng mới, thêm một `ReceivableCalculated`. Cập nhật `README.md`, `docs/dich-vu/ha-tang.md` (mục "Kiểm tra từ đầu đến cuối"), `docs/dich-vu/leasing-service.md` (rà toàn tệp: phần mở đầu, danh sách 13 migration, bảng cấu trúc mã, danh sách test theo lớp và tổng), `CLAUDE.md` (2c xong, kế tiếp 2d).
+**Kịch bản dùng phòng mới `P.102`, không dùng `P.101` như brief:** hợp đồng của bước 17 bắt đầu mùng 10 tháng sau nên chưa phải đọc chỉ số trong kỳ tháng này (phòng phải đọc cần hợp đồng `ACTIVE` bắt đầu không sau ngày đọc), và lần đọc nhận phòng chỉ nhận ngày từ 7 ngày trước ngày bắt đầu đến hôm nay. Nên mỗi lần chạy: cơ sở đặt ngày đọc bằng ngày hôm nay (tối đa 20, để ngày đọc của tháng này không sau hôm nay và không sau ngày phát hành 26, vì thế tiền thuê tháng sau luôn thuộc kỳ này), hợp đồng `P.102` bắt đầu đúng ngày đọc đó. Chạy ngày nào cũng được; mỗi lần có cơ sở mới nên kỳ đầu luôn hợp lệ.
+**Đã kiểm trên bản tính (số script tự tính, không lấy từ phản hồi):** tổng, từng loại dòng (điện 350.000 trên hai dòng, nước 187.000, phí dịch vụ chia ngày `(300.000 × ngày × 2 + số ngày của tháng) / (2 × số ngày của tháng)`, đúng một dòng tiền thuê 6.000.000), `calcNo`, ngày phát hành (26 tháng này) và hạn (5 tháng sau); tóm tắt kỳ cùng tổng; sau sửa: điện 375.000, `calcNo` 2, tổng mới.
+**Cách chạy và kiểm:** `down -v`, `up -d --build --wait` (dựng lại mọi ảnh), rồi `bash infra/smoke.sh`: `OK`; chạy lần hai trên cùng cụm: `OK`. Lần chạy đầu của kịch bản mới đỏ ở bước 22 với 500 `INTERNAL_ERROR`: lỗi thật (xem dưới). Ba lần cố ý làm hỏng, mỗi lần chỉ dựng lại `leasing-service`, sửa tạm, chạy, `git checkout` hoàn lại (không commit): (a) `if (false && previous.isPresent() ...)` ở `PeriodCloseService.close`: bước 22 đỏ, "mong code PREVIOUS_PERIOD_OPEN" nhận `PERIOD_NOT_READY` (chốt kỳ sau không còn bị chặn vì kỳ trước mở; nó chỉ còn bị chặn vì thiếu chỉ số); (b) `TariffCalculator.tiered` tính một giá (giá bậc 1): bước 22 đỏ, "mong totalVnd 6647000 ... nhận 6617000" (điện 320.000 thay vì 350.000); (c) bỏ `recalculation.afterPeriodDataChange` ở `ReadingService.correctClosed`: bước 23 đỏ, "mong calcNo 2" nhận `calcNo` 1, tổng giữ 6.647.000.
+**Test toàn kho:** `./mvnw -B clean verify` xanh (`clean` chạy được, không có tệp bị khóa): libs/events 13, libs/common 136, property-service 91, leasing-service 354, gateway 37 (tổng 631).
+**Lỗi thật tìm thấy:** lần đọc nhận phòng cùng ngày với lần đọc của kỳ (hợp đồng bắt đầu đúng ngày đọc, đọc ngay hôm đó) làm dòng điện nước có `period_from` = ngày sau mốc sau `period_to` = ngày đọc, vi phạm `receivable_line_period_ck` ở `PeriodInputAssembler` (khoảng dòng 177, `baseline.date().plusDays(1)`): chốt kỳ trả 500. Các test tích hợp không có ca này (luôn có ít nhất một ngày giữa hai lần đọc). Không sửa mã trong việc này (ngoài phạm vi); `smoke.sh` ghi lần đọc nhận phòng ngày liền trước ngày bắt đầu; ghi ở "Kế hoạch 2c, còn treo" (FIX-CANDIDATE) và `leasing-service.md`.
+**Quyết định:** ngày đọc tối đa 20 (không 28) để luôn không sau ngày phát hành 26, nên tiền thuê tháng sau luôn thuộc kỳ này và kịch bản khẳng định đúng một dòng tiền thuê thay vì "không hoặc một". Kịch bản mở thêm kỳ tháng sau (hợp lệ: ngay sau kỳ mới nhất) để chứng minh `PREVIOUS_PERIOD_OPEN` trên cụm thật; kỳ đó ở lại mở. Hàng đợi tạm bỏ các tin Tài sản tới sau bước 17 trước khi đếm tin của leasing. Tài liệu `README.md`, `ha-tang.md`, `leasing-service.md`, `CLAUDE.md` chỉ sửa bằng công cụ Edit; phần cuối của nhật ký này thêm bằng một lệnh `cat >>` (chỉ nối, đã kiểm UTF-8 nguyên vẹn).
+**CI:** `.github/workflows/ci.yml` việc `smoke` không cần đổi: nó đã dựng cả cụm bằng `docker compose up -d --build --wait`, tạo `infra/.env` ngẫu nhiên và chạy `bash infra/smoke.sh` với `BMY_COMPOSE`; các bước mới chỉ dùng cổng đã có (gateway, Keycloak, RabbitMQ quản trị, MinIO) và `date`, `curl`, `grep`, `sed` của máy chủ Ubuntu.
+
+## Kế hoạch 2c, còn treo (2026-11-30)
+Gom từ sổ theo dõi của người điều phối (từng việc và các phán quyết); không việc nào chặn 2d. Hai mục đánh dấu **FIX-CANDIDATE** là ứng viên sửa ở rà soát cuối của nhánh. Mục "Việc 12" nêu thêm một lỗi thật tìm thấy khi chạy `smoke.sh` lần đầu.
+
+### Phán quyết của người điều phối
+- **R1:** bản tính kỳ lưu hai con trỏ đầu vào (`rent_through_before`, `fees_through_before`) để tính lại không phải suy ngược; sai thì tốn hai cột.
+- **R2:** bất biến của `PeriodCloseRaceTest`: sau khi kích hoạt và chốt kỳ chạy đua, tháng tiền thuê tiếp theo nằm trong đúng một dòng `RENT` (hóa đơn đầu hoặc bản tính kỳ, không bao giờ cả hai, không bao giờ không có).
+- **R3:** sửa lần đọc nhận phòng khi lần đọc kỳ đầu đã có thì tính lại lượng dùng và cờ bất thường của nó trong cùng giao dịch; việc 10 mở đường này cả cho kỳ đã chốt.
+- **R4:** hai sự kiện hóa đơn cùng `calcNo` xếp theo `aggregateVersion` của phong bì (cột `receivable.invoice_version`), và sự kiện có `calcNo` lớn hơn bản tính hiện hành bị bỏ kèm cảnh báo; Tài chính (kế hoạch 3) phải gửi `aggregateVersion` tăng dần cho mỗi hóa đơn.
+- **R5:** tính lại bản tính kỳ giữ đúng khoảng ngày của dòng `RENT` đã lưu và chỉ tính lại giá; `POST` khoản phát sinh nhận `periodId` của kỳ đã chốt (Q-21, chủ dự án duyệt), theo quy tắc "đã phát hành thì chỉ ADMIN".
+
+### Việc 1
+- `docs/man-hinh/23-tenants.md` còn nói "Chưa có: ảnh giấy tờ" (mâu thuẫn, sửa rẻ); `FileService.delete` đọc trạng thái hợp đồng không khóa (đua rất nhỏ với kích hoạt); nhật ký xóa tệp ghi trước khi giao dịch xác nhận; `ReceivableRepository.findByContractIdAndKindAndPeriodIdIsNull` không có nơi dùng; kiểm liên lạc của `TenantService` đua với kích hoạt (không khóa).
+
+### Việc 2
+- Javadoc của `InvoiceUpserted` và `libs-events.md` ghi "bốn trường", brief ghi "ba trường"; chưa có test trường lạ cho `DepositSettled`.
+
+### Việc 3
+- `monthly()` trả null khi số lượng 0 trước khi kiểm số ngày; hậu tố ` (N/M ngày)` ở dòng phí là chữ khách nhìn thấy (căn lại tài liệu màn hình); test thiếu các ca 128, 133, 118, 156, 101 và đúng 201 ở bậc 3; chưa có test tràn số; bậc cuối mở duy nhất ghi "(trên 0)"; `flat` nhận đơn giá 0 còn `tiered` từ chối.
+
+### Việc 4
+- Thứ tự khóa khác nhau giữa báo xong ảnh mới và `DELETE` ảnh cũ (hiếm: bế tắc, 500); mốc của đồng hồ đã ngừng dùng không gửi lại được (400 `METER_NOT_IN_UNIT`, bỏ nó thì xóa cả mốc và ảnh); test giá trị sai chỉ kiểm mã trạng thái; không có `GET` bộ lần đọc nhận phòng của một hợp đồng. (Đã xong ở việc 12: danh sách test và tổng ở `leasing-service.md` có `MeterApiTest`.)
+
+### Việc 5
+- Lần đọc giữ `contract_id` cũ trong khi màn hình ghép với hợp đồng hiện tại (hai khách trong một kỳ mở; chưa xảy ra được tới 2d, quyết ở 2d); lần mở tay đầu tiên nhận tháng rất xa trong tương lai (nên giới hạn tối đa tháng hiện tại + 1); phòng phải đọc của kỳ đã chốt dựng lại từ hợp đồng hiện tại (việc 11 đã xử lý ở tóm tắt); thiếu `version` khi sửa trả 409 thay vì 400; chưa có test chỉ đổi ngày đọc mà giữ xác nhận; Javadoc và chú thích của `MeterService` cũ về cách tính lại. Câu "271 test, `clean verify`" trong `leasing-service.md` (`clean` khi đó không chạy được) đã thay bằng số của lần chạy `clean verify` thật ở việc 12.
+- Chuyển tiếp: Hợp đồng `NOTICE_GIVEN` (Q-22, Q-23) phải xét thêm ở kỳ phải đọc và ở chốt kỳ: 2d.
+
+### Việc 6
+- Danh sách test và tổng ở `leasing-service.md` thiếu `OneOffChargeApiTest` (đã xong ở việc 12); `unitCode`, `tenantName` null trong phản hồi `POST`/`PUT`; kiểm `description` bằng biểu thức chính quy.
+
+### Việc 7
+- Test tính chất chưa khẳng định KHI NÀO một dòng thuê được tính (kỳ được gán không sau kỳ đang chốt); lời Javadoc về số tiền chưa có test; `PeriodInput` không đối chiếu `readingDate` với `periodMonth` và `readingDay`; test còn viết `Tuple` đủ tên.
+- Chuyển tiếp: (b) quyết toán (2d) phải thu tiền thuê từ T + 1 đến ngày trả, kể cả phần cuối của tháng trả sau mà Q-25 đã bỏ qua; (c) hợp đồng nhập từ dữ liệu cũ (2e) phải gieo cả hai con trỏ (T và con trỏ phí).
+
+### Việc 8
+- Khoản phí tải lại cho từng hợp đồng (N+1); lý do bỏ qua theo Q-25 viết hai nơi (`PeriodCloseService` và bộ tính); chưa có test hủy giữa chừng khi chốt (đã thêm một ở vòng sửa); test `PERIOD_NOT_READY` chưa kiểm loại nội dung và `instance`; chưa có test đua mở hai tháng khác nhau; test tháng thu bù không phân biệt "giá ngày cuối tháng" với "giá ngày đọc" (cả hai ra 250.000); chưa có test ghi đè phí tháng chưa hiệu lực phải lùi về giá cơ sở.
+- Chuyển tiếp cho 2d: hợp đồng `NOTICE_GIVEN` (Q-23) ở chốt kỳ; `lastPeriodBilled` đã đếm cả bản đã hủy (quy tắc "bản tính của kỳ P phủ (kỳ của bản tính `PERIOD` trước nó, P]" đã giữ ở việc 10).
+
+### Việc 9
+- Bên nghe không đổi `updated_at`, `updated_by` (đã ghi ở tài liệu); `leasing-service.md` từng ghi `@Version` trên `Receivable` (không có; đã sửa); `FinanceInvoiceListener.apply` trả `boolean` không dùng.
+- Chuyển tiếp cho kế hoạch 3: Tài chính phải gửi `aggregateVersion` tăng dần cho mỗi hóa đơn (R4); tên sự kiện Tài chính chốt ở kế hoạch 3.
+
+### Việc 10
+- **FIX-CANDIDATE** (ứng viên sửa ở rà soát cuối): tính lại một bản tính `PERIOD` khi ngày kết thúc hợp đồng giờ đã trước ngày đọc của kỳ đó (chốt sớm rồi rút ngắn; nhánh Q-25 của `PeriodCalculator` trả rỗng) giữ tiền thuê đã lưu nhưng lặng lẽ bỏ điện nước và phí của bản tính đó, và không lần chốt nào sau này tính lại chúng.
+- **FIX-CANDIDATE** (từ việc 12, ghi thêm): lần đọc nhận phòng cùng ngày với lần đọc của kỳ làm dòng điện nước có `period_from` (ngày sau mốc) sau `period_to`, vi phạm `receivable_line_period_ck`: chốt kỳ trả 500 `INTERNAL_ERROR`. Sửa gợi ý: ở `PeriodInputAssembler` (khoảng dòng 177) đặt `from` = nhỏ hơn giữa ngày sau mốc và ngày đọc, hoặc chặn lần đọc kỳ có ngày không sau ngày mốc bằng lỗi 400 rõ ràng; kèm test tích hợp. `smoke.sh` tránh bằng cách ghi lần đọc nhận phòng ngày liền trước ngày bắt đầu.
+- `affectedReceivables` có thể liệt kê cả bản trôi từ thay đổi trước (ghi vào tài liệu); cờ kỳ sau bật cả khi chỉ đổi ngày đọc; STAFF sửa được lượng dùng của lần đọc kỳ sau đã phát hành (chỉ đánh dấu cờ), ghi vào `docs/nghiep-vu/12`; lần đọc nhận phòng kiểm quyền trước khi kiểm giá trị; vòng phụ thuộc `ReadingService` và `RecalculationService` giải bằng `@Lazy`; chưa có test đua sửa kỳ đã chốt với chốt kỳ; chưa có test với một bản tính đã hủy nằm giữa hai bản khác; Javadoc `OneOffChargeService` cũ về thêm khoản (chưa nói `periodId`); chưa có test tách lịch đã lưu khỏi lịch hiện tại khi tính lại bản tính kỳ; thêm khoản phát sinh vào kỳ có bản tính đã hủy làm bản đó hết hủy (chưa xem xét kỹ).
+- Chuyển tiếp: tính lại bản tính quyết toán (`SETTLEMENT`) trả 409 `RECEIVABLE_KIND_NOT_SUPPORTED`, làm ở 2d.
+
+### Việc 11
+- Chưa có test tóm tắt với bản đã hủy hay không phải `PERIOD` đứng cạnh bản còn sống; `summarize()` chạy ba câu truy vấn ở mức cô lập mặc định (`byType` có thể không cộng đúng tổng khi tính lại chạy song song; nên `REPEATABLE_READ`); phát lại bản tính đã hủy chưa có test trực tiếp; kỳ đã chốt có `required` bằng `entered`; `skipped[]` luôn rỗng sau khi chốt.
+
+### Để lại có chủ ý (theo kế hoạch 2c)
+- 2d: Q-23 (hợp đồng đã báo trả phòng ở chốt kỳ), đoạn điện nước cuối của quyết toán, tính lại `SETTLEMENT`. 2e: số dư và chỉ số mở đầu của hợp đồng nhập. Kế hoạch 3: hạn đóng khi phát hành trễ, nút phát hành, tên sự kiện của Tài chính.

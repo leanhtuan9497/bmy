@@ -796,3 +796,16 @@ Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c
 - Phòng phải đọc chỉ xét hợp đồng `ACTIVE` (brief; `NOTICE_GIVEN` của Q-22 thêm ở 2d).
 **Khác với kế hoạch:** phản hồi lần đọc có thêm `oldFinalValue`, `newStartValue` (giao diện cần để sửa lần đọc thay đồng hồ). `PUT` và xác nhận trả cả dòng đồng hồ `{meterId, type, previous, reading}`.
 **Còn treo:** hai người mở hai tháng khác nhau cùng lúc cho cơ sở chưa có kỳ nào có thể cùng lọt (chỉ ràng buộc trùng tháng chặn); khóa cơ sở của việc 8 dùng lại được. Danh sách phòng phải đọc tính từ dữ liệu hiện tại, kể cả khi xem kỳ đã chốt. `BillingPeriodUpserted` chưa có trong phát lại toàn bộ (việc 11).
+
+## Kế hoạch 2c, việc 6: khoản phát sinh (2026-11-30)
+**Đã làm:**
+- `V9__one_off_charge.sql` (bảng `one_off_charge`, bốn ràng buộc kiểm đặt tên: loại, số tiền khác 0, cọc bổ sung dương, số âm phải có lý do); `OneOffCharge`, `OneOffKind`, `OneOffChargeRepository`, `OneOffChargeService`, `OneOffChargeController`, `OneOffChargeRequest`, `OneOffChargeResponse`; thêm `BillingPeriodRepository.findFirstByPropertyIdAndStatusOrderByPeriodMonthDesc` (kỳ `OPEN` mới nhất).
+- API: `POST /v1/contracts/{id}/one-off-charges`, `PUT` và `DELETE /v1/one-off-charges/{id}`, `GET /v1/periods/{id}/one-off-charges` (kèm mã phòng, họ tên khách). Mã lỗi mới `ONE_OFF_NOT_FOUND`, `NO_OPEN_PERIOD`.
+- Tài liệu: mục "Khoản phát sinh" trong `docs/dich-vu/leasing-service.md`, bảng cấu trúc, số migration.
+**Cách chạy và kiểm:** test viết trước, đỏ: 12/12 lỗi `BadSqlGrammarException ... delete from one_off_charge` (chưa có bảng). Sau khi viết: 12/12 xanh; `./mvnw -B -pl services/leasing-service -am verify` xanh, 271 test ở leasing-service. Lần chạy `clean verify` đầu bị chặn vì tệp jar của `libs/events` đang bị tiến trình khác giữ, nên chạy không `clean` ở thư mục `target` của leasing-service đã xóa.
+**Quyết định:**
+- Quy tắc "chỉ sửa, xóa khi kỳ còn mở" nằm ở một hàm duy nhất `OneOffChargeService.requireEditable` để việc 10 nới ra. Thêm, sửa và xóa đều lấy khóa chia sẻ trên dòng kỳ (`findForShare`) để chốt kỳ chạy lần lượt.
+- Giá trị kiểm trong service (400 `VALIDATION_FAILED`), vì quy tắc phụ thuộc cả loại, dấu số tiền và lý do; DTO chỉ kiểm có mặt, độ dài diễn giải, `version` khi sửa. Sửa được cả loại khoản. `DELETE` nhận `version` là tham số bắt buộc.
+- Khoản phát sinh không đổi dòng hợp đồng và chưa phát sự kiện (việc 8 đưa lên bản tính kỳ).
+**Khác với kế hoạch:** không.
+**Còn treo:** `PeriodTestData.cleanUp` xóa thêm `one_off_charge`; test ở các lớp khác chèn khoản phát sinh phải tự dọn nếu không dùng bộ dựng này.

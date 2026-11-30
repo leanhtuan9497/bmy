@@ -1,0 +1,177 @@
+package vn.bmy.leasing.service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import vn.bmy.common.error.DomainException;
+import vn.bmy.common.error.Problems;
+import vn.bmy.leasing.dto.OneOffChargeRequest;
+import vn.bmy.leasing.dto.OneOffChargeResponse;
+import vn.bmy.leasing.dto.UnitCopyResponse;
+import vn.bmy.leasing.entity.BillingPeriod;
+import vn.bmy.leasing.entity.Contract;
+import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.entity.OneOffCharge;
+import vn.bmy.leasing.entity.OneOffKind;
+import vn.bmy.leasing.entity.PeriodStatus;
+import vn.bmy.leasing.entity.Tenant;
+import vn.bmy.leasing.repository.BillingPeriodRepository;
+import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.OneOffChargeRepository;
+import vn.bmy.leasing.repository.TenantRepository;
+import vn.bmy.leasing.repository.UnitCopyRepository;
+
+/**
+ * Khoản phát sinh của hợp đồng theo kỳ (Q-21). Thêm: gắn vào kỳ {@code OPEN} mới nhất của cơ sở. Sửa, xóa: chỉ khi
+ * kỳ của khoản còn {@code OPEN} ({@link #requireEditable}, nơi duy nhất kiểm; việc 10 nới ra cho kỳ đã chốt và cho
+ * tính lại). Khoản phát sinh không đổi dòng hợp đồng và chưa phát sự kiện nào (việc 8 đưa lên bản tính kỳ).
+ */
+@Service
+public class OneOffChargeService {
+
+    private final OneOffChargeRepository charges;
+    private final ContractRepository contracts;
+    private final BillingPeriodRepository periods;
+    private final TenantRepository tenants;
+    private final UnitCopyRepository units;
+
+    public OneOffChargeService(OneOffChargeRepository charges, ContractRepository contracts,
+            BillingPeriodRepository periods, TenantRepository tenants, UnitCopyRepository units) {
+        this.charges = charges;
+        this.contracts = contracts;
+        this.periods = periods;
+        this.tenants = tenants;
+        this.units = units;
+    }
+
+    /**
+     * Thêm vào kỳ {@code OPEN} mới nhất của cơ sở của hợp đồng. Hợp đồng không có: 404 {@code CONTRACT_NOT_FOUND};
+     * không {@code ACTIVE}: 409 {@code CONTRACT_NOT_ACTIVE}; cơ sở không có kỳ mở: 409 {@code NO_OPEN_PERIOD}.
+     * Giá trị sai: 400 {@code VALIDATION_FAILED}. Kỳ giữ khóa chia sẻ tới hết giao dịch để chốt kỳ chạy lần lượt.
+     */
+    @Transactional
+    public OneOffChargeResponse add(UUID contractId, OneOffChargeRequest request) {
+        Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        Normalized value = Normalized.of(request);
+        if (contract.getStatus() != ContractStatus.ACTIVE) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
+                    "Chỉ thêm được khoản phát sinh cho hợp đồng đang có hiệu lực");
+        }
+        BillingPeriod open = periods.findFirstByPropertyIdAndStatusOrderByPeriodMonthDesc(contract.getPropertyId(),
+                PeriodStatus.OPEN).orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "NO_OPEN_PERIOD",
+                        "Cơ sở chưa có kỳ nào đang mở để nhận khoản phát sinh"));
+        BillingPeriod period = lockPeriod(open.getId());
+        requireEditable(period);
+        OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
+                value.description(), value.amountVnd(), value.reason(), value.ticketId()));
+        return OneOffChargeResponse.of(charge);
+    }
+
+    /**
+     * Sửa. {@code version} lệch: 409 {@code CONCURRENT_UPDATE}. Không có gì đổi thì không ghi, phiên bản giữ nguyên.
+     */
+    @Transactional
+    public OneOffChargeResponse update(UUID id, OneOffChargeRequest request) {
+        OneOffCharge charge = charges.findById(id).orElseThrow(OneOffChargeService::notFound);
+        requireEditable(lockPeriod(charge.getPeriodId()));
+        requireVersion(charge, request.version());
+        Normalized value = Normalized.of(request);
+        charge.apply(value.kind(), value.description(), value.amountVnd(), value.reason(), value.ticketId());
+        charges.flush();
+        return OneOffChargeResponse.of(charge);
+    }
+
+    /** Xóa. {@code version} lệch: 409 {@code CONCURRENT_UPDATE}. */
+    @Transactional
+    public void delete(UUID id, long version) {
+        OneOffCharge charge = charges.findById(id).orElseThrow(OneOffChargeService::notFound);
+        requireEditable(lockPeriod(charge.getPeriodId()));
+        requireVersion(charge, version);
+        charges.delete(charge);
+    }
+
+    /** Khoản của một kỳ kèm mã phòng và họ tên khách (không số điện thoại, không số giấy tờ). */
+    @Transactional(readOnly = true)
+    public List<OneOffChargeResponse> listByPeriod(UUID periodId) {
+        if (!periods.existsById(periodId)) {
+            throw periodNotFound();
+        }
+        List<OneOffCharge> list = charges.findByPeriodIdOrderByCreatedAtAscIdAsc(periodId);
+        Map<UUID, Contract> contractById = contracts.findAllById(
+                list.stream().map(OneOffCharge::getContractId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Contract::getId, c -> c));
+        Map<UUID, Tenant> tenantById = tenants.findAllById(
+                contractById.values().stream().map(Contract::getTenantId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Tenant::getId, t -> t));
+        Map<UUID, UnitCopyResponse> unitById = new HashMap<>(units.findAllById(
+                contractById.values().stream().map(Contract::getUnitId).distinct().toList()));
+        return list.stream().map(charge -> {
+            Contract contract = contractById.get(charge.getContractId());
+            UnitCopyResponse unit = unitById.get(contract.getUnitId());
+            Tenant tenant = tenantById.get(contract.getTenantId());
+            return OneOffChargeResponse.of(charge, unit == null ? null : unit.code(),
+                    tenant == null ? null : tenant.getFullName());
+        }).toList();
+    }
+
+    /**
+     * Quy tắc "chỉ sửa, xóa khi kỳ còn mở" (Q-21), nơi duy nhất kiểm. Kỳ đã chốt: 409 {@code PERIOD_CLOSED}. Việc 10
+     * (tính lại kỳ đã chốt) nới quy tắc này tại đây.
+     */
+    private static void requireEditable(BillingPeriod period) {
+        if (period.getStatus() != PeriodStatus.OPEN) {
+            throw new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED",
+                    "Kỳ đã chốt, không sửa được khoản phát sinh của kỳ này");
+        }
+    }
+
+    private BillingPeriod lockPeriod(UUID periodId) {
+        return periods.findForShare(periodId).orElseThrow(OneOffChargeService::periodNotFound);
+    }
+
+    private static void requireVersion(OneOffCharge charge, Long version) {
+        if (!charge.getVersion().equals(version)) {
+            throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
+                    Problems.concurrentUpdate().getDetail());
+        }
+    }
+
+    private static DomainException notFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "ONE_OFF_NOT_FOUND", "Không tìm thấy khoản phát sinh");
+    }
+
+    private static DomainException periodNotFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "PERIOD_NOT_FOUND", "Không tìm thấy kỳ");
+    }
+
+    private static DomainException invalid(String message) {
+        return new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED, message);
+    }
+
+    /** Giá trị đã cắt khoảng trắng và kiểm quy tắc về dấu của số tiền (Q-21, Q-34). */
+    private record Normalized(OneOffKind kind, String description, long amountVnd, String reason, UUID ticketId) {
+
+        static Normalized of(OneOffChargeRequest request) {
+            long amount = request.amountVnd();
+            String reason = request.reason() == null || request.reason().isBlank() ? null : request.reason().strip();
+            if (amount == 0) {
+                throw invalid("Số tiền phải khác 0");
+            }
+            if (request.kind() == OneOffKind.DEPOSIT_TOPUP && amount < 0) {
+                throw invalid("Cọc bổ sung phải là số dương");
+            }
+            if (amount < 0 && reason == null) {
+                throw invalid("Khoản âm phải có lý do");
+            }
+            return new Normalized(request.kind(), request.description().strip(), amount, reason, request.ticketId());
+        }
+    }
+}

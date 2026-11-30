@@ -37,6 +37,9 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     @Query(value = "select calc_no from receivable where id = :id", nativeQuery = true)
     Optional<Integer> currentCalcNo(@Param("id") UUID id);
 
+    /** Hợp đồng đã có bản tính loại {@code kind} chưa (quyết toán đã chốt: có bản tính {@code SETTLEMENT}). */
+    boolean existsByContractIdAndKind(UUID contractId, ReceivableKind kind);
+
     /** Bản tính loại {@code kind} không có kỳ (hóa đơn đầu, quyết toán) của hợp đồng; tối đa một (Q-06). */
     Optional<Receivable> findByContractIdAndKindAndPeriodIdIsNull(UUID contractId, ReceivableKind kind);
 

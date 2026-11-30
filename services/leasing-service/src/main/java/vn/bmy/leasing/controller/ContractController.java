@@ -34,6 +34,7 @@ import vn.bmy.leasing.dto.ContractScheduleRequest;
 import vn.bmy.leasing.dto.ContractSummaryResponse;
 import vn.bmy.leasing.dto.ExtendRequest;
 import vn.bmy.leasing.dto.FeeOverridesRequest;
+import vn.bmy.leasing.dto.MoveOutNoticeRequest;
 import vn.bmy.leasing.dto.OccupantsRequest;
 import vn.bmy.leasing.dto.RentPeriodRequest;
 import vn.bmy.leasing.dto.ResidenceRequest;
@@ -46,10 +47,12 @@ import vn.bmy.leasing.service.ContractService;
 import vn.bmy.leasing.service.FileService;
 import vn.bmy.leasing.service.FirstInvoice;
 import vn.bmy.leasing.service.FirstInvoicePreviewService;
+import vn.bmy.leasing.service.MoveOutService;
 
 /**
  * Hợp đồng: tạo, sửa, hủy nháp, xem, tìm, xem trước hóa đơn đầu, kích hoạt, sửa hợp đồng đang chạy. ADMIN và STAFF
- * (Q-39: nhân viên tạo, sửa nháp kể cả lịch và phí, gia hạn, rút ngắn, người ở cùng, tạm trú); giai đoạn giá, lịch và
+ * (Q-39: nhân viên tạo, sửa nháp kể cả lịch và phí, gia hạn, rút ngắn, người ở cùng, tạm trú, báo trả phòng); giai
+ * đoạn giá, lịch và
  * ghi đè phí của hợp đồng đã kích hoạt chỉ ADMIN.
  */
 @RestController
@@ -61,10 +64,12 @@ public class ContractController {
     private final FirstInvoicePreviewService previews;
     private final ActivationService activations;
     private final FileService files;
+    private final MoveOutService moveOuts;
 
     public ContractController(ContractService service, FirstInvoicePreviewService previews,
-            ActivationService activations, FileService files) {
+            ActivationService activations, FileService files, MoveOutService moveOuts) {
         this.files = files;
+        this.moveOuts = moveOuts;
         this.service = service;
         this.previews = previews;
         this.activations = activations;
@@ -171,6 +176,30 @@ public class ContractController {
     public ContractChangeResponse replaceOccupants(@PathVariable UUID id,
             @Validated @RequestBody OccupantsRequest request) {
         return response(service.replaceOccupants(id, request.occupants(), request.version()));
+    }
+
+    /**
+     * Báo trả phòng (8.5 bước 1): {@code ACTIVE} → {@code NOTICE_GIVEN}. Ngày ra sau ngày kết thúc kéo dòng lịch tới
+     * ngày ra (Q-26); không thì dòng lịch giữ nguyên. Trả như gia hạn (kèm {@code affectedReceivables}).
+     */
+    @PostMapping("/{id}/notice")
+    public ContractChangeResponse giveNotice(@PathVariable UUID id,
+            @Validated @RequestBody MoveOutNoticeRequest request) {
+        return response(moveOuts.giveNotice(id, request.moveOutDate(), request.noticeGivenOn(), request.version()));
+    }
+
+    /** Sửa ngày ra hoặc ngày báo của hợp đồng đã báo trả, khi quyết toán chưa chốt. */
+    @PutMapping("/{id}/notice")
+    public ContractChangeResponse changeNotice(@PathVariable UUID id,
+            @Validated @RequestBody MoveOutNoticeRequest request) {
+        return response(moveOuts.changeNotice(id, request.moveOutDate(), request.noticeGivenOn(), request.version()));
+    }
+
+    /** Hủy báo trả (Q-27): về {@code ACTIVE}, khi quyết toán chưa chốt. */
+    @PostMapping("/{id}/notice/cancel")
+    public ContractChangeResponse cancelNotice(@PathVariable UUID id,
+            @Validated @RequestBody ContractCancelRequest request) {
+        return response(moveOuts.cancelNotice(id, request.version()));
     }
 
     private ContractChangeResponse response(ContractService.Change change) {

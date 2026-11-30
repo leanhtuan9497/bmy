@@ -70,8 +70,13 @@ public class Contract extends Auditable {
     @Column(name = "end_date")
     private LocalDate endDate;
 
+    /** Ngày ra (8.5): có từ khi báo trả phòng; hủy báo trả thì xóa (Q-27). */
     @Column(name = "move_out_date")
     private LocalDate moveOutDate;
+
+    /** Ngày khách báo trả phòng, lưu để đối chiếu (Q-24); có cùng lúc với {@link #moveOutDate}. */
+    @Column(name = "notice_given_on")
+    private LocalDate noticeGivenOn;
 
     @Column(name = "deposit_vnd", nullable = false)
     private long depositVnd;
@@ -236,6 +241,28 @@ public class Contract extends Auditable {
         return changed;
     }
 
+    /** Có hiệu lực sang đã báo trả phòng (8.5 bước 1); người gọi đã kiểm trạng thái và ngày. */
+    public void giveNotice(LocalDate moveOutDate, LocalDate noticeGivenOn) {
+        this.status = ContractStatus.NOTICE_GIVEN;
+        this.moveOutDate = moveOutDate;
+        this.noticeGivenOn = noticeGivenOn;
+    }
+
+    /** Đổi ngày ra, ngày báo của hợp đồng đã báo trả; người gọi đã kiểm. Trả {@code true} nếu có gì thay đổi. */
+    public boolean changeNotice(LocalDate moveOutDate, LocalDate noticeGivenOn) {
+        boolean changed = !moveOutDate.equals(this.moveOutDate) || !noticeGivenOn.equals(this.noticeGivenOn);
+        this.moveOutDate = moveOutDate;
+        this.noticeGivenOn = noticeGivenOn;
+        return changed;
+    }
+
+    /** Hủy báo trả (Q-27): về có hiệu lực, xóa ngày ra và ngày báo; người gọi đã kiểm trạng thái. */
+    public void cancelNotice() {
+        this.status = ContractStatus.ACTIVE;
+        this.moveOutDate = null;
+        this.noticeGivenOn = null;
+    }
+
     /** Nháp sang đã hủy; người gọi đã kiểm trạng thái. */
     public void cancel() {
         this.status = ContractStatus.CANCELLED;
@@ -272,6 +299,7 @@ public class Contract extends Auditable {
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getEndDate() { return endDate; }
     public LocalDate getMoveOutDate() { return moveOutDate; }
+    public LocalDate getNoticeGivenOn() { return noticeGivenOn; }
     public long getDepositVnd() { return depositVnd; }
     public PaymentSchedule getSchedule() { return schedule.toSchedule(); }
     public boolean isScheduleCustomized() { return scheduleCustomized; }

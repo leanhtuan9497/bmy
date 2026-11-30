@@ -16,12 +16,15 @@ public interface OneOffChargeRepository extends JpaRepository<OneOffCharge, UUID
 
     /**
      * Khoản phát sinh của hợp đồng ở các kỳ sau kỳ {@code after} đến hết kỳ {@code through} (mã kỳ dạng
-     * {@code 2026-11}), theo kỳ rồi theo thứ tự nhập: khoản chưa lên hóa đơn của chốt kỳ.
+     * {@code 2026-11}), theo kỳ rồi theo thứ tự nhập: khoản chưa lên hóa đơn của chốt kỳ. Không bao giờ trả khoản đã
+     * lên quyết toán ({@code settlement_receivable_id} có): chỗ dựa cuối cho "mỗi khoản lên đúng một bản tính" (kế
+     * hoạch 2d, việc 7, vòng sửa 1).
      */
     @Query("""
             select o from OneOffCharge o, BillingPeriod p
             where p.id = o.periodId and o.contractId = :contractId
               and p.periodMonth > :after and p.periodMonth <= :through
+              and o.settlementReceivableId is null
             order by p.periodMonth, o.createdAt, o.id""")
     List<OneOffCharge> findBetween(@Param("contractId") UUID contractId, @Param("after") String after,
             @Param("through") String through);

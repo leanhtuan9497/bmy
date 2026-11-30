@@ -38,6 +38,7 @@ import vn.bmy.leasing.entity.SettlementLine;
 import vn.bmy.leasing.entity.SettlementLineType;
 import vn.bmy.leasing.exception.Constraints;
 import vn.bmy.leasing.exception.SettlementNotReadyException;
+import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.HandoverRepository;
@@ -57,9 +58,11 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
  * thành lỗi của cả yêu cầu.
  *
  * <p>Chốt ({@link #close}), một giao dịch, thứ tự khóa chung: dòng hợp đồng ({@code findForUpdate}, lần nạp đầu) → dòng
- * bản sao phòng → khóa cơ sở ({@link PropertyLock}) → các dòng bản tính của hợp đồng ({@code for update}). Mọi thứ còn
- * lại (biên bản, chỉ số, bản tính kỳ, con trỏ phí, khoản phát sinh) đọc sau các khóa đó, không khóa: chốt kỳ chỉ giữ
- * khóa cơ sở và dòng kỳ nên chạy lần lượt với chốt quyết toán và thấy kết quả của nhau. Biên bản đọc không khóa (đường
+ * bản sao phòng → khóa cơ sở ({@link PropertyLock}) → các dòng kỳ <b>đang mở</b> của cơ sở ({@code for no key update},
+ * theo tháng tăng dần; vòng sửa 1) → các dòng bản tính của hợp đồng ({@code for update}). Mọi thứ còn lại (biên bản,
+ * chỉ số, bản tính kỳ, con trỏ phí, khoản phát sinh) đọc sau các khóa đó, không khóa: chốt kỳ chỉ giữ khóa cơ sở và dòng
+ * kỳ nên chạy lần lượt với chốt quyết toán và thấy kết quả của nhau; nhập chỉ số và khoản phát sinh của kỳ mở chỉ giữ
+ * khóa chia sẻ dòng kỳ (không chờ hợp đồng, bản sao phòng hay khóa cơ sở), nên chốt chờ chúng xác nhận rồi mới đọc. Biên bản đọc không khóa (đường
  * chỉ số nhận phòng của biên bản khóa biên bản rồi hợp đồng; khóa ngược lại sẽ khóa chéo).
  *
  * <p>Dòng nhập tay: khóa dòng hợp đồng trước. Quyết toán chưa chốt: hợp đồng phải {@code NOTICE_GIVEN}. Đã chốt và hợp
@@ -82,6 +85,7 @@ public class SettlementService {
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
 
     private final ContractRepository contracts;
+    private final BillingPeriodRepository periods;
     private final ReceivableRepository receivables;
     private final SettlementLineRepository lines;
     private final HandoverRepository handovers;
@@ -102,6 +106,7 @@ public class SettlementService {
     public SettlementService(ContractRepository contracts, ReceivableRepository receivables,
             SettlementLineRepository lines, HandoverRepository handovers, MeterReadingRepository readings,
             ContractBillingStateRepository states, OccupancyRepository occupancies, OneOffChargeRepository oneOffs,
+            BillingPeriodRepository periods,
             UnitCopyRepository units, MeterService meters, SettlementInputAssembler assembler,
             PropertyLock propertyLock, ContractService contractService, ContractEvents contractEvents,
             ReceivableEvents receivableEvents, RecalculationService recalculation, Clock clock) {
@@ -111,6 +116,7 @@ public class SettlementService {
         this.handovers = handovers;
         this.readings = readings;
         this.states = states;
+        this.periods = periods;
         this.occupancies = occupancies;
         this.oneOffs = oneOffs;
         this.units = units;
@@ -141,14 +147,14 @@ public class SettlementService {
             Receivable r = closed.get();
             return new SettlementResponse(contractId, contract.getMoveOutDate(), r.getLines().stream()
                     .map(ReceivableLine::toValue).map(SettlementResponse::line).toList(), r.getTotalVnd(),
-                    contract.getDepositVnd(), null, List.of(), manual, true, r.getId());
+                    contract.getDepositVnd(), null, List.of(), manual, true, r.getId(), r.isNeedsRecalc());
         }
         requireNoticeGiven(contract);
         SettlementInputAssembler.Assembly assembly = assembler.assemble(contract, LocalDate.now(clock));
         List<Blocker> blockers = blockers(contract, assembly);
         if (assembly.input() == null) {
             return new SettlementResponse(contractId, contract.getMoveOutDate(), List.of(), 0,
-                    contract.getDepositVnd(), null, blockers, manual, false, null);
+                    contract.getDepositVnd(), null, blockers, manual, false, null, false);
         }
         SettlementResult result = SettlementCalculator.calculate(assembly.input());
         SettlementResponse.RefundHint hint = result.refundHint() == null ? null
@@ -156,14 +162,14 @@ public class SettlementService {
                         result.refundHint().unusedDays(), result.refundHint().suggestedRefundVnd());
         return new SettlementResponse(contractId, contract.getMoveOutDate(),
                 result.lines().stream().map(SettlementResponse::line).toList(), result.totalVnd(),
-                contract.getDepositVnd(), hint, blockers, manual, false, null);
+                contract.getDepositVnd(), hint, blockers, manual, false, null, false);
     }
 
     /**
      * Chốt quyết toán (8.5 bước 4; Q-29, Q-36), một giao dịch. Thứ tự kiểm: hợp đồng có (404
      * {@code CONTRACT_NOT_FOUND}; khóa dòng); phiên bản (409 {@code CONCURRENT_UPDATE}); chưa chốt (409
      * {@code SETTLEMENT_CLOSED}); {@code NOTICE_GIVEN} (409 {@code CONTRACT_NOT_NOTICE_GIVEN}). Khóa dòng bản sao phòng,
-     * khóa cơ sở, khóa các bản tính; rồi mọi điều kiện chặn của xem trước, đọc lại dưới khóa (409
+     * khóa cơ sở, khóa các dòng kỳ đang mở, khóa các bản tính; rồi mọi điều kiện chặn của xem trước, đọc lại dưới khóa (409
      * {@code SETTLEMENT_NOT_READY}, {@code errors[]} đủ danh sách; không ghi gì).
      *
      * <p>Ghi: bản tính {@code SETTLEMENT} ({@code calcNo} 1, không kỳ, phát hành ngay, ngày phát hành = hạn đóng = hôm
@@ -186,6 +192,9 @@ public class SettlementService {
         requireNoticeGiven(contract);
         units.findByIdForUpdate(contract.getUnitId());
         propertyLock.acquire(contract.getPropertyId());
+        // Vòng sửa 1: chờ mọi lần ghi vào kỳ đang mở (giữ khóa chia sẻ dòng kỳ, không khóa hợp đồng) xác nhận xong, và
+        // chặn lần ghi mới, để điều kiện chặn và khoản phát sinh đọc dưới đây là bản cuối cùng.
+        periods.lockOpenOfProperty(contract.getPropertyId());
         receivables.lockOfContract(contractId);
 
         LocalDate today = LocalDate.now(clock);

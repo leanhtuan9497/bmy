@@ -1199,3 +1199,55 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 **Còn treo:**
 - Nhập dữ liệu cũ (2e) phải ghi `ended_on` cho hợp đồng đã kết thúc.
 - Cách xử lý tin lạ (bỏ qua kèm cảnh báo) là mặc định của nhóm xây theo brief; chủ dự án chưa duyệt riêng.
+
+## Kế hoạch 2d, việc 7, vòng sửa 1 (2026-11-30)
+
+Rà soát `b75769c`: hai Important và vài minor. Phán quyết kèm theo: dòng nhập tay sau khi chốt theo brief (ADMIN sửa, đánh dấu cần tính lại); Q-30 giữ (tính lại giống hệt thì không ghi, `calcNo` giữ nguyên); R8 mới.
+
+**Đã làm:**
+- **Important 1, dữ liệu quyết toán đã dùng bị sửa sau khi chốt:**
+  - Trước đây, sửa chỉ số của kỳ dồn vào quyết toán (kỳ bị bỏ qua) không qua cổng quyền nào. Sửa lần đọc kỳ làm mốc của đoạn cuối cũng vậy. Cả hai không đánh dấu gì, vì `findCovering` chỉ biết bản tính `PERIOD`.
+  - Nay `RecalculationService.lockForPeriodData` và `afterPeriodDataChange` coi quyết toán là bản tính "phủ" kỳ M khi M sau `periods_billed_through_before`, hoặc M là kỳ mốc của đoạn cuối (`MeterReadingRepository.finalSegmentBaselineMonths`).
+  - Quyết toán đã phát hành thì nhân viên 403. Sau khi ghi, quyết toán chỉ bị đánh dấu `needs_recalc`, không tự tính lại.
+- **Important 2, ghi vào kỳ mở chạy cùng lúc với chốt:**
+  - Chốt khóa ghi các dòng kỳ đang mở của cơ sở (`BillingPeriodRepository.lockOpenOfProperty`, `for no key update`, tháng tăng dần), ngay sau khóa cơ sở và trước khóa bản tính.
+  - Lần ghi đang giữ khóa chia sẻ (nhập chỉ số, sửa khoản phát sinh) xác nhận trước, rồi chốt mới đọc.
+  - Lần ghi đến sau thì chờ đến khi chốt xong.
+- **Phán quyết R8:** hợp đồng `ENDED` thì tính lại quyết toán trả 409 `SETTLEMENT_CLOSED`. Dòng nhập tay vốn đã vậy.
+- **Minor:**
+  - `findBetween` bỏ khoản đã lên quyết toán.
+  - GET quyết toán đã chốt trả `needsRecalc`.
+  - `SettlementRaceTest` đòi cả hai thứ tự đều xảy ra.
+- **Tài liệu:** bản thiết kế 8.5 bước 4 (sửa dữ liệu đã dùng, R8), `nghiep-vu/06`, `man-hinh/13` (nhắc tính lại, R8), `leasing-service.md`.
+
+**Kiểm trước khi thêm khóa** (đọc mã): không đường nào giữ khóa chia sẻ của kỳ **đang mở** mà chờ dòng hợp đồng, `unit_copy` hay khóa cơ sở.
+- `ReadingService.enter`: kỳ chia sẻ, rồi đồng hồ, phòng phải đọc, lần đọc (chỉ đọc). Sau đó chèn hoặc sửa lần đọc, rồi `refreshLater`, lấy khóa chia sẻ các kỳ sau theo tháng tăng dần.
+- `confirmAnomaly`, nhánh kỳ mở: kỳ chia sẻ, rồi dòng lần đọc.
+- `OneOffChargeService.add` và `addToPeriod`, nhánh kỳ mở: đọc hợp đồng không khóa (`findById`), rồi chèn.
+- `lockForEdit`, nhánh kỳ mở: không khóa gì thêm.
+- Khóa ngoại khi chèn lần đọc, khoản phát sinh lấy `for key share` trên dòng hợp đồng và dòng kỳ. `findForUpdate` của hợp đồng là `for no key update` (phương ngữ PostgreSQL của Hibernate 7.4, đã xem mã nguồn). Hai khóa này không chặn nhau.
+- Các đường của kỳ **đã chốt** giữ khóa chia sẻ trên dòng kỳ đã chốt, không nằm trong tập chốt khóa. Mở kỳ lấy khóa cơ sở.
+- Khóa các kỳ mở theo tháng tăng dần, cùng chiều với `refreshLater`, nên không thành vòng.
+
+**Cách chạy và kiểm:** test viết trước.
+- Đỏ:
+  - `staffCannotCorrectReadingOfIssuedSettlement`: 200 thay vì 403.
+  - `staffCorrectionUnderUnissuedSettlementFlagsIt`: không có `$.needsRecalc`.
+  - `correctingFinalSegmentBaselineFlagsSettlement`: cờ vẫn false.
+  - `closeWaitsForOpenPeriodWriterAndSeesItsReading`: chốt xong ngay, không chờ.
+  - `closeWaitsForOpenPeriodOneOffEditAndBillsTheCommittedAmount`: 409 `CONCURRENT_UPDATE`.
+  - `oneOffOfOpenPeriodIsBilledOnceBySettlement`: `findBetween` còn trả khoản đã lên quyết toán.
+  - `settlementOfEndedContractIsNotRecalculated`: 200 thay vì 409.
+- Xanh:
+  - `SettlementCloseApiTest` 23, `RecalculationApiTest` 12, `SettlementPreviewApiTest` 15, `OneOffChargeApiTest` 13, `PeriodReadingApiTest` 18, `AutoRecalculationTest` 19, `PeriodCloseApiTest` 21.
+  - `SettlementRaceTest` chạy 5 lần: mỗi lần quyết toán thắng 10 lượt, chốt kỳ thắng 10 lượt. Các test đua cũ vẫn xanh.
+- Kiểm ngược: bỏ khóa cơ sở và khóa kỳ mở thì `settlementRacingPeriodCloseBillsEachAmountOnce` đỏ ngay lượt 1.
+- `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 525 test (519 + 6).
+
+**Quyết định:**
+1. Thứ tự hai yêu cầu trong `SettlementRaceTest` do độ trễ 15 ms quyết, không còn ngẫu nhiên. Hai yêu cầu vẫn chạy chồng nhau và lần kiểm ngược vẫn bắt được lỗi; đổi lại, test chắc chắn có cả hai thứ tự.
+2. Quyết toán bị đánh dấu mỗi khi dữ liệu nó phủ đổi, không so trước "có khác không". Đây là cách các `flagMonths` của 2c vẫn làm.
+
+**Còn treo:**
+- Đổi giá hay ngừng khoản phí của cơ sở (`FeeService`) và ghi đè phí không đánh dấu quyết toán đã chốt. 2c cũng chưa đánh dấu bản tính kỳ ở các đường này.
+- Quy tắc đánh dấu, cổng quyền và R8 là đề xuất của nhóm xây; chủ dự án chưa duyệt.

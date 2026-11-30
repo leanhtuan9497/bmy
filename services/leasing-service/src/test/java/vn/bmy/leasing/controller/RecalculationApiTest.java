@@ -288,6 +288,22 @@ class RecalculationApiTest extends IntegrationTestBase {
         assertThat(receivableEvents()).isZero();
     }
 
+    /** Phán quyết R8: hợp đồng đã kết thúc (cọc đã xử lý xong) thì quyết toán không tính lại được nữa, như dòng nhập tay. */
+    @Test void settlementOfEndedContractIsNotRecalculated() throws Exception {
+        PeriodTestData.P203 h = history();
+        UUID[] s = settled(h);
+        jdbc.update("update contract set status = 'ENDED', ended_on = '2026-11-25' where id = ?", h.contractId());
+        jdbc.update("delete from outbox_event");
+
+        recalculate(s[0], "ADMIN", "{\"reason\":\"Sửa sau khi kết thúc\"}")
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETTLEMENT_CLOSED"));
+        send("ADMIN", put("/v1/settlement-lines/" + s[1]),
+                "{\"type\":\"DAMAGE\",\"description\":\"Rèm\",\"amountVnd\":1000,\"version\":0}")
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SETTLEMENT_CLOSED"));
+        assertThat(calcNo(s[0])).isEqualTo(1);
+        assertThat(receivableEvents()).isZero();
+    }
+
     @Test void automaticRecalculationSkipsSettlement() throws Exception {
         PeriodTestData.P203 h = history();
         UUID settlement = UUID.randomUUID();

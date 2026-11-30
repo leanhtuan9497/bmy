@@ -17,10 +17,13 @@ import vn.bmy.leasing.entity.ReceivableLine;
  * @param refundHint  gợi ý hoàn (Q-24); null khi không có ngày nào đã tính tiền thuê mà chưa ở
  * @param blockers    điều kiện chặn chốt quyết toán còn lại (việc 7 kiểm lại dưới khóa)
  * @param manualLines các dòng nhập tay (để sửa, xóa) theo thứ tự nhập
+ * @param needsRecalc đã chốt: bản tính quyết toán bị đánh dấu cần tính lại (dữ liệu nó đã dùng đổi sau khi chốt; kế
+ *                    hoạch 2d, việc 7, vòng sửa 1), để màn nhắc quản trị tính lại. Chưa chốt: luôn sai
  */
 public record SettlementResponse(UUID contractId, LocalDate moveOutDate, List<ReceivableResponse.Line> lines,
                                  long totalVnd, long depositVnd, RefundHint refundHint, List<Blocker> blockers,
-                                 List<SettlementLineResponse> manualLines, boolean closed, UUID receivableId) {
+                                 List<SettlementLineResponse> manualLines, boolean closed, UUID receivableId,
+                                 boolean needsRecalc) {
 
     /** Q-24: đã tính tiền thuê đến {@code paidThrough}, {@code unusedDays} ngày chưa ở, chia theo ngày là bao nhiêu. */
     public record RefundHint(LocalDate paidThrough, int unusedDays, long suggestedRefundVnd) {

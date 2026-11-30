@@ -140,9 +140,14 @@ class SettlementRaceTest extends IntegrationTestBase {
         for (int round = 1; round <= ROUNDS; round++) {
             Ready r = ready(round);
             long v = version(r.contract());
+            // Lượt lẻ cho chốt kỳ đi trước một chút, lượt chẵn cho quyết toán: hai yêu cầu vẫn chồng nhau (mỗi yêu
+            // cầu lâu hơn độ trễ nhiều lần), nhưng cả hai thứ tự đều xảy ra qua các lượt.
+            long settlementDelay = round % 2 == 1 ? HEAD_START_MS : 0;
+            long periodDelay = round % 2 == 1 ? 0 : HEAD_START_MS;
             List<MockHttpServletResponse> responses = race(
-                    () -> call("/v1/contracts/" + r.contract() + "/settlement/close", "{\"version\":" + v + "}"),
-                    () -> call("/v1/periods/" + r.p11() + "/close", "{\"version\":0}"));
+                    () -> after(settlementDelay, () -> call("/v1/contracts/" + r.contract() + "/settlement/close",
+                            "{\"version\":" + v + "}")),
+                    () -> after(periodDelay, () -> call("/v1/periods/" + r.p11() + "/close", "{\"version\":0}")));
             MockHttpServletResponse settlement = responses.get(0);
             MockHttpServletResponse period = responses.get(1);
             String context = "lượt " + round + ": " + settlement.getContentAsString() + " | "
@@ -179,6 +184,28 @@ class SettlementRaceTest extends IntegrationTestBase {
             }
         }
         assertThat(settlementFirst + periodFirst).isEqualTo(ROUNDS);
+        LOG.info("Quyết toán đua chốt kỳ: quyết toán thắng {} lượt, chốt kỳ thắng {} lượt", settlementFirst,
+                periodFirst);
+        // Cả hai thứ tự phải thật sự xảy ra, không thì test không kiểm được gì.
+        assertThat(settlementFirst).as("số lượt quyết toán thắng").isPositive();
+        assertThat(periodFirst).as("số lượt chốt kỳ thắng").isPositive();
+    }
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SettlementRaceTest.class);
+
+    /** Độ trễ cho bên đi sau trong một lượt (mili giây). */
+    static final long HEAD_START_MS = 15;
+
+    private static MockHttpServletResponse after(long delayMs, Supplier<MockHttpServletResponse> call) {
+        if (delayMs > 0) {
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+        return call.get();
     }
 
     /** Hai lần chốt cùng lúc với cùng phiên bản: một 200, một 409; một bản tính, một bộ sự kiện. */

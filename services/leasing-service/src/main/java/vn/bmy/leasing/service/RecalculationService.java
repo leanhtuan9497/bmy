@@ -25,6 +25,7 @@ import vn.bmy.leasing.dto.SettlementResponse;
 import vn.bmy.leasing.dto.UnitCopyResponse;
 import vn.bmy.leasing.entity.BillingPeriod;
 import vn.bmy.leasing.entity.Contract;
+import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.entity.ReceivableLine;
@@ -32,6 +33,7 @@ import vn.bmy.leasing.entity.Tenant;
 import vn.bmy.leasing.exception.SettlementNotReadyException;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.MeterReadingRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
@@ -76,11 +78,13 @@ public class RecalculationService {
     private final SettlementInputAssembler settlementInputs;
     private final PropertyLock propertyLock;
     private final ReceivableEvents events;
+    private final MeterReadingRepository readings;
 
     public RecalculationService(ReceivableRepository receivables, ContractRepository contracts,
             BillingPeriodRepository periods, TenantRepository tenants, UnitCopyRepository units,
             PeriodInputAssembler assembler, SettlementInputAssembler settlementInputs, PropertyLock propertyLock,
-            ReceivableEvents events) {
+            ReceivableEvents events, MeterReadingRepository readings) {
+        this.readings = readings;
         this.receivables = receivables;
         this.contracts = contracts;
         this.periods = periods;
@@ -124,8 +128,9 @@ public class RecalculationService {
     }
 
     /**
-     * Tính lại quyết toán (kế hoạch 2d, việc 7; Q-30): chỉ quản trị (nhân viên: 403 {@code FORBIDDEN}), bắt buộc lý do
-     * (400 {@code VALIDATION_FAILED}), dù đã phát hành hay chưa. Dựng lại bằng {@link SettlementInputAssembler#reassemble}
+     * Tính lại quyết toán (kế hoạch 2d, việc 7; Q-30): chỉ quản trị (nhân viên: 403 {@code FORBIDDEN}); hợp đồng đã
+     * {@code ENDED}: 409 {@code SETTLEMENT_CLOSED} (phán quyết R8); bắt buộc lý do (400 {@code VALIDATION_FAILED}), dù đã
+     * phát hành hay chưa. Dựng lại bằng {@link SettlementInputAssembler#reassemble}
      * từ ba con trỏ đã lưu lúc chốt (tiền thuê T + 1…X đúng khoảng ngày cũ, giá hiện tại; phí từ sau con trỏ phí cũ đến
      * tháng chứa X; điện nước của các kỳ đã chốt sau kỳ đã lên hóa đơn lúc chốt và đoạn cuối), đúng các khoản phát sinh
      * đã thu lúc chốt, dòng nhập tay hiện tại theo {@code position}. Dữ liệu không tính được: 409
@@ -137,6 +142,11 @@ public class RecalculationService {
         if (!currentUserIsAdmin()) {
             throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
                     "Quyết toán: chỉ quản trị tính lại được");
+        }
+        if (contract.getStatus() == ContractStatus.ENDED) {
+            // Phán quyết R8: cọc đã xử lý xong theo quyết toán này; như dòng nhập tay, không đổi nữa.
+            throw new DomainException(HttpStatus.CONFLICT, SettlementService.SETTLEMENT_CLOSED,
+                    "Hợp đồng đã kết thúc (cọc đã xử lý xong): không tính lại quyết toán được nữa");
         }
         if (why == null) {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
@@ -206,7 +216,9 @@ public class RecalculationService {
     /**
      * Trước khi sửa dữ liệu của các kỳ {@code months} (chỉ số, khoản phát sinh, lần đọc nhận phòng): lấy khóa cơ sở,
      * khóa các bản tính của hợp đồng, và nếu bản tính phủ một trong các kỳ đó đã phát hành thì chỉ quản trị được sửa
-     * (Q-30, Q-39; nhân viên: 403 {@code FORBIDDEN}). Người gọi đã giữ khóa dòng hợp đồng.
+     * (Q-30, Q-39; nhân viên: 403 {@code FORBIDDEN}). Quyết toán đã chốt mà dùng dữ liệu của một trong các kỳ đó
+     * ({@link #settlementCovering}) được xét như bản tính phủ kỳ (kế hoạch 2d, việc 7, vòng sửa 1). Người gọi đã giữ
+     * khóa dòng hợp đồng.
      */
     public void lockForPeriodData(Contract contract, Collection<YearMonth> months) {
         Map<UUID, Boolean> issued = lock(contract);
@@ -222,13 +234,42 @@ public class RecalculationService {
                                         + " của nó");
                     });
         }
+        settlementCovering(contract, months)
+                .filter(r -> issued.getOrDefault(r.getId(), false))
+                .ifPresent(r -> {
+                    throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
+                            "Quyết toán của hợp đồng đã phát hành và đã dùng dữ liệu này: chỉ quản trị sửa được");
+                });
+    }
+
+    /**
+     * Bản tính quyết toán đã chốt của hợp đồng nếu nó dùng dữ liệu của một trong các kỳ {@code months} (kế hoạch 2d,
+     * việc 7, vòng sửa 1): kỳ sau kỳ đã lên hóa đơn lúc chốt ({@code periods_billed_through_before}; null là mọi kỳ),
+     * hoặc kỳ của lần đọc làm mốc đầu cho đoạn cuối của một đồng hồ. Gọi sau {@link #lock} (bản tính nạp lần đầu dưới
+     * khóa).
+     */
+    private java.util.Optional<Receivable> settlementCovering(Contract contract, Collection<YearMonth> months) {
+        if (months.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        java.util.Optional<Receivable> settlement = receivables.findByContractIdAndKindAndPeriodIdIsNull(
+                contract.getId(), ReceivableKind.SETTLEMENT);
+        if (settlement.isEmpty()) {
+            return settlement;
+        }
+        String billed = settlement.get().getPeriodsBilledThroughBefore();
+        Set<String> baselines = new java.util.HashSet<>(readings.finalSegmentBaselineMonths(contract.getId()));
+        boolean covers = months.stream().map(YearMonth::toString)
+                .anyMatch(m -> billed == null || m.compareTo(billed) > 0 || baselines.contains(m));
+        return covers ? settlement : java.util.Optional.empty();
     }
 
     /**
      * Sau khi dữ liệu của các kỳ {@code recalcMonths} đã đổi và đã flush (người gọi đã qua {@link #lockForPeriodData}):
      * bản tính phủ mỗi kỳ đó được tính lại nếu chưa phát hành, được đánh dấu cần tính lại nếu đã phát hành mà sẽ khác
      * đi. Bản tính phủ các kỳ {@code flagMonths} (ví dụ kỳ sau của chỉ số vừa sửa: mốc của nó đổi) chỉ được đánh dấu
-     * cần tính lại, không tính, không phát sự kiện (Q-30, không phát dây chuyền).
+     * cần tính lại, không tính, không phát sự kiện (Q-30, không phát dây chuyền). Quyết toán đã chốt dùng dữ liệu của
+     * một trong hai nhóm kỳ: chỉ đánh dấu (vòng sửa 1 của việc 7).
      */
     public void afterPeriodDataChange(Contract contract, Collection<YearMonth> recalcMonths,
             Collection<YearMonth> flagMonths) {
@@ -242,6 +283,10 @@ public class RecalculationService {
                 receivables.findById(id).orElseThrow().markNeedsRecalc();
             }
         }
+        // Quyết toán đã chốt dùng dữ liệu của các kỳ này: chỉ đánh dấu, không tự tính lại (chỉ quản trị tính lại nó).
+        List<YearMonth> all = new ArrayList<>(recalcMonths);
+        all.addAll(flagMonths);
+        settlementCovering(contract, all).ifPresent(Receivable::markNeedsRecalc);
         receivables.flush();
     }
 

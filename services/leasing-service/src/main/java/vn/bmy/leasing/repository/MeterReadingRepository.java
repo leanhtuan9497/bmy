@@ -140,6 +140,19 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
     List<String> firstPeriodMonthsOfMeters(@Param("contractId") UUID contractId,
             @Param("meterIds") Collection<UUID> meterIds);
 
+    /**
+     * Kỳ (dạng {@code 2026-11}) của lần đọc kỳ mới nhất trong các kỳ đã chốt của hợp đồng, trên mỗi đồng hồ có lần đọc
+     * trả phòng của hợp đồng: mốc đầu của các đoạn cuối trong quyết toán (kế hoạch 2d, việc 7, vòng sửa 1). Sửa lần đọc
+     * ở các kỳ này đổi quyết toán.
+     */
+    @Query(value = """
+            select max(p.period_month) from meter_reading r join billing_period p on p.id = r.period_id
+             where r.kind = 'PERIOD' and r.contract_id = :contractId and p.status = 'CLOSED'
+               and r.meter_id in (select o.meter_id from meter_reading o
+                                   where o.contract_id = :contractId and o.kind = 'MOVE_OUT')
+             group by r.meter_id""", nativeQuery = true)
+    List<String> finalSegmentBaselineMonths(@Param("contractId") UUID contractId);
+
     /** Kỳ và hợp đồng của một lần đọc, đọc giá trị (không nạp thực thể, để lần nạp đầu là lần nạp dưới khóa). */
     interface ReadingRef {
         UUID getPeriodId();

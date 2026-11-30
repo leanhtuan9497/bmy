@@ -45,6 +45,7 @@ class SettlementCloseApiTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired EventSender sender;
+    @Autowired vn.bmy.leasing.repository.OneOffChargeRepository oneOffs;
 
     PeriodTestData data;
     UUID property;
@@ -491,6 +492,9 @@ class SettlementCloseApiTest extends IntegrationTestBase {
         assertThat(jdbc.queryForObject("select settlement_receivable_id::text from one_off_charge where id = ?::uuid",
                 String.class, chargeId)).isEqualTo(receivable);
 
+        // Chỗ dựa cuối: câu chọn khoản phát sinh của bản tính kỳ không còn trả khoản đã lên quyết toán.
+        assertThat(oneOffs.findBetween(contract, "0000-00", "9999-12")).extracting(o -> o.getId().toString())
+                .doesNotContain(chargeId);
         // Chốt kỳ 11 sau đó: hợp đồng không còn được xét, khoản không lên lần hai.
         data.close(p11, 0).andExpect(status().isOk());
         assertThat(data.count("""
@@ -535,6 +539,168 @@ class SettlementCloseApiTest extends IntegrationTestBase {
                 409, "CONTRACT_NOT_NOTICE_GIVEN");
         assertThat(jdbc.queryForObject("select value from meter_reading where meter_id = ? and kind = 'MOVE_OUT'",
                 Long.class, p201.electricity())).isEqualTo(5_475L);
+    }
+
+    // ---- Vòng sửa 1, Important 1: dữ liệu quyết toán đã dùng được sửa sau khi chốt ----
+
+    private UUID settlementOf(UUID contract) {
+        return jdbc.queryForObject("select id from receivable where contract_id = ? and kind = 'SETTLEMENT'",
+                UUID.class, contract);
+    }
+
+    private boolean needsRecalc(UUID receivable) {
+        return jdbc.queryForObject("select needs_recalc from receivable where id = ?", Boolean.class, receivable);
+    }
+
+    private ResultActions correctReading(UUID period, UUID meter, long value, String date, String role)
+            throws Exception {
+        long version = jdbc.queryForObject("select version from meter_reading where period_id = ? and meter_id = ?",
+                Long.class, period, meter);
+        return send(put("/v1/periods/" + period + "/readings/" + meter), role,
+                "{\"value\":" + value + ",\"readingDate\":\"" + date + "\",\"version\":" + version + "}");
+    }
+
+    private UUID p11Of(UUID contract) {
+        return jdbc.queryForObject("""
+                select p.id from billing_period p where p.property_id = ? and p.period_month = '2026-11'""",
+                UUID.class, property);
+    }
+
+    /** Kỳ 11 bị bỏ qua (dồn vào quyết toán); quyết toán đã phát hành: nhân viên sửa chỉ số kỳ 11 bị 403. */
+    @Test void staffCannotCorrectReadingOfIssuedSettlement() throws Exception {
+        Room p201 = p201();
+        close(p201.contract()).andExpect(status().isOk());
+        UUID settlement = settlementOf(p201.contract());
+        data.markIssued(settlement);
+        jdbc.update("delete from outbox_event");
+
+        expect(correctReading(p11Of(p201.contract()), p201.electricity(), 5_445, "2026-11-25", "STAFF"), 403,
+                "FORBIDDEN");
+        assertThat(jdbc.queryForObject("select value from meter_reading where meter_id = ? and kind = 'PERIOD' "
+                + "and period_id = ?", Long.class, p201.electricity(), p11Of(p201.contract()))).isEqualTo(5_440L);
+        assertThat(needsRecalc(settlement)).isFalse();
+
+        // Quản trị sửa được: quyết toán chỉ bị đánh dấu cần tính lại, không tính, không sự kiện.
+        correctReading(p11Of(p201.contract()), p201.electricity(), 5_445, "2026-11-25", "ADMIN")
+           .andExpect(status().isOk());
+        assertThat(needsRecalc(settlement)).isTrue();
+        assertThat(data.count("select calc_no from receivable where id = ?", settlement)).isEqualTo(1);
+        assertThat(data.count("select count(*) from outbox_event where routing_key = ?",
+                RoutingKeys.RECEIVABLE_CALCULATED)).isZero();
+    }
+
+    @Test void staffCorrectionUnderUnissuedSettlementFlagsIt() throws Exception {
+        Room p201 = p201();
+        close(p201.contract()).andExpect(status().isOk());
+        UUID settlement = settlementOf(p201.contract());
+        jdbc.update("delete from outbox_event");
+
+        mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(jsonPath("$.closed").value(true)).andExpect(jsonPath("$.needsRecalc").value(false));
+        correctReading(p11Of(p201.contract()), p201.water(), 415, "2026-11-25", "STAFF").andExpect(status().isOk());
+        assertThat(needsRecalc(settlement)).isTrue();
+        // Màn quyết toán đã chốt biết phải nhắc tính lại.
+        mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(jsonPath("$.closed").value(true)).andExpect(jsonPath("$.needsRecalc").value(true));
+        assertThat(data.count("select count(*) from outbox_event where routing_key = ?",
+                RoutingKeys.RECEIVABLE_CALCULATED)).isZero();
+    }
+
+    /**
+     * Lần đọc kỳ đã lên hóa đơn kỳ mà vẫn là mốc của đoạn cuối (kỳ 11 không có chỉ số của hợp đồng): sửa nó đánh dấu cả
+     * quyết toán.
+     */
+    @Test void correctingFinalSegmentBaselineFlagsSettlement() throws Exception {
+        Room p201 = p201(true, false, false);
+        jdbc.update("delete from meter_reading where kind = 'PERIOD' and period_id = ?", p11Of(p201.contract()));
+        moveOutReadings(p201.handover(), p201.electricity(), 5_260, p201.water(), 405);
+        lock(p201.handover());
+        close(p201.contract()).andExpect(status().isOk());
+        UUID settlement = settlementOf(p201.contract());
+        data.markIssued(settlement);
+
+        correctReading(p201.p10(), p201.electricity(), 5_215, "2026-10-25", "ADMIN").andExpect(status().isOk());
+        assertThat(needsRecalc(settlement)).isTrue();
+    }
+
+    // ---- Vòng sửa 1, Important 2: ghi vào kỳ đang mở chạy cùng lúc với chốt ----
+
+    /**
+     * Một kết nối riêng giữ khóa chia sẻ dòng kỳ 12 đang mở (như nhập chỉ số kỳ mở) và ghi một lần đọc của hợp đồng
+     * ngày 30/11 trong cùng giao dịch. Chốt phải chờ dòng kỳ; nhả ra thì chốt thấy lần đọc đã xác nhận và chặn.
+     */
+    @Test void closeWaitsForOpenPeriodWriterAndSeesItsReading() throws Exception {
+        Room p201 = p201();
+        UUID p12 = openPeriod("2026-12", "2026-12-25");
+        long version = contractVersion(p201.contract());
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from billing_period where id = '" + p12 + "' for share");
+                st.execute("""
+                        insert into meter_reading (id, meter_id, kind, contract_id, period_id, reading_date, value,
+                                                   usage, version, created_at, created_by, updated_at, updated_by)
+                        values ('%s', '%s', 'PERIOD', '%s', '%s', date '2026-11-30', 5470, 30, 0, now(), 't',
+                                now(), 't')""".formatted(UUID.randomUUID(), p201.electricity(), p201.contract(),
+                        p12));
+            }
+            java.util.concurrent.Future<String> running = pool.submit(() -> close(p201.contract(), "STAFF", version)
+                    .andReturn().getResponse().getContentAsString());
+            try {
+                running.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                throw new AssertionError("Chốt phải chờ khóa của kỳ đang mở, nhưng đã xong");
+            } catch (java.util.concurrent.TimeoutException waiting) {
+                // đúng: đang chờ dòng kỳ
+            }
+            holder.commit();
+            String body = running.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat((String) JsonPath.read(body, "$.code")).isEqualTo("SETTLEMENT_NOT_READY");
+            assertThat((List<String>) JsonPath.read(body, "$.errors[*].code")).containsExactly(
+                    "OPEN_PERIOD_HAS_READING");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(settlements(p201.contract())).isZero();
+        assertThat(contractStatus(p201.contract())).isEqualTo("NOTICE_GIVEN");
+    }
+
+    /** Như trên với khoản phát sinh của kỳ đang mở được sửa cùng lúc: chốt chờ, rồi thu đúng số đã sửa. */
+    @Test void closeWaitsForOpenPeriodOneOffEditAndBillsTheCommittedAmount() throws Exception {
+        Room p201 = p201();
+        UUID p12 = openPeriod("2026-12", "2026-12-25");
+        UUID charge = UUID.randomUUID();
+        jdbc.update("""
+                insert into one_off_charge (id, contract_id, period_id, kind, description, amount_vnd, version,
+                                            created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 'ONE_OFF', 'Thay bóng đèn', 50000, 0, now(), 't', now(), 't')""",
+                charge, p201.contract(), p12);
+        long version = contractVersion(p201.contract());
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from billing_period where id = '" + p12 + "' for share");
+                st.execute("update one_off_charge set amount_vnd = 70000, version = 1 where id = '" + charge + "'");
+            }
+            java.util.concurrent.Future<org.springframework.mock.web.MockHttpServletResponse> running = pool.submit(
+                    () -> close(p201.contract(), "STAFF", version).andReturn().getResponse());
+            try {
+                running.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                throw new AssertionError("Chốt phải chờ khóa của kỳ đang mở, nhưng đã xong");
+            } catch (java.util.concurrent.TimeoutException waiting) {
+                // đúng: đang chờ dòng kỳ
+            }
+            holder.commit();
+            var response = running.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+            assertThat((Integer) JsonPath.read(response.getContentAsString(), "$.settlement.totalVnd"))
+                    .isEqualTo(1_148_000 + 70_000);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("select settlement_receivable_id from one_off_charge where id = ?", UUID.class,
+                charge)).isEqualTo(settlementOf(p201.contract()));
     }
 
     private UUID openPeriod(String month, String readingDate) {

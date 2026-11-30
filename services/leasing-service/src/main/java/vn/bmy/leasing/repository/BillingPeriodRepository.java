@@ -58,4 +58,15 @@ public interface BillingPeriodRepository extends JpaRepository<BillingPeriod, UU
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select b from BillingPeriod b where b.id = :id")
     Optional<BillingPeriod> findForShare(@Param("id") UUID id);
+
+    /**
+     * Khóa ghi mọi dòng kỳ <b>đang mở</b> của cơ sở ({@code for no key update}, như {@code findForUpdate}), theo
+     * {@code period_month} tăng dần (cùng thứ tự các đường nhập chỉ số lấy khóa chia sẻ trên nhiều kỳ); chỉ trả mã, không
+     * nạp thực thể. Chốt quyết toán gọi sau khóa cơ sở (kế hoạch 2d, việc 7, vòng sửa 1): chờ mọi lần ghi đang giữ khóa
+     * chia sẻ của kỳ mở (nhập chỉ số, khoản phát sinh) xác nhận xong, và chặn lần ghi mới tới khi chốt xong.
+     */
+    @Query(value = """
+            select id from billing_period where property_id = :propertyId and status = 'OPEN'
+             order by period_month, id for no key update""", nativeQuery = true)
+    List<UUID> lockOpenOfProperty(@Param("propertyId") UUID propertyId);
 }

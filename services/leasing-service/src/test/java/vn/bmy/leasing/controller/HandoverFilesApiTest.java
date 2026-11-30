@@ -270,6 +270,44 @@ class HandoverFilesApiTest extends LeasingFilesTestBase {
         assertThat(signatureOfHandover()).isEqualTo(signature);
     }
 
+    /**
+     * Báo xong chữ ký mới (thay chữ ký cũ) đua với xóa chính chữ ký cũ: cùng một thứ tự khóa (biên bản trước, tệp
+     * sau) nên không bao giờ chết khóa (5xx); mỗi vòng chữ ký mới còn, chữ ký cũ không còn.
+     */
+    @Test void signatureReplaceRacingWithDeleteOfPreviousNeverDeadlocks() throws Exception {
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            String previous = signature();
+            for (int round = 0; round < 15; round++) {
+                byte[] bytes = randomBytes(200);
+                String ticket = requestSignature("image/png", bytes.length).andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString();
+                assertThat(upload(ticket, bytes)).isEqualTo(200);
+                String next = JsonPath.read(ticket, "$.fileId");
+                String old = previous;
+                java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+                var completing = pool.submit(() -> {
+                    go.await();
+                    return complete(next).andReturn().getResponse().getStatus();
+                });
+                var deleting = pool.submit(() -> {
+                    go.await();
+                    return mvc.perform(delete("/v1/files/" + old).with(TestJwt.withRoles("STAFF"))).andReturn()
+                            .getResponse().getStatus();
+                });
+                go.countDown();
+                assertThat(completing.get()).as("complete, vòng " + round).isEqualTo(200);
+                assertThat(deleting.get()).as("delete, vòng " + round).isIn(204, 404);
+                assertThat(fileCount(next)).isEqualTo(1);
+                assertThat(fileCount(old)).isZero();
+                assertThat(signatureOfHandover()).isEqualTo(next);
+                previous = next;
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test void uploadOnLockedHandoverIs409() throws Exception {
         lock("Khách không ký").andExpect(status().isOk());
         requestPhoto("Bếp", "image/jpeg", 100).andExpect(status().isConflict())

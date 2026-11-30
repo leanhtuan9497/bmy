@@ -194,9 +194,10 @@ public class MeterService {
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());
         }
-        if (contract.getStatus() != ContractStatus.ACTIVE) {
+        // Phán quyết R4: hợp đồng đã báo trả vẫn nhập được (biên bản nhận phòng, hay chỉ số lúc nhận, có thể làm muộn).
+        if (contract.getStatus() != ContractStatus.ACTIVE && contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
-                    "Chỉ nhập chỉ số nhận phòng cho hợp đồng đang có hiệu lực");
+                    "Chỉ nhập chỉ số nhận phòng cho hợp đồng đang có hiệu lực hoặc đã báo trả phòng");
         }
         // Khóa cơ sở và các bản tính trước khi đọc thêm gì (thứ tự khóa của mọi đường tính lại). Quy tắc phát hành xét
         // ở dưới, khi đã biết đồng hồ nào đổi mốc (lần gọi thứ hai không lấy khóa mới: cùng khóa, cùng thứ tự).

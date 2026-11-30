@@ -77,6 +77,7 @@ nháp ──kích hoạt──> có hiệu lực ──> (đã báo kết thúc 
 - Cọc là một dòng của hóa đơn đầu, có loại riêng; không có "yêu cầu thu cọc" như một chứng từ riêng. Hóa đơn đầu không có phí và điện nước (8.1 bước 3; Q-13; quyết định 29/11).
 - Hóa đơn đầu được phát hành ngay khi Tài chính nhận, không qua bước nháp; hạn đóng là ngày muộn hơn giữa ngày bắt đầu và ngày kích hoạt (8.1 bước 3; Q-13; quyết định 29/11).
 - Không chặn lập biên bản nhận phòng khi hóa đơn đầu chưa thu đủ (Q-13; quyết định 29/11).
+- Chỉ số điện nước lúc nhận (cả khi nhập từ biên bản nhận phòng) nhập được khi hợp đồng đang có hiệu lực hoặc đã báo trả phòng, để người vận hành bổ sung muộn (phán quyết R4, 30/11/2026); hợp đồng nháp, đã hủy, chờ xử lý cọc, đã kết thúc thì không.
 - Lịch đóng tiền của hợp đồng được chép từ bộ mặc định của cơ sở khi tạo hợp đồng và sửa riêng được (7.2b) (đề xuất). Chỉ có bốn tổ hợp: ngày cố định hoặc theo ngày bắt đầu, nhân với trả trước hoặc trả sau (Q-01; quyết định 29/11).
 - Nhân viên tạo, sửa hợp đồng nháp (kể cả lịch đóng tiền và ghi đè phí trên nháp) và kích hoạt được; sau khi kích hoạt, ghi đè phí và sửa lịch đóng tiền chỉ quản trị làm (6.6; Q-39; chủ dự án duyệt 29/11).
 - Hợp đồng nháp cũng phát "Hợp đồng được tạo, sửa"; sự kiện mang trạng thái, bên nhận tự lọc. Sự kiện hợp đồng không mang số giấy tờ, ảnh giấy tờ, ngày sinh (6.5; Q-34, Q-44; quyết định 29/11).

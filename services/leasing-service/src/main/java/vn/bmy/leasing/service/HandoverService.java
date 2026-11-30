@@ -175,7 +175,9 @@ public class HandoverService {
      */
     @Transactional
     public HandoverResponse replaceReadings(UUID id, HandoverReadingsRequest request) {
-        Handover handover = load(id);
+        // Khóa dòng biên bản đầu giao dịch: hai lần gửi cùng lúc chạy lần lượt, lần sau thấy phiên bản đã đổi (409).
+        // Thứ tự khóa: biên bản rồi hợp đồng (replaceMoveIn), như tệp của biên bản (FileService).
+        Handover handover = handovers.findForUpdate(id).orElseThrow(HandoverService::notFound);
         requireVersion(handover, request.version());
         requireDraft(handover);
         if (handover.getParentId() != null) {
@@ -189,11 +191,21 @@ public class HandoverService {
                         "Chỉ số nhận phòng không có thay đồng hồ");
             }
         }
-        boolean changed = handover.getKind() == HandoverKind.CHECK_IN
-                ? meters.replaceMoveInOfHandover(handover.getContractId(), handover.getId(), handover.getPerformedOn(),
-                        request.readings())
-                : meters.replaceMoveOutOfHandover(handover.getContractId(), handover.getId(),
-                        handover.getPerformedOn(), request.readings());
+        boolean changed;
+        try {
+            changed = handover.getKind() == HandoverKind.CHECK_IN
+                    ? meters.replaceMoveInOfHandover(handover.getContractId(), handover.getId(),
+                            handover.getPerformedOn(), request.readings())
+                    : meters.replaceMoveOutOfHandover(handover.getContractId(), handover.getId(),
+                            handover.getPerformedOn(), request.readings());
+        } catch (DataIntegrityViolationException e) {
+            // Chỗ dựa cuối nếu hai lần ghi vẫn gặp nhau: ràng buộc duy nhất của lần đọc trả phòng.
+            if (Constraints.is(e, "meter_reading_move_out_uq")) {
+                throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
+                        Problems.concurrentUpdate().getDetail());
+            }
+            throw e;
+        }
         if (changed) {
             handover.readingsChanged();
             handovers.flush();

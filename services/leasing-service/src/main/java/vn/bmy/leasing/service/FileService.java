@@ -113,6 +113,9 @@ public class FileService {
      */
     @Transactional
     public StoredFile complete(UUID fileId) {
+        // Tệp của biên bản: khóa dòng biên bản trước, rồi mới khóa dòng tệp (cùng thứ tự với delete và với việc xóa
+        // chữ ký cũ ở linkSignature), nên các đường tệp của một biên bản không bao giờ chết khóa lẫn nhau.
+        Handover handover = lockHandoverOf(fileId);
         StoredFile file = findForUpdate(fileId);
         if (file.getStatus() == FileStatus.ATTACHED) {
             return file;
@@ -125,15 +128,11 @@ public class FileService {
             throw new DomainException(HttpStatus.CONFLICT, "FILE_MISMATCH",
                     "Tệp đã tải lên không khớp kích thước hoặc kiểu đã khai, đã xóa tệp. Hãy xin đường tải lên mới.");
         }
-        Handover handover = null;
-        if (file.getOwnerType() == FileOwnerType.HANDOVER) {
-            // Thứ tự khóa: tệp rồi biên bản. Biên bản khóa xong thì không nhận tệp nữa: bỏ tệp vừa tải lên (bản ghi
-            // vẫn PENDING cho lượt dọn, giao dịch này hủy), để không còn tệp mồ côi trên kho.
-            handover = handovers.findForUpdate(file.getOwnerId()).orElseThrow(FileService::handoverNotFound);
-            if (handover.getStatus() != HandoverStatus.DRAFT) {
-                storage.delete(file.getObjectKey());
-                throw handoverLocked();
-            }
+        if (handover != null && handover.getStatus() != HandoverStatus.DRAFT) {
+            // Biên bản khóa xong thì không nhận tệp nữa: bỏ tệp vừa tải lên (bản ghi vẫn PENDING cho lượt dọn, giao
+            // dịch này hủy), để không còn tệp mồ côi trên kho.
+            storage.delete(file.getObjectKey());
+            throw handoverLocked();
         }
         file.attach(Instant.now());
         if (file.getOwnerType() == FileOwnerType.METER_READING) {
@@ -156,6 +155,19 @@ public class FileService {
         if (previous != null && !previous.equals(file.getId())) {
             repository.findForUpdate(previous).ifPresent(this::remove);
         }
+    }
+
+    /**
+     * Nếu tệp thuộc một biên bản thì khóa dòng biên bản ({@code for update}) và trả về; không thì {@code null}. Đọc
+     * chủ thể bằng truy vấn giá trị (không nạp thực thể tệp), để tệp vẫn được nạp lần đầu bằng truy vấn có khóa. Tệp
+     * không có: 404 {@code FILE_NOT_FOUND}.
+     */
+    private Handover lockHandoverOf(UUID fileId) {
+        StoredFileRepository.OwnerRef ref = repository.findOwnerRef(fileId).orElseThrow(FileService::fileNotFound);
+        if (ref.getOwnerType() != FileOwnerType.HANDOVER) {
+            return null;
+        }
+        return handovers.findForUpdate(ref.getOwnerId()).orElseThrow(FileService::handoverNotFound);
     }
 
     private static DomainException handoverNotFound() {
@@ -206,6 +218,7 @@ public class FileService {
      */
     @Transactional
     public void delete(UUID fileId, boolean admin) {
+        Handover handover = lockHandoverOf(fileId);   // biên bản trước, tệp sau (xem complete)
         StoredFile file = findForUpdate(fileId);
         if (!admin && KIND_CONTRACT_FILE.equals(file.getKind())
                 && findContractStatus(file.getOwnerId()) != ContractStatus.DRAFT) {
@@ -213,9 +226,8 @@ public class FileService {
             throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
                     "Tệp của hợp đồng đã kích hoạt chỉ quản trị mới xóa được.");
         }
-        if (file.getOwnerType() == FileOwnerType.HANDOVER) {
+        if (handover != null) {
             // Ảnh và chữ ký của biên bản: quản trị và nhân viên xóa được khi còn nháp; đã khóa thì không ai xóa được.
-            Handover handover = handovers.findForUpdate(file.getOwnerId()).orElseThrow(FileService::handoverNotFound);
             if (handover.getStatus() != HandoverStatus.DRAFT) {
                 throw handoverLocked();
             }

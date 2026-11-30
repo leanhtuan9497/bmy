@@ -311,6 +311,66 @@ class HandoverReadingsApiTest extends IntegrationTestBase {
            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("HANDOVER_LOCKED"));
     }
 
+    /** Phán quyết R4: lần đọc nhận phòng nhập được khi hợp đồng đã báo trả (NOTICE_GIVEN), cả hai đường. */
+    @Test void moveInReadingsAreAllowedWhenNoticeGiven() throws Exception {
+        UUID unit = data.unit(property, "P.304");
+        UUID electricity = data.meter(unit, "ELECTRICITY");
+        UUID water = data.meter(unit, "WATER");
+        UUID contract = data.activeContract(unit, tenant(), "2026-11-16");
+        giveNotice(contract, "2026-12-31");
+
+        long contractVersion = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[{\"meterId\":\"" + electricity + "\",\"value\":2740,\"readingDate\":"
+                        + "\"2026-11-16\"}],\"version\":" + contractVersion + "}"))
+           .andExpect(status().isOk());
+
+        String handover = createHandover(contract, "CHECK_IN", "2026-11-16");
+        putReadings(handover, version(handover), item(electricity, 2740), item(water, 198))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.readings.length()").value(2));
+        assertThat(data.count("select count(*) from meter_reading where kind = 'MOVE_IN' and handover_id = ?::uuid",
+                handover)).isEqualTo(2);
+    }
+
+    /** Gửi đúp cùng lúc: không có 5xx, chỉ còn một bộ lần đọc trả phòng. */
+    @Test void concurrentCheckOutReadingsNeverFailWith5xx() throws Exception {
+        P201 p = p201();
+        String handover = createHandover(p.contract(), "CHECK_OUT", "2026-11-30");
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 6; round++) {
+                jdbc.update("delete from meter_reading where kind = 'MOVE_OUT'");
+                long version = version(handover);
+                java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+                java.util.List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+                for (int i = 0; i < 2; i++) {
+                    long electricity = 5475 + i;
+                    results.add(pool.submit(() -> {
+                        go.await();
+                        return putReadings(handover, version, item(p.electricity(), electricity),
+                                item(p.water(), 416)).andReturn().getResponse().getStatus();
+                    }));
+                }
+                go.countDown();
+                int ok = 0;
+                for (var result : results) {
+                    int status = result.get();
+                    assertThat(status).as("round " + round).isLessThan(500);
+                    if (status == 200) {
+                        ok++;
+                    } else {
+                        assertThat(status).isEqualTo(409);
+                    }
+                }
+                assertThat(ok).isEqualTo(1);
+                assertThat(data.count("select count(*) from meter_reading where kind = 'MOVE_OUT'")).isEqualTo(2);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test void readingsOnAppendixAre400() throws Exception {
         UUID unit = data.unit(property, "P.304");
         UUID electricity = data.meter(unit, "ELECTRICITY");

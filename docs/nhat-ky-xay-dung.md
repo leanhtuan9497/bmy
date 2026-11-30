@@ -1034,6 +1034,15 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 **Quyết định:** (1) Chữ ký đổi phiên bản biên bản (ghi `signature_file_id`); không loại khỏi `@Version` vì khi báo xong đua với khóa, cập nhật cũ sẽ ghi đè mất chữ ký. Giao diện đọc lại biên bản trước khi khóa. (2) Bộ chỉ số nằm ở bảng khác nên có `readings_revision` để phiên bản tăng đúng một lần khi có ghi (như `items_revision`). (3) `GET` biên bản đọc chỉ số theo (hợp đồng, loại lần đọc), không theo `handover_id`: lần đọc nhận phòng nhập bằng đường của hợp đồng vẫn hiện; `handover_id` ghi nguồn. (4) Chỉ số ghi trên biên bản chính; phụ lục: 400. (5) Đồng hồ ngừng dùng gửi vào bộ trả phòng: 400 `METER_NOT_IN_UNIT`; lần đọc trả phòng của đồng hồ đã ngừng không bị xóa khi thay bộ. (6) Đổi ngày lập biên bản không tự đổi ngày đọc; gửi lại bộ chỉ số thì ngày đọc theo. Thứ tự khóa không đổi: tệp rồi biên bản (như tệp rồi lần đọc); nhận phòng khóa hợp đồng trước như cũ; trả phòng không khóa hợp đồng.
 **Còn treo:** ảnh gắn theo hạng mục (màn 31 vẽ số ảnh theo hạng mục, API theo khu vực); quyết toán dùng `moveOutReading` để tính đoạn cuối (việc sau).
 
+## Kế hoạch 2d, việc 4, vòng sửa 1 (2026-11-30)
+**Đã làm:**
+- Chết khóa ở tệp của biên bản: `complete` khóa tệp N rồi biên bản H rồi chữ ký cũ P, còn `delete` khóa P rồi H. Nay cả hai khóa **biên bản trước, tệp sau** (`FileService.lockHandoverOf`: `StoredFileRepository.findOwnerRef` đọc chủ thể bằng truy vấn giá trị, không nạp tệp; rồi `HandoverRepository.findForUpdate`; rồi tệp bằng truy vấn có khóa); xóa chữ ký cũ đi sau khi đã giữ H.
+- Gửi đúp bộ chỉ số trả phòng: `HandoverService.replaceReadings` khóa dòng biên bản ngay đầu (hai lần gửi chạy lần lượt, lần sau 409 `CONCURRENT_UPDATE` do phiên bản) và dịch `meter_reading_move_out_uq` thành 409 `CONCURRENT_UPDATE` làm chỗ dựa cuối.
+- Phán quyết R4: `MeterService.replaceMoveIn` nhận hợp đồng `ACTIVE` hoặc `NOTICE_GIVEN` (cả đường hợp đồng lẫn đường biên bản nhận phòng).
+- Tài liệu: `leasing-service.md` (thứ tự khóa tệp biên bản, readings, R4, test và tổng 443), `docs/man-hinh/18-checkin.md`, `docs/nghiep-vu/01-khach-moi-vao.md`.
+**Cách chạy và kiểm:** test viết trước. Đỏ: `moveInReadingsAreAllowedWhenNoticeGiven` (409 thay vì 200) và `concurrentCheckOutReadingsNeverFailWith5xx` (vòng 0: có trả về 5xx); `signatureReplaceRacingWithDeleteOfPreviousNeverDeadlocks` xanh sẵn ở mã cũ (cuộc đua không tái hiện chắc chắn trong 15 vòng), giữ làm test hồi quy. Xanh sau sửa: `./mvnw -B -pl services/leasing-service -am clean verify` 443 test.
+**Còn treo:** không.
+
 ## Kế hoạch 2d, việc 2, vòng sửa 1 (2026-11-30)
 **Đã làm:**
 - `PropertyCopyRepository.findActiveWithActiveContracts` lấy cả hợp đồng `NOTICE_GIVEN`: cơ sở chỉ còn hợp đồng đã báo trả vẫn được việc định kỳ mở kỳ (Q-10, Q-22, Q-23).

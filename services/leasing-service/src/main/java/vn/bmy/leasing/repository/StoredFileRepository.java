@@ -35,6 +35,15 @@ public interface StoredFileRepository extends JpaRepository<StoredFile, UUID> {
 
     List<StoredFile> findByStatusAndCreatedAtBefore(FileStatus status, Instant cutoff);
 
+    /** Chủ thể của tệp, đọc giá trị (không nạp thực thể, để lần nạp đầu của tệp là lần nạp dưới khóa). */
+    interface OwnerRef {
+        FileOwnerType getOwnerType();
+        UUID getOwnerId();
+    }
+
+    @Query("select f.ownerType as ownerType, f.ownerId as ownerId from StoredFile f where f.id = :id")
+    Optional<OwnerRef> findOwnerRef(@Param("id") UUID id);
+
     /** Tải và khóa dòng tệp ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from StoredFile f where f.id = :id")

@@ -254,10 +254,6 @@ public class FileService {
     }
 
     /**
-     * Xóa ảnh của một lần đọc sắp bị bỏ (không kiểm quyền: do nghiệp vụ gọi, không phải người dùng chọn tệp). Không có
-     * bản ghi thì không làm gì.
-     */
-    /**
      * Khóa dòng các tệp (theo mã, thứ tự cố định) trước khi xóa các lần đọc giữ chúng: thứ tự khóa là tệp rồi lần đọc,
      * như {@code DELETE /v1/files/{id}} (xóa tệp làm khóa ngoại cập nhật dòng lần đọc). Tệp không còn thì bỏ qua.
      */
@@ -266,6 +262,10 @@ public class FileService {
         fileIds.stream().sorted().forEach(repository::findForUpdate);
     }
 
+    /**
+     * Xóa ảnh của một lần đọc sắp bị bỏ (không kiểm quyền: do nghiệp vụ gọi, không phải người dùng chọn tệp). Không có
+     * bản ghi thì không làm gì.
+     */
     @Transactional
     public void deleteQuietly(UUID fileId) {
         repository.findForUpdate(fileId).ifPresent(this::remove);

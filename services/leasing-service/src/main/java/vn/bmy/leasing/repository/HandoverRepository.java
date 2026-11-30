@@ -13,6 +13,7 @@ import jakarta.persistence.LockModeType;
 
 import vn.bmy.leasing.entity.Handover;
 import vn.bmy.leasing.entity.HandoverKind;
+import vn.bmy.leasing.entity.HandoverStatus;
 
 public interface HandoverRepository extends JpaRepository<Handover, UUID> {
 
@@ -22,6 +23,13 @@ public interface HandoverRepository extends JpaRepository<Handover, UUID> {
     Optional<Handover> findByContractIdAndKindAndParentIdIsNull(UUID contractId, HandoverKind kind);
 
     boolean existsByContractIdAndKindAndParentIdIsNull(UUID contractId, HandoverKind kind);
+
+    /**
+     * Trạng thái của biên bản chính loại {@code kind} của hợp đồng, đọc giá trị (không nạp thực thể, không khóa): hủy
+     * báo trả giữ dòng hợp đồng và không được khóa biên bản (thứ tự chung là biên bản rồi hợp đồng).
+     */
+    @Query("select h.status from Handover h where h.contractId = :contractId and h.kind = :kind and h.parentId is null")
+    Optional<HandoverStatus> findMainStatus(@Param("contractId") UUID contractId, @Param("kind") HandoverKind kind);
 
     /** Hợp đồng của biên bản chứa hạng mục {@code itemId}, đọc giá trị; rỗng nếu không có hạng mục đó. */
     @Query("select i.handover.contractId from HandoverItem i where i.id = :itemId")

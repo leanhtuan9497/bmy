@@ -190,6 +190,7 @@ class SettlementPreviewApiTest extends IntegrationTestBase {
            .andExpect(jsonPath("$.depositVnd").value(6_000_000))
            .andExpect(jsonPath("$.refundHint").isEmpty())
            .andExpect(jsonPath("$.blockers.length()").value(0))
+           .andExpect(jsonPath("$.warnings.length()").value(0))
            .andExpect(jsonPath("$.lines.length()").value(8))
            .andExpect(jsonPath("$.lines[0].description").value("Điện kỳ 11/2026 bậc 1 (0–100)"))
            .andExpect(jsonPath("$.lines[3].description").value("Nước kỳ 11/2026"))
@@ -344,16 +345,25 @@ class SettlementPreviewApiTest extends IntegrationTestBase {
         return id;
     }
 
-    @Test void openPeriodReadingBlocksOnlyUpToMoveOutDate() throws Exception {
+    /**
+     * Mọi lần đọc của hợp đồng ở kỳ đang mở chặn, bất kể ngày đọc (đợt sửa sau rà soát toàn nhánh, I3): lần đọc sau
+     * ngày ra mà lọt qua thì khi kỳ đó chốt, tính lại quyết toán đếm nó lần nữa.
+     */
+    @Test void anyOpenPeriodReadingOfTheContractBlocks() throws Exception {
         Room p201 = p201();
         UUID p12 = openPeriod("2026-12", "2026-12-25");
         UUID reading = data.periodReading(p12, p201.electricity(), p201.contract(), 5_480, 40L, "2026-12-01");
-        // Đọc ngày X + 1: không chặn.
-        preview(p201.contract()).andExpect(jsonPath("$.blockers.length()").value(0));
+        // Đọc ngày X + 1: chặn.
+        preview(p201.contract())
+           .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("OPEN_PERIOD_HAS_READING")))
+           .andExpect(jsonPath("$.blockers[0].message").value(org.hamcrest.Matchers.containsString("12/2026")));
         // Đọc đúng ngày X: chặn.
         jdbc.update("update meter_reading set reading_date = '2026-11-30' where id = ?", reading);
         preview(p201.contract())
            .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.contains("OPEN_PERIOD_HAS_READING")));
+        // Kỳ mở không có lần đọc nào của hợp đồng: không chặn.
+        jdbc.update("delete from meter_reading where id = ?", reading);
+        preview(p201.contract()).andExpect(jsonPath("$.blockers.length()").value(0));
     }
 
     @Test void previewIncludesOneOffOfOpenPeriod() throws Exception {
@@ -638,6 +648,7 @@ class SettlementPreviewApiTest extends IntegrationTestBase {
            .andExpect(jsonPath("$.lines.length()").value(1))
            .andExpect(jsonPath("$.lines[0].description").value("Rèm cửa rách"))
            .andExpect(jsonPath("$.blockers.length()").value(0))
+           .andExpect(jsonPath("$.warnings.length()").value(0))
            .andExpect(jsonPath("$.manualLines.length()").value(1));
     }
 }

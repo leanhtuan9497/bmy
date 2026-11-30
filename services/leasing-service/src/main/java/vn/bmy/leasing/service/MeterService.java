@@ -473,6 +473,25 @@ public class MeterService {
         return changed;
     }
 
+    /**
+     * Bỏ mọi lần đọc trả phòng của hợp đồng cùng ảnh đồng hồ của chúng (hủy báo trả, phán quyết R10): lần báo trả sau
+     * bắt đầu từ biên bản không có chỉ số cũ, nên không có chỉ số cũ nào thấp hơn mốc mới hay bị dùng nhầm. Người gọi
+     * giữ khóa dòng hợp đồng; thứ tự khóa tệp rồi lần đọc như {@link #replaceMoveOutOfHandover}. Ảnh xóa sau khi xóa
+     * lần đọc (khóa ngoại không vướng); kho lỗi thì cả giao dịch quay lại.
+     */
+    @Transactional
+    public void removeMoveOutReadings(UUID contractId) {
+        List<MeterReading> moveOuts = readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_OUT);
+        if (moveOuts.isEmpty()) {
+            return;
+        }
+        List<UUID> photos = removedPhotos(moveOuts);
+        files.lockForRemoval(photos);
+        moveOuts.forEach(readings::delete);
+        readings.flush();
+        photos.forEach(files::deleteQuietly);
+    }
+
     /** Lần đọc gần nhất của hợp đồng trên đồng hồ (kỳ mới nhất, không có thì nhận phòng): mốc thấp nhất của trả phòng. */
     private Optional<ReadingService.Baseline> earlierBaseline(UUID contractId, UUID meterId) {
         Optional<MeterReading> latest = readings.findLatestPeriodReading(contractId, meterId, Limit.of(1)).stream()

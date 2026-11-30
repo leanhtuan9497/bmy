@@ -6,7 +6,9 @@ import java.util.Map;
 import org.springframework.amqp.core.Declarables;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -121,6 +123,17 @@ public class TestApplication {
         @GetMapping("/v1/stale-jpa")
         String staleJpa() {
             throw new OptimisticLockException("phiên bản cũ");
+        }
+
+        /** Khóa chết của PostgreSQL ({@code 40P01}) sau lớp dịch lỗi của Spring. */
+        @GetMapping("/v1/deadlock")
+        String deadlock() {
+            throw new CannotAcquireLockException("deadlock detected");
+        }
+
+        @GetMapping("/v1/pessimistic-lock")
+        String pessimisticLock() {
+            throw new PessimisticLockingFailureException("could not obtain lock");
         }
 
         /** Đi qua lượt chuyển {@code /error} của bộ chứa servlet, không qua bộ xử lý ngoại lệ của MVC. */

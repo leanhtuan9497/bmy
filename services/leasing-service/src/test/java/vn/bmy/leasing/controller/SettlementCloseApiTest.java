@@ -511,7 +511,8 @@ class SettlementCloseApiTest extends IntegrationTestBase {
     // ---- R7: hủy báo trả xóa dòng nhập tay ----
 
     @Test void cancellingNoticeDeletesManualLines() throws Exception {
-        Room p201 = p201();
+        // Biên bản trả phòng còn nháp: biên bản đã khóa thì không hủy được báo trả (R10).
+        Room p201 = p201(true, true, false);
         damage(p201.contract());
         addLine(p201.contract(), "STAFF", """
                 {"type":"REFUND","description":"Hoàn 5 ngày","amountVnd":-967742,"reason":"Ra sớm"}""")
@@ -537,8 +538,176 @@ class SettlementCloseApiTest extends IntegrationTestBase {
                 "{\"readings\":[{\"meterId\":\"" + p201.electricity() + "\",\"value\":5480},{\"meterId\":\""
                         + p201.water() + "\",\"value\":416}],\"version\":" + handoverVersion(p201.handover()) + "}"),
                 409, "CONTRACT_NOT_NOTICE_GIVEN");
-        assertThat(jdbc.queryForObject("select value from meter_reading where meter_id = ? and kind = 'MOVE_OUT'",
-                Long.class, p201.electricity())).isEqualTo(5_475L);
+        // Phán quyết R10: hủy báo trả đã bỏ các lần đọc trả phòng; PUT bị chặn không ghi lại gì.
+        assertThat(data.count("select count(*) from meter_reading where contract_id = ? and kind = 'MOVE_OUT'",
+                p201.contract())).isZero();
+    }
+
+    // ---- Phán quyết R10: hủy báo trả và biên bản trả phòng ----
+
+    private ResultActions cancelNotice(UUID contract) throws Exception {
+        return send(post("/v1/contracts/" + contract + "/notice/cancel"), "STAFF",
+                "{\"version\":" + contractVersion(contract) + "}");
+    }
+
+    /**
+     * Báo trả, biên bản trả phòng nháp có chỉ số 5.475, 416, hủy báo trả: các lần đọc trả phòng bị bỏ (ảnh của chúng:
+     * {@code HandoverFilesApiTest}), biên bản giữ nháp. Kỳ 12 chốt sau đó với chỉ số cao hơn (5.500, 420). Báo trả lại,
+     * ra 04/12: trước khi nhập lại thì thiếu chỉ số (không phải chỉ số cũ thấp hơn mốc); nhập lại trên biên bản cũ (đổi
+     * ngày lập), khóa, xem trước không còn gì chặn và đoạn cuối đi từ chỉ số kỳ 12.
+     */
+    @Test void cancelNoticeClearsMoveOutReadingsAndReNoticeStartsClean() throws Exception {
+        Room p201 = p201(true, true, false);
+
+        cancelNotice(p201.contract()).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        assertThat(data.count("select count(*) from meter_reading where contract_id = ? and kind = 'MOVE_OUT'",
+                p201.contract())).isZero();
+        assertThat(jdbc.queryForObject("select status from handover where id = ?::uuid", String.class,
+                p201.handover())).isEqualTo("DRAFT");
+
+        UUID p12 = data.closedPeriod(property, "2026-12", "2026-12-03");
+        data.periodReading(p12, p201.electricity(), p201.contract(), 5_500, 60L, "2026-12-03");
+        data.periodReading(p12, p201.water(), p201.contract(), 420, 6L, "2026-12-03");
+        notice(p201.contract(), "2026-12-04");
+        mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.blockers[*].code").value(contains("HANDOVER_NOT_LOCKED",
+                   "MOVE_OUT_READING_MISSING")));
+
+        send(put("/v1/handovers/" + p201.handover()), "STAFF",
+                "{\"performedOn\":\"2026-12-04\",\"items\":[],\"version\":" + handoverVersion(p201.handover()) + "}")
+           .andExpect(status().isOk());
+        moveOutReadings(p201.handover(), p201.electricity(), 5_520, p201.water(), 421);
+        lock(p201.handover());
+
+        String json = mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement")
+                .with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.blockers.length()").value(0))
+           .andReturn().getResponse().getContentAsString();
+        List<Map<String, Object>> lines = JsonPath.read(json, "$.lines[?(@.periodTo == '2026-12-04')]");
+        List<Map<String, Object>> finalSegments = lines.stream().filter(l -> l.get("readingTo") != null).toList();
+        assertThat(finalSegments).extracting(l -> ((Number) l.get("readingFrom")).longValue() + "→"
+                + ((Number) l.get("readingTo")).longValue()).containsExactly("5500→5520", "420→421");
+        close(p201.contract()).andExpect(status().isOk());
+    }
+
+    @Test void cancelNoticeWithLockedCheckOutHandoverIs409() throws Exception {
+        Room p201 = p201();
+        long version = contractVersion(p201.contract());
+        jdbc.update("delete from outbox_event");
+
+        expect(cancelNotice(p201.contract()), 409, "NOTICE_HAS_LOCKED_HANDOVER");
+        assertThat(contractStatus(p201.contract())).isEqualTo("NOTICE_GIVEN");
+        assertThat(contractVersion(p201.contract())).isEqualTo(version);
+        assertThat(data.count("select count(*) from meter_reading where contract_id = ? and kind = 'MOVE_OUT'",
+                p201.contract())).isEqualTo(2);
+        assertThat(data.count("select count(*) from outbox_event")).isZero();
+    }
+
+    /** R10(b): khóa biên bản trả phòng chính đòi hợp đồng còn "đã báo trả"; nhận phòng khóa như cũ. */
+    @Test void lockingCheckOutHandoverRequiresNoticeGiven() throws Exception {
+        Room p201 = p201(true, false, false);
+        String checkIn = JsonPath.read(send(post("/v1/contracts/" + p201.contract() + "/handovers"), "STAFF",
+                "{\"kind\":\"CHECK_IN\",\"performedOn\":\"2026-03-01\"}").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        cancelNotice(p201.contract()).andExpect(status().isOk());
+
+        expect(send(post("/v1/handovers/" + p201.handover() + "/lock"), "STAFF",
+                "{\"lockNote\":\"Khách không ký\",\"version\":" + handoverVersion(p201.handover()) + "}"),
+                409, "CONTRACT_NOT_NOTICE_GIVEN");
+        assertThat(jdbc.queryForObject("select status from handover where id = ?::uuid", String.class,
+                p201.handover())).isEqualTo("DRAFT");
+        // Biên bản nhận phòng của hợp đồng đang chạy vẫn khóa được.
+        lock(checkIn);
+        assertThat(jdbc.queryForObject("select status from handover where id = ?::uuid", String.class, checkIn))
+                .isEqualTo("LOCKED");
+    }
+
+    /**
+     * R10(b), thứ tự khóa: khóa biên bản trả phòng giữ dòng biên bản rồi chờ dòng hợp đồng. Một kết nối riêng giữ dòng
+     * hợp đồng (như hủy báo trả đang chạy) và đưa hợp đồng về {@code ACTIVE}; nhả ra thì khóa biên bản thấy trạng thái
+     * mới: 409, biên bản vẫn nháp. Không có khóa dòng hợp đồng thì khóa biên bản đã xong khi hợp đồng còn "đã báo trả".
+     */
+    @Test void lockingCheckOutWaitsForContractRowAndSeesCancelledNotice() throws Exception {
+        Room p201 = p201(true, true, false);
+        long version = handoverVersion(p201.handover());
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from contract where id = '" + p201.contract() + "' for update");
+                st.execute("update contract set status = 'ACTIVE', move_out_date = null, notice_given_on = null "
+                        + "where id = '" + p201.contract() + "'");
+            }
+            java.util.concurrent.Future<org.springframework.mock.web.MockHttpServletResponse> running = pool.submit(
+                    () -> send(post("/v1/handovers/" + p201.handover() + "/lock"), "STAFF",
+                            "{\"lockNote\":\"Khách không ký\",\"version\":" + version + "}").andReturn().getResponse());
+            try {
+                running.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                throw new AssertionError("Khóa biên bản trả phòng phải chờ dòng hợp đồng, nhưng đã xong");
+            } catch (java.util.concurrent.TimeoutException waiting) {
+                // đúng: đang chờ dòng hợp đồng
+            }
+            holder.commit();
+            var response = running.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(409);
+            assertThat((String) JsonPath.read(response.getContentAsString(), "$.code"))
+                    .isEqualTo("CONTRACT_NOT_NOTICE_GIVEN");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("select status from handover where id = ?::uuid", String.class,
+                p201.handover())).isEqualTo("DRAFT");
+    }
+
+    // ---- I3: mọi lần đọc của hợp đồng ở kỳ đang mở chặn chốt ----
+
+    /**
+     * Kỳ 11 còn mở và có lần đọc ngày 25/11 (5.440, 414) của hợp đồng ra 10/11: chặn (trước đây lần đọc sau ngày ra lọt
+     * qua, rồi khi kỳ 11 chốt thì tính lại quyết toán đếm nó lần nữa). Kỳ 11 chốt (bỏ qua hợp đồng): chốt quyết toán
+     * được, và quản trị tính lại ngay thì giống hệt (Q-30: {@code calcNo} giữ 1).
+     */
+    @Test void openPeriodReadingAfterMoveOutBlocksUntilThePeriodCloses() throws Exception {
+        UUID unit = data.unit(property, "P.206");
+        UUID electricity = data.meter(unit, "ELECTRICITY");
+        UUID water = data.meter(unit, "WATER");
+        UUID contract = active(unit, "P.206", "2027-02-28");
+        notice(contract, "2026-11-10");
+        UUID p10 = data.closedPeriod(property, "2026-10", "2026-10-25");
+        data.periodReading(p10, electricity, contract, 5_210, null, "2026-10-25");
+        data.periodReading(p10, water, contract, 402, null, "2026-10-25");
+        data.markIssued(data.periodReceivable(contract, p10, "2026-11-01", "2026-11-30", 6_000_000, "2026-10-26",
+                "2026-11-05"));
+        data.feesChargedThrough(contract, "2026-10");
+        UUID p11 = openPeriod("2026-11", "2026-11-25");
+        data.periodReading(p11, electricity, contract, 5_440, 230L, "2026-11-25");
+        data.periodReading(p11, water, contract, 414, 12L, "2026-11-25");
+        String handover = checkOut(contract, "2026-11-10");
+        moveOutReadings(handover, electricity, 5_475, water, 416);
+        lock(handover);
+
+        mvc.perform(get("/v1/contracts/" + contract + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.blockers[*].code").value(contains("OPEN_PERIOD_HAS_READING")))
+           .andExpect(jsonPath("$.blockers[0].message").value(org.hamcrest.Matchers.containsString("11/2026")));
+        expectNotReady(contract, "OPEN_PERIOD_HAS_READING");
+
+        data.close(p11, 0).andExpect(status().isOk())
+           .andExpect(jsonPath("$.skipped[0].reason").value("MOVE_OUT_SETTLEMENT"));
+        String closed = close(contract).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long total = ((Number) JsonPath.read(closed, "$.settlement.totalVnd")).longValue();
+        UUID settlement = settlementOf(contract);
+        jdbc.update("delete from outbox_event");
+
+        send(post("/v1/receivables/" + settlement + "/recalculate"), "ADMIN",
+                "{\"reason\":\"Kiểm lại sau khi chốt kỳ 11\"}")
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.calcNo").value(1))
+           .andExpect(jsonPath("$.totalVnd").value(total));
+        assertThat(data.count("select calc_no from receivable where id = ?", settlement)).isEqualTo(1);
+        assertThat(data.count("select count(*) from outbox_event where routing_key = ?",
+                RoutingKeys.RECEIVABLE_CALCULATED)).isZero();
     }
 
     // ---- Vòng sửa 1, Important 1: dữ liệu quyết toán đã dùng được sửa sau khi chốt ----

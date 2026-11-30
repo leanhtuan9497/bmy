@@ -335,6 +335,53 @@ class HandoverFilesApiTest extends LeasingFilesTestBase {
            .andExpect(jsonPath("$.photos.length()").value(0));
     }
 
+    /**
+     * Phán quyết R10: hủy báo trả bỏ lần đọc trả phòng của biên bản trả phòng nháp cùng ảnh đồng hồ của nó (bản ghi và
+     * tệp trên kho); biên bản giữ nháp.
+     */
+    @Test void cancellingNoticeDeletesMoveOutReadingAndItsPhoto() throws Exception {
+        UUID property = data.property("Tòa Hoàng Hôn", true);
+        UUID unit = data.unit(property, "P.305");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.activeContract(unit, data.tenant("Đinh Quốc Bảo", "0903123458"), "2026-11-16");
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(post("/v1/contracts/" + contract + "/notice").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"moveOutDate\":\"2026-12-04\",\"version\":" + version + "}"))
+           .andExpect(status().isOk());
+        String checkOut = JsonPath.read(mvc.perform(post("/v1/contracts/" + contract + "/handovers")
+                .with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                .content("{\"kind\":\"CHECK_OUT\",\"performedOn\":\"2026-12-04\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                "/v1/handovers/" + checkOut + "/readings").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[{\"meterId\":\"" + meter + "\",\"value\":1200}],\"version\":0}"))
+           .andExpect(status().isOk());
+        UUID reading = jdbc.queryForObject("select id from meter_reading where contract_id = ? and kind = 'MOVE_OUT'",
+                UUID.class, contract);
+        byte[] bytes = randomBytes(128);
+        String ticket = mvc.perform(post("/v1/meter-readings/" + reading + "/photo").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"contentType\":\"image/jpeg\",\"sizeBytes\":128}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        assertThat(upload(ticket, bytes)).isEqualTo(200);
+        String photo = JsonPath.read(ticket, "$.fileId");
+        complete(photo).andExpect(status().isOk());
+        String key = keyOf(photo);
+        assertThat(existsOnStorage(key)).isTrue();
+
+        version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(post("/v1/contracts/" + contract + "/notice/cancel").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":" + version + "}"))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        assertThat(data.count("select count(*) from meter_reading where contract_id = ? and kind = 'MOVE_OUT'",
+                contract)).isZero();
+        assertThat(fileCount(photo)).isZero();
+        assertThat(existsOnStorage(key)).isFalse();
+        assertThat(jdbc.queryForObject("select status from handover where id = ?::uuid", String.class, checkOut))
+                .isEqualTo("DRAFT");
+    }
+
     @Test void appendixTakesPhotosAndSignatureToo() throws Exception {
         lock("Khách không ký").andExpect(status().isOk());
         String appendix = JsonPath.read(mvc.perform(post("/v1/handovers/" + handoverId + "/appendices")

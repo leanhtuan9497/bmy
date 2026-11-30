@@ -14,7 +14,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import vn.bmy.common.test.IntegrationTestBase;
 import vn.bmy.common.test.TestJwt;
 
-/** Xung đột ghi (khóa lạc quan) thành 409 {@code CONCURRENT_UPDATE}, cả hai kiểu ngoại lệ. */
+/**
+ * Xung đột ghi thành 409 {@code CONCURRENT_UPDATE}: khóa lạc quan (cả hai kiểu ngoại lệ) và khóa bi quan thất bại
+ * (khóa chết, hết chờ khóa).
+ */
 @AutoConfigureMockMvc
 class ConcurrencyHandlerIntegrationTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
@@ -27,6 +30,17 @@ class ConcurrencyHandlerIntegrationTest extends IntegrationTestBase {
     @Test
     void jpaOptimisticLockIs409() throws Exception {
         expectConflict("/v1/stale-jpa");
+    }
+
+    /** Khóa chết hay hết chờ khóa bi quan: người dùng thử lại được, không phải lỗi máy chủ 500. */
+    @Test
+    void deadlockIs409() throws Exception {
+        expectConflict("/v1/deadlock");
+    }
+
+    @Test
+    void pessimisticLockFailureIs409() throws Exception {
+        expectConflict("/v1/pessimistic-lock");
     }
 
     private void expectConflict(String path) throws Exception {

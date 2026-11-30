@@ -16,10 +16,13 @@ import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.entity.HandoverKind;
+import vn.bmy.leasing.entity.HandoverStatus;
 import vn.bmy.leasing.entity.Occupancy;
 import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.HandoverRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.SettlementLineRepository;
 import vn.bmy.leasing.service.ContractService.Change;
@@ -42,20 +45,26 @@ public class MoveOutService {
 
     private static final Logger log = LoggerFactory.getLogger(MoveOutService.class);
     static final String CONTRACT_NOT_NOTICE_GIVEN = "CONTRACT_NOT_NOTICE_GIVEN";
+    static final String NOTICE_HAS_LOCKED_HANDOVER = "NOTICE_HAS_LOCKED_HANDOVER";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final ContractService contracts;
     private final ContractRepository contractRows;
     private final ReceivableRepository receivables;
     private final SettlementLineRepository settlementLines;
+    private final HandoverRepository handovers;
+    private final MeterService meters;
     private final Clock clock;
 
     public MoveOutService(ContractService contracts, ContractRepository contractRows, ReceivableRepository receivables,
-            SettlementLineRepository settlementLines, Clock clock) {
+            SettlementLineRepository settlementLines, HandoverRepository handovers, MeterService meters,
+            Clock clock) {
         this.contracts = contracts;
         this.contractRows = contractRows;
         this.receivables = receivables;
         this.settlementLines = settlementLines;
+        this.handovers = handovers;
+        this.meters = meters;
         this.clock = clock;
     }
 
@@ -147,16 +156,32 @@ public class MoveOutService {
      * Hủy báo trả (Q-27): {@code NOTICE_GIVEN} → {@code ACTIVE}, xóa ngày ra và ngày báo, dòng lịch về thời hạn. Phán
      * quyết R7 (mặc định của nhóm xây, chờ chủ dự án duyệt): xóa luôn mọi dòng nhập tay của quyết toán, dưới khóa dòng
      * hợp đồng; dòng hoàn tính cho ngày ra cũ không được lặng lẽ hiện lại ở lần báo trả sau.
+     *
+     * <p>Phán quyết R10 (mặc định của nhóm xây, chờ chủ dự án duyệt): biên bản trả phòng chính đã khóa thì không hủy
+     * được (409 {@code NOTICE_HAS_LOCKED_HANDOVER}): khách đã trả phòng, biên bản là chứng cứ. Đọc trạng thái biên bản
+     * không khóa (đang giữ dòng hợp đồng; khóa biên bản giữ biên bản rồi chờ hợp đồng, nên hai bên luôn thấy nhau, xem
+     * {@link HandoverService#lock}). Hủy được thì bỏ mọi lần đọc trả phòng của hợp đồng cùng ảnh của chúng
+     * ({@link MeterService#removeMoveOutReadings}, sau khi tính lại: thứ tự khóa hợp đồng → … → bản tính → tệp → lần
+     * đọc); biên bản trả phòng nháp giữ nguyên (hạng mục, ảnh, chữ ký), lần báo trả sau dùng lại nó, sửa ngày lập và
+     * nhập lại chỉ số.
      */
     @Transactional
     public Change cancelNotice(UUID id, long version) {
         Contract contract = contracts.lockForChange(id, version);
         requireOpenNotice(contract);
+        if (handovers.findMainStatus(contract.getId(), HandoverKind.CHECK_OUT)
+                .filter(status -> status == HandoverStatus.LOCKED).isPresent()) {
+            throw new DomainException(HttpStatus.CONFLICT, NOTICE_HAS_LOCKED_HANDOVER,
+                    "Biên bản trả phòng đã khóa (khách đã trả phòng): không hủy báo trả được. Khách ở tiếp thì chốt"
+                            + " quyết toán rồi làm hợp đồng mới");
+        }
         settlementLines.deleteByContractId(contract.getId());
         contracts.lockUnitAndProperty(contract);
         Occupancy occupancy = contracts.occupancyOf(contract);
         contract.cancelNotice();
-        return save(contract, occupancy);
+        Change change = save(contract, occupancy);
+        meters.removeMoveOutReadings(contract.getId());
+        return change;
     }
 
     /** Đặt dòng lịch theo hợp đồng đã đổi, flush (chồng ngày: 409), phát sự kiện, tự tính lại. */

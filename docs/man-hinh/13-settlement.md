@@ -26,7 +26,7 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 | Dòng trạng thái: hợp đồng chờ xử lý cọc, phòng trống từ ngày nào | Cho thuê: trạng thái hợp đồng, dòng lịch đã đóng | |
 | Thanh 5 bước kèm ngày hoàn thành | Cho thuê (bước 1–3, 5), Tài chính (bước 4) | Báo trả phòng · Biên bản và chỉ số cuối · Chốt quyết toán · Xử lý cọc · Kết thúc hợp đồng |
 | Các khoản còn phải trả: điện, nước, phí dịch vụ, bồi thường, tiền thuê | Trước khi chốt: Cho thuê tính. Sau khi chốt: các dòng của hóa đơn cuối ở Tài chính | Điện, nước: mỗi kỳ chưa lên hóa đơn một nhóm dòng, đoạn từ lần đọc gần nhất đến ngày ra một nhóm riêng (Q-16). Mỗi dòng kèm tên kỳ hoặc "đoạn cuối", lượng dùng, chỉ số đầu, cuối và khoảng ngày |
-| Trước khi chốt: các dòng, tổng, cọc, gợi ý hoàn, điều kiện còn chặn, dòng nhập tay | Cho thuê: `GET /api/leasing/v1/contracts/{id}/settlement` (`lines`, `totalVnd`, `depositVnd`, `refundHint`, `blockers`, `manualLines`; `closed` sai) | Xem trước tính tại chỗ, không ghi. `refundHint` có khi tiền thuê đã tính qua ngày ra: "đã thu đến T, N ngày chưa ở, chia theo ngày là Y ₫". Y tính theo giá ghi trên từng dòng tiền thuê đã thu (Q-24; phán quyết R5). Sau khi chốt, cùng đường trả bản tính đã lưu (`closed` đúng) kèm `needsRecalc`: đúng khi dữ liệu quyết toán đã dùng (dòng nhập tay, chỉ số) bị sửa sau khi chốt; màn hiện nhắc "Quyết toán cần tính lại" và nút tính lại cho quản trị (kế hoạch 2d việc 7, vòng sửa 1) |
+| Trước khi chốt: các dòng, tổng, cọc, gợi ý hoàn, điều kiện còn chặn, cảnh báo không chặn, dòng nhập tay | Cho thuê: `GET /api/leasing/v1/contracts/{id}/settlement` (`lines`, `totalVnd`, `depositVnd`, `refundHint`, `blockers`, `warnings`, `manualLines`; `closed` sai) | Xem trước tính tại chỗ, không ghi. `refundHint` có khi tiền thuê đã tính qua ngày ra: "đã thu đến T, N ngày chưa ở, chia theo ngày là Y ₫". Y tính theo giá ghi trên từng dòng tiền thuê đã thu (Q-24; phán quyết R5). Sau khi chốt, cùng đường trả bản tính đã lưu (`closed` đúng) kèm `needsRecalc`: đúng khi dữ liệu quyết toán đã dùng (dòng nhập tay, chỉ số) bị sửa sau khi chốt; màn hiện nhắc "Quyết toán cần tính lại" và nút tính lại cho quản trị (kế hoạch 2d việc 7, vòng sửa 1) |
 | Mã hóa đơn cuối, tổng còn phải trả | Tài chính: hóa đơn cuối | |
 | Dòng "Quyết toán đã chốt ngày ..." | Cho thuê | Thay cho nút thêm khoản phát sinh |
 | Xử lý tiền cọc: cọc đang giữ, trừ các khoản, số dư trả thừa, số hoàn cho khách | Tài chính: cọc, số dư trả thừa, phiếu xử lý cọc (mục 7.4) | |
@@ -36,7 +36,7 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 
 | Thao tác | Điều kiện được làm | Hệ thống làm gì | Ai được làm |
 |---|---|---|---|
-| Thêm khoản phát sinh | Quyết toán chưa chốt (trạng thái này chưa vẽ) | Xem "Quy tắc và kiểm tra" | ADMIN, STAFF |
+| Thêm khoản phát sinh | Chỉ khi hợp đồng còn "có hiệu lực" (`POST /api/leasing/v1/contracts/{id}/one-off-charges`; hợp đồng đã báo trả: 409 `CONTRACT_NOT_ACTIVE`). Khoản đã thêm trước khi báo trả mà chưa lên hóa đơn kỳ nào thì quyết toán tự thu. Sau khi báo trả, khoản mới nhập thành dòng nhập tay loại điều chỉnh (`ADJUSTMENT`, bắt buộc lý do) hoặc bồi thường (`DAMAGE`) (trạng thái này chưa vẽ) | Xem "Quy tắc và kiểm tra" | ADMIN, STAFF |
 | Chốt quyết toán | Hợp đồng đã báo trả, `blockers` rỗng (trạng thái này chưa vẽ) | `POST /api/leasing/v1/contracts/{id}/settlement/close` `{version}` (kế hoạch 2d việc 7): kiểm lại mọi điều kiện chặn; còn thì 409 `SETTLEMENT_NOT_READY` kèm `errors[{code, message}]` (hiện từng dòng như `blockers`). Được: trả hợp đồng ở trạng thái "chờ xử lý cọc" và `settlement{receivableId, totalVnd, lines}`; màn chuyển sang trạng thái đã chốt | ADMIN, STAFF |
 | Thêm, sửa, xóa dòng nhập tay (bồi thường, hoàn, phạt, điều chỉnh) | Hợp đồng đã báo trả, quyết toán chưa chốt. Sau khi chốt (hợp đồng chờ xử lý cọc): chỉ quản trị, rồi tính lại quyết toán | `POST /api/leasing/v1/contracts/{id}/settlement/lines`, `PUT`/`DELETE /api/leasing/v1/settlement-lines/{id}` (kế hoạch 2d việc 6). "Thêm dòng hoàn" điền sẵn số âm của gợi ý hoàn, sửa được. Sau khi chốt, bản tính quyết toán bị đánh dấu "cần tính lại" | ADMIN, STAFF; sau khi chốt chỉ ADMIN |
 | Tính lại quyết toán | Quyết toán đã chốt, hợp đồng chưa kết thúc (đã kết thúc: 409 `SETTLEMENT_CLOSED`, phán quyết R8); bắt buộc lý do | `POST /api/leasing/v1/receivables/{id}/recalculate` `{reason}` (kế hoạch 2d việc 7). Khác trước thì số lần tính tăng một và Tài chính nhận bản mới | Chỉ ADMIN |
@@ -57,11 +57,14 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
   - `HANDOVER_NOT_LOCKED`: chưa có biên bản trả phòng đã khóa.
   - `MOVE_OUT_READING_MISSING`: thiếu chỉ số trả phòng của một đồng hồ.
   - `PERIOD_RECEIVABLE_NOT_ISSUED`: còn hóa đơn kỳ chưa phát hành.
-  - `OPEN_PERIOD_HAS_READING`: kỳ đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra, phải chốt kỳ đó trước.
+  - `OPEN_PERIOD_HAS_READING`: kỳ đang mở đã có chỉ số của hợp đồng (bất kể ngày đọc, đợt sửa sau rà soát toàn nhánh 2d), phải chốt kỳ đó trước.
   - `READING_ORDER_INVALID`: chỉ số trả phòng (hay chỉ số kỳ chưa lên hóa đơn) nhỏ hơn mốc trước (kế hoạch 2d việc 7, đề xuất).
   - `RATE_MISSING_AT_MOVE_OUT`: đoạn cuối có lượng dùng mà chưa có đơn giá tại ngày ra (việc 7, đề xuất).
   - `READING_CHAIN_BROKEN`: chỉ số của một đồng hồ không nối liền giữa các kỳ chưa lên hóa đơn và đoạn cuối (việc 7, phán quyết R6, đề xuất).
   - Khi có một trong ba mã cuối, màn không có dòng nào (tổng 0) vì không tính được; sửa chỉ số hoặc đơn giá rồi xem lại.
+- Cảnh báo không chặn (`warnings`, cùng dạng `{code, message}`; phán quyết R11, mặc định của nhóm xây): hiện một dòng nhắc phía trên nút chốt, nút chốt vẫn bật.
+  - `PERIOD_RECEIVABLE_NEEDS_RECALC`: hóa đơn kỳ (nêu tháng) đã phát hành nhưng cần tính lại vì dữ liệu nó dùng đã đổi, ví dụ hóa đơn kỳ 11 thu phí tháng 11 trọn 300.000 rồi khách báo trả ra 28/11 (phí đúng 280.000). Quyết toán không tự sửa hóa đơn kỳ: quản trị tính lại hóa đơn đó (kèm lý do) hoặc người vận hành thêm dòng điều chỉnh.
+- Hủy báo trả (ở màn hợp đồng) bị từ chối khi biên bản trả phòng đã khóa (409 `NOTICE_HAS_LOCKED_HANDOVER`); hủy được thì chỉ số trả phòng bị bỏ, biên bản trả phòng còn nháp được giữ để lần báo trả sau dùng lại (phán quyết R10, đề xuất).
 - Khi chốt, trong cùng một giao dịch: Cho thuê lưu bản tính quyết toán (kể cả khi không có dòng nào, tổng 0), đóng dòng lịch ở ngày ra, chuyển hợp đồng sang "chờ xử lý cọc", phát sự kiện hợp đồng và "khoản phải thu đã tính" loại quyết toán. Phòng trống từ hôm sau, không chờ hoàn cọc (mục 8.5, bước 4). Khoản phát sinh đã lên quyết toán không sửa, không xóa được nữa.
 - Tài chính tạo hóa đơn cuối và phiếu xử lý cọc: cọc trừ số còn nợ và bồi thường, còn lại hoàn cho khách, hoặc khách đóng thêm nếu thiếu (mục 8.5, bước 5).
 - Hợp đồng chỉ sang "đã kết thúc" khi Cho thuê nhận sự kiện "cọc đã xử lý xong" từ Tài chính (mục 8.5, bước 6).
@@ -89,6 +92,8 @@ Màn này dẫn người vận hành qua phần tiền của việc trả phòng
 - Hóa đơn cuối đã được cọc trả đủ thì có vào công nợ và tỷ lệ thu không: chưa nói.
 - Ghi đảo hóa đơn cuối thì hợp đồng quay về trạng thái nào, dòng lịch có mở lại không: bản thiết kế chưa có luồng này (mục 8.2 chỉ nói về hóa đơn kỳ).
 - Ghi nhận hoàn cọc bằng chuyển khoản có khớp với dòng tiền ra trong sao kê không: phần nạp sao kê hiện bỏ qua tiền ra (đề xuất: chưa khớp ở phần 1).
-- Khách ra trước hạn hợp đồng: hệ thống không tự tính phạt; nếu có thì nhập thành khoản phát sinh trước khi chốt (đề xuất, xem màn 33).
+- Khách ra trước hạn hợp đồng: hệ thống không tự tính phạt; nếu có thì nhập thành dòng nhập tay loại phạt (`PENALTY`, kèm lý do) trước khi chốt (Q-24; xem màn 33).
+- Câu hỏi cho chủ dự án: khoản phát sinh (`one-off-charges`) chỉ thêm được khi hợp đồng còn "có hiệu lực"; sau khi báo trả, khoản mới (ví dụ thay bóng đèn trong tuần cuối) phải nhập thành dòng điều chỉnh của quyết toán. Có cần cho thêm khoản phát sinh trên hợp đồng đã báo trả không (khi đó nó vào kỳ đang mở và quyết toán tự thu)?
+- Câu hỏi cho chủ dự án: cảnh báo `PERIOD_RECEIVABLE_NEEDS_RECALC` có nên thành điều kiện chặn chốt không (R11).
 - "Gửi bảng quyết toán cho khách" chưa có trong bản thiết kế; kênh gửi và mẫu nội dung chưa định.
 - Liên kết "Xem hóa đơn cuối" trỏ tới màn mẫu Chi tiết hóa đơn, màn đó đang hiện một hóa đơn kỳ khác.

@@ -375,6 +375,27 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
                 .containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
     }
 
+    /**
+     * Phán quyết R11: hóa đơn kỳ 11 đã phát hành với phí tháng 11 trọn (300.000); báo trả ra 28/11 thì phí đúng là
+     * 280.000 và bản tính kỳ 11 bị đánh dấu cần tính lại. Xem trước quyết toán nêu điều đó ở {@code warnings} (không
+     * chặn): quyết toán không tự sửa bản tính kỳ đã phát hành.
+     */
+    @Test void settlementPreviewWarnsAboutPeriodReceivableNeedingRecalc() throws Exception {
+        UUID propertyId = apartment();
+        P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
+        UUID p11 = closedPeriod11(p201, propertyId);
+        data.markIssued(data.periodReceivableOf(p201.contract(), p11));
+
+        notice(p201.contract(), "2026-11-28");
+        mvc.perform(get("/v1/contracts/" + p201.contract() + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.warnings.length()").value(1))
+           .andExpect(jsonPath("$.warnings[0].code").value("PERIOD_RECEIVABLE_NEEDS_RECALC"))
+           .andExpect(jsonPath("$.warnings[0].message").value(org.hamcrest.Matchers.containsString("11/2026")))
+           .andExpect(jsonPath("$.blockers[*].code").value(org.hamcrest.Matchers.not(
+                   org.hamcrest.Matchers.hasItem("PERIOD_RECEIVABLE_NEEDS_RECALC"))));
+    }
+
     @Test void storedRentSpanningMoveOutIsNotTruncated() throws Exception {
         // Phán quyết R3: báo trả ra 10/12 sau khi kỳ 11 đã chốt: dòng 01/12–31/12 đã lưu giữ nguyên trọn giá (quyết
         // toán hiện gợi ý hoàn 21 ngày, Q-24). Phí tháng 11 vẫn trọn (ngày ra sau tháng 11): bản tính không đổi.

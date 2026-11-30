@@ -13,6 +13,10 @@ public final class Constraints {
     public static final String SETTLEMENT_LINE_SIGN = "settlement_line_sign_ck";
     /** {@code settlement_line} (V17): lý do bắt buộc với {@code REFUND}, {@code PENALTY}, {@code ADJUSTMENT}. */
     public static final String SETTLEMENT_LINE_REASON = "settlement_line_reason_ck";
+    /** {@code meter_reading} (V16): mỗi hợp đồng một lần đọc trả phòng trên mỗi đồng hồ. */
+    public static final String METER_READING_MOVE_OUT = "meter_reading_move_out_uq";
+    /** {@code handover} (V15): mỗi hợp đồng một biên bản chính mỗi loại (nhận phòng, trả phòng). */
+    public static final String HANDOVER_MAIN = "handover_main_uq";
 
     private Constraints() {
     }

@@ -22,6 +22,7 @@ import vn.bmy.leasing.dto.SettlementLineRequest;
 import vn.bmy.leasing.dto.SettlementLineResponse;
 import vn.bmy.leasing.dto.SettlementResponse;
 import vn.bmy.leasing.dto.SettlementResponse.Blocker;
+import vn.bmy.leasing.dto.SettlementResponse.Warning;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractBillingState;
 import vn.bmy.leasing.entity.ContractStatus;
@@ -80,8 +81,8 @@ public class SettlementService {
     static final String MOVE_OUT_READING_MISSING = "MOVE_OUT_READING_MISSING";
     static final String PERIOD_RECEIVABLE_NOT_ISSUED = "PERIOD_RECEIVABLE_NOT_ISSUED";
     static final String OPEN_PERIOD_HAS_READING = "OPEN_PERIOD_HAS_READING";
+    static final String PERIOD_RECEIVABLE_NEEDS_RECALC = "PERIOD_RECEIVABLE_NEEDS_RECALC";
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
 
     private final ContractRepository contracts;
@@ -147,14 +148,16 @@ public class SettlementService {
             Receivable r = closed.get();
             return new SettlementResponse(contractId, contract.getMoveOutDate(), r.getLines().stream()
                     .map(ReceivableLine::toValue).map(SettlementResponse::line).toList(), r.getTotalVnd(),
-                    contract.getDepositVnd(), null, List.of(), manual, true, r.getId(), r.isNeedsRecalc());
+                    contract.getDepositVnd(), null, List.of(), List.of(), manual, true, r.getId(),
+                    r.isNeedsRecalc());
         }
         requireNoticeGiven(contract);
         SettlementInputAssembler.Assembly assembly = assembler.assemble(contract, LocalDate.now(clock));
         List<Blocker> blockers = blockers(contract, assembly);
+        List<Warning> warnings = warnings(contractId);
         if (assembly.input() == null) {
             return new SettlementResponse(contractId, contract.getMoveOutDate(), List.of(), 0,
-                    contract.getDepositVnd(), null, blockers, manual, false, null, false);
+                    contract.getDepositVnd(), null, blockers, warnings, manual, false, null, false);
         }
         SettlementResult result = SettlementCalculator.calculate(assembly.input());
         SettlementResponse.RefundHint hint = result.refundHint() == null ? null
@@ -162,7 +165,24 @@ public class SettlementService {
                         result.refundHint().unusedDays(), result.refundHint().suggestedRefundVnd());
         return new SettlementResponse(contractId, contract.getMoveOutDate(),
                 result.lines().stream().map(SettlementResponse::line).toList(), result.totalVnd(),
-                contract.getDepositVnd(), hint, blockers, manual, false, null, false);
+                contract.getDepositVnd(), hint, blockers, warnings, manual, false, null, false);
+    }
+
+    /**
+     * Cảnh báo không chặn chốt (phán quyết R11, mặc định của nhóm xây; chủ dự án quyết có thành điều kiện chặn không):
+     * {@code PERIOD_RECEIVABLE_NEEDS_RECALC} khi còn bản tính kỳ của hợp đồng bị đánh dấu cần tính lại (ví dụ hóa đơn
+     * kỳ đã phát hành với phí trọn tháng, rồi báo trả giữa tháng đó). Quyết toán không đụng bản tính kỳ; người vận hành
+     * tính lại nó (quản trị, kèm lý do) hoặc xử lý chênh lệch bằng dòng nhập tay.
+     */
+    private List<Warning> warnings(UUID contractId) {
+        List<String> months = receivables.periodMonthsNeedingRecalc(contractId);
+        if (months.isEmpty()) {
+            return List.of();
+        }
+        return List.of(new Warning(PERIOD_RECEIVABLE_NEEDS_RECALC, "Hóa đơn kỳ "
+                + months.stream().map(m -> YearMonth.parse(m).format(MONTH)).collect(Collectors.joining(", "))
+                + " đã phát hành và cần tính lại (dữ liệu nó dùng đã đổi, ví dụ ngày ra); quyết toán không tự sửa hóa"
+                + " đơn kỳ: tính lại hóa đơn đó hoặc thêm dòng điều chỉnh trước khi chốt"));
     }
 
     /**
@@ -230,7 +250,8 @@ public class SettlementService {
      *   <li>{@code HANDOVER_NOT_LOCKED}: chưa có biên bản trả phòng chính đã khóa.</li>
      *   <li>{@code MOVE_OUT_READING_MISSING}: phòng có đồng hồ đang dùng thiếu lần đọc trả phòng.</li>
      *   <li>{@code PERIOD_RECEIVABLE_NOT_ISSUED}: còn bản tính kỳ chưa hủy mà lần tính hiện hành chưa phát hành.</li>
-     *   <li>{@code OPEN_PERIOD_HAS_READING}: kỳ đang mở có lần đọc của hợp đồng với ngày đọc không sau ngày ra.</li>
+     *   <li>{@code OPEN_PERIOD_HAS_READING}: kỳ đang mở có lần đọc của hợp đồng, bất kể ngày đọc (đợt sửa sau rà soát
+     *       toàn nhánh: lần đọc sau ngày ra cũng chặn, vì khi kỳ đó chốt, tính lại quyết toán sẽ đếm nó).</li>
      *   <li>Vấn đề của dữ liệu chỉ số và dòng nhập tay do bên gom báo (phán quyết R6): {@code READING_ORDER_INVALID},
      *       {@code RATE_MISSING_AT_MOVE_OUT}, {@code READING_CHAIN_BROKEN}, {@code SETTLEMENT_LINE_INVALID}.</li>
      * </ol>
@@ -256,13 +277,11 @@ public class SettlementService {
             result.add(new Blocker(PERIOD_RECEIVABLE_NOT_ISSUED, "Còn " + unissued
                     + " hóa đơn kỳ chưa phát hành; phát hành trước khi chốt quyết toán (sớm hơn ngày phát hành cũng được)"));
         }
-        List<String> openMonths = readings.findOpenPeriodMonthsWithReadingNotAfter(contractId,
-                contract.getMoveOutDate());
+        List<String> openMonths = readings.findOpenPeriodMonthsWithReading(contractId);
         if (!openMonths.isEmpty()) {
             result.add(new Blocker(OPEN_PERIOD_HAS_READING, "Kỳ "
                     + openMonths.stream().map(m -> YearMonth.parse(m).format(MONTH)).collect(Collectors.joining(", "))
-                    + " đang mở đã có chỉ số của hợp đồng đọc không sau ngày ra "
-                    + DATE.format(contract.getMoveOutDate()) + "; chốt kỳ đó trước"));
+                    + " đang mở đã có chỉ số của hợp đồng; chốt kỳ đó trước (hoặc xóa chỉ số nếu nhập nhầm)"));
         }
         assembly.problems().forEach(p -> result.add(new Blocker(p.code(), p.message())));
         return result;

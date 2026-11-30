@@ -54,7 +54,8 @@ import vn.bmy.leasing.repository.UnitItemsCopyRepository;
  *
  * <p>Lập: nhận phòng khi hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN}; trả phòng chỉ khi {@code NOTICE_GIVEN}
  * (đang {@code ACTIVE}: 409 {@code CONTRACT_NOT_NOTICE_GIVEN}); trạng thái khác: 409 {@code CONTRACT_NOT_ACTIVE}.
- * Phụ lục và đọc thì mọi trạng thái; sửa, khóa biên bản đã có không xét trạng thái hợp đồng.
+ * Phụ lục và đọc thì mọi trạng thái; sửa biên bản đã có không xét trạng thái hợp đồng; khóa biên bản chính trả phòng
+ * đòi hợp đồng {@code NOTICE_GIVEN} ({@link #lock}, phán quyết R10), các biên bản khác khóa ở mọi trạng thái.
  */
 @Service
 public class HandoverService {
@@ -64,7 +65,6 @@ public class HandoverService {
     static final String HANDOVER_LOCKED = "HANDOVER_LOCKED";
     static final String HANDOVER_NOT_LOCKED = "HANDOVER_NOT_LOCKED";
     static final String HANDOVER_LOCK_NOTE_REQUIRED = "HANDOVER_LOCK_NOTE_REQUIRED";
-    static final String MAIN_CONSTRAINT = "handover_main_uq";
 
     static final String HANDOVER_INCOMPLETE = "HANDOVER_INCOMPLETE";
 
@@ -104,7 +104,7 @@ public class HandoverService {
         try {
             handovers.saveAndFlush(handover);
         } catch (DataIntegrityViolationException e) {
-            if (Constraints.is(e, MAIN_CONSTRAINT)) {
+            if (Constraints.is(e, Constraints.HANDOVER_MAIN)) {
                 throw exists();
             }
             throw e;
@@ -133,13 +133,19 @@ public class HandoverService {
     /**
      * Khóa biên bản bằng chữ ký đã tải lên, hoặc bằng ghi chú không trống (ví dụ "khách không ký"); có chữ ký thì không
      * cần ghi chú. Thứ tự kiểm: 404, phiên bản (409), còn nháp (409 {@code HANDOVER_LOCKED}), chữ ký hay ghi chú (400
-     * {@code HANDOVER_LOCK_NOTE_REQUIRED}), rồi biên bản <b>chính</b> trả phòng phải có lần đọc trả phòng cho mọi đồng
-     * hồ đang dùng của phòng (409 {@code HANDOVER_INCOMPLETE}, nêu đồng hồ thiếu; phòng không có đồng hồ thì không đòi).
-     * Nhận phòng và phụ lục không đòi chỉ số.
+     * {@code HANDOVER_LOCK_NOTE_REQUIRED}); rồi với biên bản <b>chính</b> trả phòng: hợp đồng còn {@code NOTICE_GIVEN}
+     * (409 {@code CONTRACT_NOT_NOTICE_GIVEN}; phán quyết R10) và có lần đọc trả phòng cho mọi đồng hồ đang dùng của
+     * phòng (409 {@code HANDOVER_INCOMPLETE}, nêu đồng hồ thiếu; phòng không có đồng hồ thì không đòi). Nhận phòng và phụ
+     * lục không đòi chỉ số, không xét trạng thái hợp đồng.
+     *
+     * <p>Khóa: dòng biên bản ({@code for update}, lần nạp đầu); biên bản chính trả phòng thì thêm dòng hợp đồng
+     * ({@code for update}, lần nạp đầu), đúng thứ tự chung biên bản → hợp đồng. Hủy báo trả giữ dòng hợp đồng rồi đọc
+     * trạng thái biên bản (không khóa): hoặc hủy thấy biên bản đã khóa (409), hoặc khóa thấy hợp đồng không còn "đã báo
+     * trả" (409); không bao giờ còn biên bản trả phòng đã khóa trên hợp đồng đã hủy báo trả.
      */
     @Transactional
     public HandoverResponse lock(UUID id, HandoverLockRequest request) {
-        Handover handover = load(id);
+        Handover handover = handovers.findForUpdate(id).orElseThrow(HandoverService::notFound);
         requireVersion(handover, request.version());
         requireDraft(handover);
         boolean hasNote = request.lockNote() != null && !request.lockNote().isBlank();
@@ -148,16 +154,20 @@ public class HandoverService {
                     "Cần chữ ký của khách hoặc ghi chú khóa (ví dụ: khách không ký)");
         }
         if (handover.getKind() == HandoverKind.CHECK_OUT && handover.getParentId() == null) {
-            requireAllMoveOutReadings(handover);
+            Contract contract = contracts.findForUpdate(handover.getContractId()).orElseThrow(() ->
+                    new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+            if (contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
+                throw new DomainException(HttpStatus.CONFLICT, MoveOutService.CONTRACT_NOT_NOTICE_GIVEN,
+                        "Chỉ khóa biên bản trả phòng khi hợp đồng đang ở trạng thái đã báo trả phòng");
+            }
+            requireAllMoveOutReadings(contract);
         }
         handover.lock(request.lockNote(), Instant.now(clock), CurrentUser.id());
         handovers.flush();
         return respond(handover);
     }
 
-    private void requireAllMoveOutReadings(Handover handover) {
-        Contract contract = contracts.findById(handover.getContractId()).orElseThrow(() -> new DomainException(
-                HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+    private void requireAllMoveOutReadings(Contract contract) {
         List<Meter> missing = meters.metersMissingMoveOut(contract.getId(), contract.getUnitId());
         if (!missing.isEmpty()) {
             throw new DomainException(HttpStatus.CONFLICT, HANDOVER_INCOMPLETE,
@@ -200,7 +210,7 @@ public class HandoverService {
                             handover.getPerformedOn(), request.readings());
         } catch (DataIntegrityViolationException e) {
             // Chỗ dựa cuối nếu hai lần ghi vẫn gặp nhau: ràng buộc duy nhất của lần đọc trả phòng.
-            if (Constraints.is(e, "meter_reading_move_out_uq")) {
+            if (Constraints.is(e, Constraints.METER_READING_MOVE_OUT)) {
                 throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                         Problems.concurrentUpdate().getDetail());
             }

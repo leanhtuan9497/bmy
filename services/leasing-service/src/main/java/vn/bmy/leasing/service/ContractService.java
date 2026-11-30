@@ -607,14 +607,14 @@ public class ContractService {
      * đồng đang chạy đi qua đây (kể cả báo trả phòng, {@link MoveOutService}), nên chúng chạy lần lượt với nhau và với
      * kích hoạt.
      */
-    Contract lockForChange(UUID id, long version) {
+    public Contract lockForChange(UUID id, long version) {
         Contract contract = repository.findForUpdate(id).orElseThrow(
                 () -> new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
         requireVersion(contract, version);
         return contract;
     }
 
-    static void requireActive(Contract contract) {
+    public static void requireActive(Contract contract) {
         if (contract.getStatus() != ContractStatus.ACTIVE) {
             throw new DomainException(HttpStatus.CONFLICT, CONTRACT_NOT_ACTIVE,
                     "Chỉ làm được trên hợp đồng đang có hiệu lực");
@@ -633,13 +633,13 @@ public class ContractService {
      * Gia hạn, rút ngắn, báo trả phòng: khóa như kích hoạt, dòng hợp đồng (đã khóa ở {@link #lockForChange}) rồi dòng
      * bản sao phòng (chạy lần lượt với kích hoạt trên cùng phòng), rồi khóa cơ sở (không đan xen với chốt kỳ; việc 10).
      */
-    void lockUnitAndProperty(Contract contract) {
+    public void lockUnitAndProperty(Contract contract) {
         units.findByIdForUpdate(contract.getUnitId());
         propertyLock.acquire(contract.getPropertyId());
     }
 
     /** Tự tính lại bản tính chưa phát hành sau thay đổi đã ghi (Q-30); cùng giao dịch, lỗi thì hủy cả thay đổi. */
-    Change recalculate(Contract contract) {
+    public Change recalculate(Contract contract) {
         return new Change(contract, recalculation.recalculateUnissued(contract, null));
     }
 
@@ -658,7 +658,7 @@ public class ContractService {
     }
 
     /** Dòng lịch của hợp đồng đang chạy (luôn có từ lúc kích hoạt). */
-    Occupancy occupancyOf(Contract contract) {
+    public Occupancy occupancyOf(Contract contract) {
         return occupancies.findBySourceId(contract.getId()).orElseThrow(() ->
                 new IllegalStateException("Hợp đồng đang chạy không có dòng lịch: " + contract.getId()));
     }
@@ -667,7 +667,7 @@ public class ContractService {
      * Flush sau khi đổi dòng lịch: chồng ngày do ràng buộc {@code occupancy_no_overlap} quyết, vi phạm thành 409
      * {@code OCCUPANCY_OVERLAP} và cả giao dịch hủy.
      */
-    void flushOccupancy() {
+    public void flushOccupancy() {
         try {
             repository.flush();
         } catch (DataIntegrityViolationException e) {
@@ -676,7 +676,7 @@ public class ContractService {
     }
 
     /** Ghi một thay đổi đã áp vào {@code contract} và phát đúng một {@code ContractUpserted} (phiên bản +1). */
-    Contract commit(Contract contract, boolean ownChanged) {
+    public Contract commit(Contract contract, boolean ownChanged) {
         bumpVersionIfRowClean(contract, ownChanged);
         repository.flush();
         events.publish(contract);

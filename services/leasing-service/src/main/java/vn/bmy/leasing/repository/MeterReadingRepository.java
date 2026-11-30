@@ -1,6 +1,5 @@
 package vn.bmy.leasing.repository;
 
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -105,17 +104,17 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
             @Param("meterId") UUID meterId, Limit limit);
 
     /**
-     * Kỳ (dạng {@code 2026-12}) của các kỳ <b>đang mở</b> có lần đọc của hợp đồng với ngày đọc không sau {@code date},
-     * theo kỳ (điều kiện chặn {@code OPEN_PERIOD_HAS_READING} của quyết toán).
+     * Kỳ (dạng {@code 2026-12}) của các kỳ <b>đang mở</b> có lần đọc của hợp đồng, bất kể ngày đọc, theo kỳ (điều kiện
+     * chặn {@code OPEN_PERIOD_HAS_READING} của quyết toán; đợt sửa sau rà soát toàn nhánh 2d: lần đọc sau ngày ra cũng
+     * chặn, vì khi kỳ đó chốt, tính lại quyết toán sẽ đếm nó).
      */
     @Query("""
             select distinct p.periodMonth from MeterReading r, BillingPeriod p
             where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
-              and r.contractId = :contractId and r.readingDate <= :date
+              and r.contractId = :contractId
               and p.status = vn.bmy.leasing.entity.PeriodStatus.OPEN
             order by p.periodMonth""")
-    List<String> findOpenPeriodMonthsWithReadingNotAfter(@Param("contractId") UUID contractId,
-            @Param("date") LocalDate date);
+    List<String> findOpenPeriodMonthsWithReading(@Param("contractId") UUID contractId);
 
     /**
      * Kỳ (dạng {@code 2026-12}) của lần đọc kỳ kế tiếp sau kỳ {@code periodMonth} của cùng hợp đồng trên cùng đồng hồ:

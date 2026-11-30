@@ -382,7 +382,7 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 | `UNAUTHENTICATED` | 401 | thiếu mã đăng nhập; mã sai, hết hạn, sai issuer; hoặc khách chưa đăng nhập gọi phương thức có `@PreAuthorize` |
 | `FORBIDDEN` | 403 | đã đăng nhập nhưng không đủ vai trò (kể cả mã không có `ADMIN`/`STAFF` gọi bất kỳ đường nào ngoài `/public/**`, health và đường được mở rõ) |
 | `NOT_FOUND` | 404 | không có đường dẫn |
-| `CONCURRENT_UPDATE` | 409 | hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan, `@Version`); người đến sau nhận mã này, `detail` "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại." |
+| `CONCURRENT_UPDATE` | 409 | hai người sửa cùng một bản ghi cùng lúc (khóa lạc quan, `@Version`; hay khóa bi quan thất bại: khóa chết, hết chờ khóa); người đến sau nhận mã này, `detail` "Dữ liệu vừa được người khác sửa. Vui lòng tải lại rồi thử lại." |
 | `FILE_KIND_UNKNOWN`, `FILE_TYPE_NOT_ALLOWED`, `FILE_SIZE_INVALID`, `FILE_TOO_LARGE` | 400 | `UploadPolicy.check` từ chối tệp xin tải lên (xem "Lưu tệp") |
 | `METHOD_NOT_ALLOWED` | 405 | đường dẫn không nhận phương thức HTTP này |
 | `NOT_ACCEPTABLE` | 406 | không trả được kiểu nội dung trong `Accept` |
@@ -399,6 +399,8 @@ Hằng số trong `Problems`. Mã của từng dịch vụ (ví dụ `OWNER_NOT_
 ### Xung đột ghi (409 `CONCURRENT_UPDATE`)
 
 `ConcurrencyHandler` đổi `OptimisticLockingFailureException` (lỗi qua repository Spring Data) thành 409 `CONCURRENT_UPDATE`; `JpaOptimisticLockHandler` làm cùng việc cho `jakarta.persistence.OptimisticLockException` (lỗi của `EntityManager` gọi trực tiếp, như `lock()` ép tăng phiên bản). Cả hai là `@RestControllerAdvice` với `@Order(HIGHEST_PRECEDENCE)`, vì `ProblemHandler` bắt mọi `Exception` thành 500. `instance` là đường dẫn yêu cầu. `JpaOptimisticLockHandler` chỉ đăng ký khi có lớp JPA (`@ConditionalOnClass`), vì JPA là phụ thuộc `optional` của thư viện. Dịch vụ không cần viết handler riêng.
+
+Từ đợt sửa sau rà soát toàn nhánh kế hoạch 2d, `ConcurrencyHandler` cũng đổi `PessimisticLockingFailureException` (gồm lớp con `CannotAcquireLockException`: PostgreSQL phát hiện khóa chết `40P01` hay hết chờ khóa, đã hủy giao dịch của yêu cầu này) thành cùng 409 `CONCURRENT_UPDATE`, thay vì 500: không có gì được ghi, người dùng tải lại rồi thử lại. Handler ghi một dòng `WARN` chỉ có tên lớp ngoại lệ, phương thức và đường dẫn (không câu SQL, không tham số), vì khóa chết là dấu hiệu hai đường lấy khóa ngược chiều nhau. Ví dụ đã biết: cửa sổ hẹp của `linkMeterPhoto` ở leasing-service (`leasing-service.md`, mục "Ảnh đồng hồ").
 
 ### Đường `/error`
 
@@ -637,7 +639,7 @@ class OwnerApiTest extends IntegrationTestBase {
 - `SecurityIntegrationTest` (21 test): 401 không mã, STAFF đọc được, STAFF không sửa cấu hình, ADMIN sửa được, `/public/**` và `/actuator/health` không cần mã, `DomainException` thành problem+json, thân problem+json của 401/403, mã sai dạng, khách gọi phương thức có `@PreAuthorize`, `CurrentUser`, `/actuator/info` cần mã; chặn mặc định: `OWNER_VIEWER`, `TENANT`, mã không vai trò bị 403 `FORBIDDEN` trên `/v1/ping`; `/v1/owner-view/ping` (mở bằng bean `BmyAuthorizationRules` của ứng dụng thử) cho `OWNER_VIEWER`, chặn `STAFF`; ngoài `/v1/**` cũng chặn mặc định (`/v2/ping`, `/actuator/info`: `TENANT` và mã không vai trò bị 403; `STAFF` 200 trên `/v2/ping`); biên của bộ khớp: `TENANT` gọi `/v1` và `/v1/ping/` bị 403.
 - `AuthUnavailableIntegrationTest` (4 test): `jwk-set-uri` trỏ tới một cổng vừa mở rồi đóng; mã `ADMIN` ký đúng nhận 503 `AUTH_UNAVAILABLE` problem+json có `instance`; không mã vẫn 401; mã sai dạng vẫn 401; log một dòng `WARN` kết thúc bằng `nguyên nhân gốc=java.net.ConnectException`, không stack trace.
 - `ProblemHandlerIntegrationTest` (9 test): `VALIDATION_FAILED` cho thân và tham số, tiếng Việt đi về nguyên vẹn, `MALFORMED_REQUEST` cho JSON hỏng và sai kiểu, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL_ERROR` không lộ chi tiết; log của lỗi 500 có tên lớp và vết gọi nhưng không có thông điệp ngoại lệ.
-- `ConcurrencyHandlerIntegrationTest` (2 test): `OptimisticLockingFailureException` và `jakarta.persistence.OptimisticLockException` đều thành 409 `CONCURRENT_UPDATE` có `detail` và `instance`.
+- `ConcurrencyHandlerIntegrationTest` (4 test): `OptimisticLockingFailureException`, `jakarta.persistence.OptimisticLockException`, `CannotAcquireLockException` (khóa chết) và `PessimisticLockingFailureException` đều thành 409 `CONCURRENT_UPDATE` có `detail` và `instance` (hai đường thử `/v1/deadlock`, `/v1/pessimistic-lock` của `TestApplication`).
 - `ErrorPathIntegrationTest` (3 test, máy chủ thật `RANDOM_PORT`, `HttpClient`): `response.sendError(418)` thành problem+json `HTTP_418` với `instance` là đường dẫn gốc; 503 thành `SERVICE_UNAVAILABLE` có `detail` tiếng Việt; gọi thẳng `GET /error` không đăng nhập thì 401 `UNAUTHENTICATED`.
 - `SecurityAutoConfigurationTest` (4 test, không container): khởi động với hai địa chỉ mà không gọi chúng; thiếu `issuer-uri` hay `jwk-set-uri` thì không khởi động, lỗi nêu tên biến; không bật trong ứng dụng phản ứng.
 - `KeycloakRoleConverterTest` (4 test), `CurrentUserTest` (4 test), `SafeExceptionsTest` (4 test: chuỗi tên lớp không có thông điệp, kèm `SQLState`; bản che giữ vết gọi; có tên ràng buộc mà không có thông điệp; chuỗi nguyên nhân vòng vẫn dừng).

@@ -32,7 +32,14 @@ OWNER_NAME="Chủ nhà thử nghiệm"
 RUN_ID="$(date +%Y%m%d%H%M%S)-$$"
 QUEUE="bmy-smoke-$RUN_ID"
 
-fail() { echo "SAI: $*" >&2; exit 1; }
+fail() {
+    echo "SAI: $*" >&2
+    # Các bước từ 14 so ngày với TODAY chốt một lần lúc đầu: lỗi sau nửa đêm giờ Việt Nam có thể chỉ do đổi ngày.
+    if [ -n "${TODAY:-}" ] && [ "$(date -u -d '+7 hours' +%Y-%m-%d)" != "$TODAY" ]; then
+        echo "   (lần chạy đã qua nửa đêm giờ Việt Nam: bắt đầu ngày $TODAY; chạy lại smoke.sh)" >&2
+    fi
+    exit 1
+}
 step() { echo "== $*"; }
 
 command -v curl >/dev/null 2>&1 || fail "cần curl"
@@ -781,7 +788,7 @@ while :; do
     if [ "$SECONDS" -ge "$deadline" ]; then
         echo "   hàng đợi lỗi leasing.finance-invoice.dlq: $(dlq_depth leasing.finance-invoice.dlq) tin" >&2
         echo "   log của leasing-service về tin của Tài chính:" >&2
-        compose logs --no-color --tail 300 leasing-service 2>&1 | { grep -E "cọc|finance-invoice|$CONTRACT3_ID" || true; } | tail -n 20 >&2
+        compose logs --no-color --tail 300 leasing-service 2>&1 | { grep -E "cọc|finance-invoice|$CONTRACT3_ID" || true; } | tail -n 20 >&2 || true
         fail "bước 28: sau ${WAIT_SECONDS}s hợp đồng vẫn $(json_string status), mong ENDED"
     fi
     sleep 0.5
@@ -799,5 +806,8 @@ while :; do
 done
 expect_status 200 "bước 28 (ngừng dùng phòng P.102 sau khi hợp đồng kết thúc)"
 body | tr -d ' ' | grep -qF '"active":false' || fail "bước 28: phòng P.102 phải ngừng dùng: $(body)"
+
+# Mọi bước so ngày với TODAY chốt lúc đầu; qua nửa đêm giữa chừng thì kết quả không chắc: chạy lại.
+[ "$(vn_today)" = "$TODAY" ] || fail "lần chạy bắt đầu ngày $TODAY nhưng kết thúc ngày $(vn_today) (giờ Việt Nam): chạy lại smoke.sh"
 
 echo "OK"

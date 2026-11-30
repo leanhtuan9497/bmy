@@ -1301,9 +1301,47 @@ Rà soát `b75769c`: hai Important và vài minor. Phán quyết kèm theo: dòn
 
 **Khác brief:** brief ghi "`CLAUDE.md`: 2d xong"; theo lời người điều phối, `CLAUDE.md` chỉ ghi 2d đã xây trên nhánh `ke-hoach-2d` và chờ rà soát cuối, gộp.
 
+## Kế hoạch 2d, đợt sửa sau rà soát toàn nhánh (2026-11-30)
+
+Rà soát cả nhánh `ke-hoach-2d` (982cc62..7fd4f9a) không thấy lỗi nghiêm trọng, nêu bốn điểm quan trọng (I1 đến I4) và các minor. Đợt này sửa I1 đến I4 và các minor nhỏ; phần để lại ghi ở "Kế hoạch 2d, còn treo".
+
+- **I1, phán quyết R10 (hủy báo trả bỏ lại biên bản và chỉ số trả phòng).** Trước đây lần báo trả sau dùng lại chỉ số cũ, hoặc kẹt hẳn: chỉ số cũ thấp hơn chỉ số kỳ mới (`READING_ORDER_INVALID`), biên bản cũ đã khóa nên không sửa được, biên bản chính thứ hai thì `HANDOVER_EXISTS`. Nay:
+  - `MoveOutService.cancelNotice` trả 409 `NOTICE_HAS_LOCKED_HANDOVER` (mã mới; `HANDOVER_LOCKED` nói về sửa biên bản, không hợp nghĩa) khi biên bản trả phòng chính đã khóa. Nó giữ dòng hợp đồng nên đọc trạng thái biên bản bằng truy vấn giá trị không khóa (`HandoverRepository.findMainStatus`).
+  - `HandoverService.lock` khóa dòng biên bản (`findForUpdate`) rồi, với biên bản chính trả phòng, dòng hợp đồng (`findForUpdate`, lần nạp đầu) và đòi `NOTICE_GIVEN` (409 `CONTRACT_NOT_NOTICE_GIVEN`). Hai đường gặp nhau ở dòng hợp đồng, nên không thể còn biên bản trả phòng đã khóa trên hợp đồng đã hủy báo trả. Nhận phòng và phụ lục khóa như cũ.
+  - Hủy được thì `MeterService.removeMoveOutReadings` bỏ mọi lần đọc `MOVE_OUT` của hợp đồng và ảnh của chúng (tệp rồi lần đọc), sau bước tính lại. Biên bản trả phòng nháp giữ nguyên để lần báo trả sau dùng lại (sửa ngày lập, nhập lại chỉ số).
+- **I2, phán quyết R11.** Xem trước quyết toán có thêm `warnings[]` (cùng dạng `blockers[]`, không chặn chốt) với `PERIOD_RECEIVABLE_NEEDS_RECALC`, nêu tháng của các bản tính kỳ bị đánh dấu cần tính lại (`ReceivableRepository.periodMonthsNeedingRecalc`). Chủ dự án quyết có thành điều kiện chặn không.
+- **I3.** `OPEN_PERIOD_HAS_READING` chặn với **mọi** lần đọc của hợp đồng ở kỳ đang mở, bỏ điều kiện "ngày đọc không sau X" (`findOpenPeriodMonthsWithReadingNotAfter` thành `findOpenPeriodMonthsWithReading`). Lần đọc sau X lọt qua thì khi kỳ đó chốt, tính lại quyết toán đếm nó thêm một lần.
+- **I4.** `libs/common` `ConcurrencyHandler` đổi `PessimisticLockingFailureException` (gồm `CannotAcquireLockException`: khóa chết, hết chờ khóa) thành 409 `CONCURRENT_UPDATE` thay vì 500, kèm một dòng `WARN` không có SQL.
+- **Minor:**
+  - Các hàm của `ContractService` mà `MoveOutService` gọi nay `public` (trước là mức gói, qua proxy CGLIB).
+  - Sửa Javadoc mồ côi ở `FileService` (`lockForRemoval`, `deleteQuietly`).
+  - Tên ràng buộc `meter_reading_move_out_uq`, `handover_main_uq` vào `exception.Constraints` (`METER_READING_MOVE_OUT`, `HANDOVER_MAIN`).
+  - `requireAllMoveOutReadings` dùng hợp đồng đã khóa, bỏ `findById` thừa.
+  - Ghi giới hạn độ dài trường của biên bản vào `leasing-service.md`.
+  - `man-hinh/13`: khoản phát sinh chỉ thêm được khi hợp đồng `ACTIVE`, sau khi báo trả dùng dòng điều chỉnh; thêm câu hỏi cho chủ dự án.
+  - `smoke.sh`: `|| true` sau `compose logs` ở đường lỗi của bước 28, để luôn in "SAI: bước 28"; cuối lần chạy so ngày Việt Nam với ngày chốt lúc đầu, khác thì báo "chạy lại" (và mọi lỗi sau nửa đêm có thêm dòng nhắc đó).
+  - Sửa câu cũ "vẫn bỏ qua quyết toán" ở mục tính lại quyết toán của `leasing-service.md`.
+
+**Test (viết trước, đã chạy đỏ):**
+- `libs/common` `ConcurrencyHandlerIntegrationTest` thêm `deadlockIs409`, `pessimisticLockFailureIs409` (đỏ: 500).
+- `SettlementCloseApiTest` thêm 5 test, đỏ trước khi sửa:
+  - `cancelNoticeClearsMoveOutReadingsAndReNoticeStartsClean`: hủy, kỳ 12 chốt với 5.500, 420, báo trả lại, thiếu chỉ số chứ không phải chỉ số cũ, nhập lại 5.520, 421 trên biên bản cũ, khóa, đoạn cuối 5.500 → 5.520 và 420 → 421, chốt được.
+  - `cancelNoticeWithLockedCheckOutHandoverIs409`: không đổi gì, không sự kiện.
+  - `lockingCheckOutHandoverRequiresNoticeGiven`: nhận phòng vẫn khóa được.
+  - `lockingCheckOutWaitsForContractRowAndSeesCancelledNotice`: kết nối riêng giữ dòng hợp đồng và đưa về `ACTIVE`; khóa biên bản phải chờ, rồi 409.
+  - `openPeriodReadingAfterMoveOutBlocksUntilThePeriodCloses`: kỳ 11 mở có lần đọc 25/11, X = 10/11. Chặn; chốt kỳ 11 (bỏ qua hợp đồng); chốt quyết toán được; quản trị tính lại ngay: `calcNo` 1, cùng tổng, không sự kiện.
+- `SettlementCloseApiTest`, sửa test cũ:
+  - `checkOutReadingsAfterNoticeCancelAre409` nay kiểm lần đọc trả phòng đã bị bỏ.
+  - `cancellingNoticeDeletesManualLines` dùng biên bản nháp.
+- `SettlementPreviewApiTest`: `openPeriodReadingBlocksOnlyUpToMoveOutDate` thành `anyOpenPeriodReadingOfTheContractBlocks` (X + 1 nay chặn); `warnings` rỗng ở `previewOfP201` và ở quyết toán đã chốt.
+- `PeriodCloseNoticeApiTest.settlementPreviewWarnsAboutPeriodReceivableNeedingRecalc`: kỳ 11 phát hành với phí 300.000, báo trả ra 28/11; cảnh báo nêu 11/2026, không có điều kiện chặn mới.
+- `HandoverFilesApiTest.cancellingNoticeDeletesMoveOutReadingAndItsPhoto`: MinIO thật; ảnh đồng hồ của lần đọc trả phòng mất cả bản ghi lẫn tệp trên kho.
+
+**Cách kiểm:** `./mvnw -B clean verify` toàn kho xanh (5:23 phút): libs/events 13, libs/common 138 (136 + 2), property-service 91, leasing-service 536 (529 + 7), gateway 37. Dựng ảnh và cả cụm với tên dự án riêng (`docker compose -p bmy2dfix -f infra/docker-compose.yml up -d --build --wait`), `BMY_COMPOSE='docker compose -p bmy2dfix -f infra/docker-compose.yml' bash infra/smoke.sh` in `OK` qua bước 28, rồi `down -v`.
+
 ## Kế hoạch 2d, còn treo (2026-11-30)
 
-Gom từ sổ theo dõi của người điều phối (từng việc, phán quyết R1 đến R9, các lượt rà soát) và mục "Còn treo" của từng việc. Không mục nào được chủ dự án duyệt; chỉ ghi sự thật.
+Gom từ sổ theo dõi của người điều phối (từng việc, phán quyết R1 đến R11, các lượt rà soát kể cả rà soát toàn nhánh) và mục "Còn treo" của từng việc; đợt sửa sau rà soát toàn nhánh đã bỏ các mục nó sửa. Không mục nào được chủ dự án duyệt; chỉ ghi sự thật.
 
 ### Phán quyết của người điều phối (mặc định của nhóm xây, chủ dự án chưa duyệt)
 - **R1:** khóa biên bản ở việc 3 chỉ nhận ghi chú; việc 4 thêm "có chữ ký" làm cách thứ hai.
@@ -1323,9 +1361,14 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - **R9:** tin `DepositSettled` đến sớm hay lạ (hợp đồng không có, hay không ở `DEPOSIT_PENDING`) bị bỏ qua kèm `WARN`, không vào hàng đợi lỗi.
   - Chủ dự án có thể muốn hàng đợi lỗi cho `NOTICE_GIVEN` hay hợp đồng chưa có.
   - **Yêu cầu cho kế hoạch 3:** "phát lại toàn bộ" của Tài chính phải phát lại `DepositSettled` cho mọi cọc đã xử lý.
+- **R10** (đợt sửa sau rà soát toàn nhánh): biên bản trả phòng chính đã khóa thì không hủy được báo trả (409 `NOTICE_HAS_LOCKED_HANDOVER`); khóa biên bản trả phòng chính đòi hợp đồng `NOTICE_GIVEN`; hủy được thì bỏ mọi lần đọc trả phòng và ảnh của chúng, biên bản trả phòng nháp được giữ để dùng lại.
+- **R11** (đợt sửa sau rà soát toàn nhánh): bản tính kỳ bị đánh dấu cần tính lại không chặn chốt quyết toán; xem trước chỉ cảnh báo `PERIOD_RECEIVABLE_NEEDS_RECALC` trong `warnings[]`.
 
 ### Câu hỏi cho chủ dự án
-- Các điều kiện chặn thêm ngoài Q-29 là đề xuất của nhóm xây: `MOVE_OUT_READING_MISSING`, `OPEN_PERIOD_HAS_READING` (việc 6), `READING_ORDER_INVALID`, `RATE_MISSING_AT_MOVE_OUT`, `READING_CHAIN_BROKEN` (việc 7).
+- Các điều kiện chặn thêm ngoài Q-29 là đề xuất của nhóm xây: `MOVE_OUT_READING_MISSING`, `OPEN_PERIOD_HAS_READING` (việc 6; từ đợt sửa sau rà soát toàn nhánh chặn với mọi lần đọc của hợp đồng ở kỳ mở, bất kể ngày đọc), `READING_ORDER_INVALID`, `RATE_MISSING_AT_MOVE_OUT`, `READING_CHAIN_BROKEN` (việc 7).
+- **R11:** cảnh báo `PERIOD_RECEIVABLE_NEEDS_RECALC` (hóa đơn kỳ đã phát hành cần tính lại, ví dụ phí tháng 11 trọn 300.000 mà ra 28/11 thì đúng là 280.000) có nên thành điều kiện chặn chốt quyết toán không. Hiện chỉ cảnh báo; nếu không ai xử lý, khách bị thu thừa phần phí sau ngày ra.
+- **R10:** khách đã ký biên bản trả phòng rồi đổi ý ở lại: hiện phải chốt quyết toán rồi làm hợp đồng mới. Chủ dự án có muốn một đường "mở lại biên bản" cho quản trị không.
+- Khoản phát sinh chỉ thêm được khi hợp đồng `ACTIVE`; sau khi báo trả, khoản mới phải nhập thành dòng điều chỉnh của quyết toán (`man-hinh/13`). Có cần cho thêm khoản phát sinh trên hợp đồng đã báo trả không.
 - Khoản phát sinh quyết toán đã thu được đánh dấu `settlement_receivable_id` (việc 7) và không sửa, xóa được nữa.
 - Bản tính kỳ bị Tài chính hủy (`VOIDED`) vẫn tính là "chưa phát hành" cho điều kiện `PERIOD_RECEIVABLE_NOT_ISSUED`. Để chủ dự án hoặc kế hoạch 3 quyết.
 - Dòng nhập tay sau khi chốt: theo brief, quản trị sửa được rồi tính lại; nhân viên 403. Tính lại giống hệt thì `calcNo` giữ (Q-30).
@@ -1334,7 +1377,7 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - Cảnh báo khi kết thúc (việc 9): ngày xử lý cọc trước ngày ra hay sau hôm nay, và quyết toán còn cần tính lại, chỉ ghi log; hợp đồng vẫn kết thúc.
 
 ### Sự kiện, dữ liệu và kế hoạch sau
-- `ContractUpserted` chưa mang `endedOn`. Cần thêm trước khi có maintenance-service (link báo sự cố hết hạn 30 ngày sau kết thúc).
+- `ContractUpserted` chưa mang `endedOn` và `noticeGivenOn`. Cần `endedOn` trước khi có maintenance-service (link báo sự cố hết hạn 30 ngày sau kết thúc); `noticeGivenOn` cho bên nào cần đối chiếu ngày báo (Thông báo, báo cáo).
 - `ended_on` giữ ngày của tin `DepositSettled` đầu tiên. Nếu kế hoạch 3 cho ghi đảo việc xử lý cọc, cần quy tắc cho ngày này.
 - Nhập dữ liệu cũ (2e):
   - phải ghi `ended_on` cho hợp đồng `ENDED`, vì `contract_ended_on_ck` chặt hai chiều;
@@ -1344,8 +1387,7 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - Cửa sổ "nhập chỉ số kỳ mở song song với chốt quyết toán" của việc 7 đã đóng ở vòng sửa 1: chốt khóa các dòng kỳ đang mở.
 
 ### Ứng viên sửa (FIX-CANDIDATE) và minor để lại
-- **Việc 1:** `MoveOutService` gọi các hàm gói của `ContractService` qua proxy CGLIB. Cách này chỉ chạy được khi cùng gói và cùng classloader; nên mở `public` hoặc tách một bean cộng tác (FIX-CANDIDATE).
-  - Phép kiểm "có đổi" viết hai nơi.
+- **Việc 1:** phép kiểm "có đổi" viết hai nơi. (Hàm gói của `ContractService` gọi qua proxy: đã sửa ở đợt sửa sau rà soát toàn nhánh.)
 - **Việc 2:**
   - Kỳ đã chốt dựng lại phòng thiếu hay cũ theo hợp đồng hôm nay (chỉ hiển thị).
   - Lần đọc cũ bị ghi đè còn giữ ảnh của khách trước.
@@ -1354,18 +1396,15 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - **Việc 3:**
   - N+1 khi đọc hạng mục và phụ lục.
   - Chưa có test sửa biên bản đồng thời.
-  - Giới hạn độ dài trường (khu vực 100, tình trạng và ghi chú 500) chưa ghi ở tài liệu.
   - Database không đóng băng biên bản `LOCKED` trước SQL trực tiếp.
 - **Việc 4 (FIX-CANDIDATE):**
-  - `linkMeterPhoto` có cửa sổ khóa chéo, trả 500 thay vì 409 (nên ánh xạ `CannotAcquireLockException`/`PessimisticLockingFailureException` sang 409 `CONCURRENT_UPDATE`).
-  - Javadoc mồ côi ở `FileService` (`deleteQuietly`/`lockForRemoval`).
   - `ReadingService` không so lần đọc kỳ với lần đọc trả phòng đã có.
+  - Cửa sổ khóa chéo của `linkMeterPhoto` vẫn còn (rất hẹp), nhưng nay trả 409 `CONCURRENT_UPDATE` thay vì 500 (đợt sửa sau rà soát toàn nhánh).
   - Phần lệch ghi của "PUT nhận phòng" với "PUT chỉ số trả phòng" đã sửa ở việc 7.
 - **Việc 4, minor khác:**
   - Ngày đọc của biên bản không theo khi đổi `performed_on`.
   - Chỉ số nhận phòng vẫn sửa được qua `PUT` của hợp đồng sau khi biên bản nhận phòng đã khóa.
   - Thiếu test cổng "đã phát hành" qua đường biên bản.
-  - `findById` thừa trong `requireAllMoveOutReadings`.
   - Test `signatureReplaceRacingWithDeleteOfPreviousNeverDeadlocks` không bắt được lỗi cũ, chỉ giữ như phép kiểm bất biến.
 - **Việc 5:** `PeriodCalculator.rentLine` trùng `FirstInvoiceCalculator.rentLine`; `totalVnd` cộng thường thay vì `addExact` ở `PeriodCalculator`.
 - **Việc 6:**
@@ -1380,6 +1419,12 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - **Việc 8:**
   - Tin `DepositSettled` không so `aggregateVersion` (vì `ENDED` là trạng thái cuối).
   - `contract_ended_on_ck` chặt hai chiều; nới một chiều nếu cần.
+
+### Rà soát toàn nhánh 2d (để lại, không sửa ở đợt sửa)
+- **Quyết toán bị đánh dấu thừa:** `RecalculationService.settlementCovering` gom mốc đoạn cuối theo tháng (`finalSegmentBaselineMonths`) rồi áp cho mọi dữ liệu của tháng đó, kể cả khoản phát sinh và lần đọc của đồng hồ khác; nên khóa mốc theo đồng hồ và chỉ áp cho lần đọc. Hậu quả: quyết toán bị đánh dấu "cần tính lại" khi không cần, và nhân viên bị 403 với dữ liệu quyết toán không dùng (an toàn nhưng phiền).
+- **Tương tác với R8:** quyết toán bị đánh dấu cần tính lại mà Tài chính đã xử lý cọc xong thì hợp đồng vẫn `ENDED` (chỉ `WARN`), và sau `ENDED` không tính lại được nữa; số chênh phải xử lý ở Tài chính (ghi đảo, kế hoạch 3).
+- **`ContractUpserted` thiếu `endedOn` và `noticeGivenOn`** (mục "Sự kiện, dữ liệu và kế hoạch sau").
+- Các minor M2, M3, M4, M5, M7, M9 của lượt rà soát toàn nhánh (báo cáo rà soát của người điều phối) để lại cho sau; các mục đã sửa trong đợt này: M1 (cách nói khoản phát sinh ở `man-hinh/13`), M6 và M8 (`smoke.sh`), M10 (tên ràng buộc vào `Constraints`).
 
 ### Để lại có chủ ý (theo kế hoạch 2d)
 - 2e: nhập hợp đồng và chỉ số mở đầu.

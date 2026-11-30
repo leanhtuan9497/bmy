@@ -137,4 +137,15 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
              where contract_id = :contractId and kind = 'PERIOD' and not voided
                and not coalesce(invoice_status = 'ISSUED' and issued_calc_no = calc_no, false)""", nativeQuery = true)
     long countUnissuedPeriodReceivables(@Param("contractId") UUID contractId);
+
+    /**
+     * Kỳ (dạng {@code 2026-11}) của các bản tính {@code PERIOD} của hợp đồng đang bị đánh dấu cần tính lại, theo kỳ
+     * (cảnh báo {@code PERIOD_RECEIVABLE_NEEDS_RECALC} của xem trước quyết toán, phán quyết R11). Câu lệnh gốc như
+     * {@link #countUnissuedPeriodReceivables}.
+     */
+    @Query(value = """
+            select p.period_month from receivable r join billing_period p on p.id = r.period_id
+             where r.contract_id = :contractId and r.kind = 'PERIOD' and r.needs_recalc
+             order by p.period_month""", nativeQuery = true)
+    List<String> periodMonthsNeedingRecalc(@Param("contractId") UUID contractId);
 }

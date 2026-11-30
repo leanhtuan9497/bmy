@@ -1424,7 +1424,13 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - **Quyết toán bị đánh dấu thừa:** `RecalculationService.settlementCovering` gom mốc đoạn cuối theo tháng (`finalSegmentBaselineMonths`) rồi áp cho mọi dữ liệu của tháng đó, kể cả khoản phát sinh và lần đọc của đồng hồ khác; nên khóa mốc theo đồng hồ và chỉ áp cho lần đọc. Hậu quả: quyết toán bị đánh dấu "cần tính lại" khi không cần, và nhân viên bị 403 với dữ liệu quyết toán không dùng (an toàn nhưng phiền).
 - **Tương tác với R8:** quyết toán bị đánh dấu cần tính lại mà Tài chính đã xử lý cọc xong thì hợp đồng vẫn `ENDED` (chỉ `WARN`), và sau `ENDED` không tính lại được nữa; số chênh phải xử lý ở Tài chính (ghi đảo, kế hoạch 3).
 - **`ContractUpserted` thiếu `endedOn` và `noticeGivenOn`** (mục "Sự kiện, dữ liệu và kế hoạch sau").
-- Các minor M2, M3, M4, M5, M7, M9 của lượt rà soát toàn nhánh (báo cáo rà soát của người điều phối) để lại cho sau; các mục đã sửa trong đợt này: M1 (cách nói khoản phát sinh ở `man-hinh/13`), M6 và M8 (`smoke.sh`), M10 (tên ràng buộc vào `Constraints`).
+- Các điểm nhỏ của lượt rà soát toàn nhánh để lại cho sau (đã sửa trong đợt này: M1 cách nói khoản phát sinh ở `man-hinh/13`, M6 và M8 ở `smoke.sh`, M10 tên ràng buộc vào `Constraints`):
+  - **M2.** `OneOffChargeService.add` đọc trạng thái `ACTIVE` của hợp đồng mà không khóa. Nếu báo trả và chốt quyết toán cùng xong giữa lúc đọc và lúc lấy khóa chia sẻ của kỳ, khoản phát sinh rơi vào hợp đồng `DEPOSIT_PENDING` và không bao giờ được tính. Khe rất hẹp; cách sửa là đọc lại trạng thái sau khi có khóa kỳ.
+  - **M3.** Một đoạn chỉ số của kỳ bị bỏ qua vì không có giá áp dụng tại ngày đọc (`PeriodInputAssembler.usagesOf`) làm đoạn sau đứt chuỗi; màn xem trước báo `READING_CHAIN_BROKEN` và bảo sửa chỉ số, trong khi nguyên nhân là thiếu giá. Suy ra từ đọc mã, chưa có test.
+  - **M4.** Đồng hồ thêm vào phòng sau khi biên bản trả phòng đã khóa làm quyết toán báo `MOVE_OUT_READING_MISSING` mà không còn đường nhập chỉ số; lối ra duy nhất là ngừng dùng đồng hồ đó.
+  - **M5.** `smoke.sh` chưa từng chạy thật vào ngày 1 đến 20 của tháng. Những ngày đó chỉ số nhận phòng, chỉ số kỳ, chỉ số trả phòng và ngày trả rơi cùng một ngày; đọc mã thì kịch bản và dịch vụ khớp nhau, bằng chứng thật đầu tiên là một lần CI chạy đầu tháng.
+  - **M7.** Bước cuối của `smoke.sh` (ngừng dùng P.102 trả 200) không thể đỏ vì bước 28: property-service đã cho ngừng dùng phòng từ `DEPOSIT_PENDING`. Trạng thái `ENDED` được kiểm riêng ở leasing-service.
+  - **M9.** Các test sẵn có của `DepositSettledListenerTest` dùng `settledOn` 10/12 so với "hôm nay" cố định 04/12 nên nay in thêm dòng `WARN` "ngày ở tương lai"; chỉ là nhiễu ở đầu ra test.
 
 ### Để lại có chủ ý (theo kế hoạch 2d)
 - 2e: nhập hợp đồng và chỉ số mở đầu.

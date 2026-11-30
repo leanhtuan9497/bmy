@@ -5,6 +5,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToLongFunction;
 
 import vn.bmy.leasing.entity.MeterType;
 import vn.bmy.leasing.entity.PaymentSchedule;
@@ -67,12 +68,12 @@ public final class PeriodCalculator {
         List<ReceivableLine.Value> lines = new ArrayList<>();
         LocalDate rentThrough = rent(in, calendar, lines);
         for (MeterUsage usage : in.utilities()) {
-            utility(usage, lines);
+            utility(usage, usage.feeName() + " kỳ " + MONTH.format(usage.periodMonth()), lines);
         }
-        fees(in, lines);
+        fees(in.startDate(), in.endDate(), in.feesChargedThrough(), in.periodMonth(), in.readingDate(), in.heads(),
+                in.monthlyFees(), lines);
         for (OneOff oneOff : in.oneOffs()) {
-            lines.add(new ReceivableLine.Value(oneOff.type(), oneOff.description(), 1L, oneOff.amountVnd(),
-                    oneOff.amountVnd(), null, null, null, null, null));
+            lines.add(amountLine(oneOff.type(), oneOff.description(), oneOff.amountVnd()));
         }
         long total = lines.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
         // Con trỏ phí không bao giờ lùi: tháng sau hơn giữa con trỏ vào và tháng của kỳ.
@@ -143,13 +144,7 @@ public final class PeriodCalculator {
                 break;
             }
             LocalDate to = endDate != null && endDate.isBefore(month.to()) ? endDate : month.to();
-            long monthly = in.rentAt().applyAsLong(from);
-            int days = Proration.daysInclusive(from, to);
-            int daysInMonth = month.days();
-            String description = "Tiền thuê " + DATE.format(from) + "–" + DATE.format(to)
-                    + (days < daysInMonth ? " (" + days + "/" + daysInMonth + " ngày)" : "");
-            lines.add(new ReceivableLine.Value(RENT, description, 1L, monthly,
-                    Proration.prorate(monthly, days, daysInMonth), from, to, null, null, null));
+            lines.add(rentLine(month, from, to, in.rentAt()));
             through = to;
             month = calendar.next(month);
             from = month.from();
@@ -157,13 +152,35 @@ public final class PeriodCalculator {
         return through;
     }
 
-    /** Một nhóm dòng điện hoặc nước của một kỳ (Q-16). */
-    private static void utility(MeterUsage usage, List<ReceivableLine.Value> lines) {
+    /**
+     * Dòng tiền thuê [{@code from}, {@code to}] nằm trong tháng tiền thuê {@code month}: giá {@code rentAt(from)},
+     * chia theo số ngày của tháng tiền thuê khi không trọn (Q-11). Dùng chung với {@link SettlementCalculator}.
+     */
+    static ReceivableLine.Value rentLine(RentMonth month, LocalDate from, LocalDate to,
+            ToLongFunction<LocalDate> rentAt) {
+        long monthly = rentAt.applyAsLong(from);
+        int days = Proration.daysInclusive(from, to);
+        int daysInMonth = month.days();
+        String description = "Tiền thuê " + DATE.format(from) + "–" + DATE.format(to)
+                + (days < daysInMonth ? " (" + days + "/" + daysInMonth + " ngày)" : "");
+        return new ReceivableLine.Value(RENT, description, 1L, monthly,
+                Proration.prorate(monthly, days, daysInMonth), from, to, null, null, null);
+    }
+
+    /** Dòng một số tiền (khoản phát sinh, dòng nhập tay): số lượng 1, đơn giá = số tiền, không khoảng ngày. */
+    static ReceivableLine.Value amountLine(String type, String description, long amountVnd) {
+        return new ReceivableLine.Value(type, description, 1L, amountVnd, amountVnd, null, null, null, null, null);
+    }
+
+    /**
+     * Một nhóm dòng điện hoặc nước (Q-16) với nhãn {@code label} (kỳ: {@code "Điện kỳ 11/2026"}; đoạn cuối của quyết
+     * toán: {@code "Điện đến ngày trả 30/11/2026"}). Dùng chung với {@link SettlementCalculator}.
+     */
+    static void utility(MeterUsage usage, String label, List<ReceivableLine.Value> lines) {
         if (usage.usage() == 0) {
             return;
         }
         String type = usage.type() == MeterType.ELECTRICITY ? ELECTRICITY : WATER;
-        String label = usage.feeName() + " kỳ " + MONTH.format(usage.periodMonth());
         List<TariffLine> tariffLines = switch (usage.kind()) {
             case METERED_TIERED -> TariffCalculator.tiered(label, usage.usage(), usage.tiers());
             case METERED_FLAT -> {
@@ -180,21 +197,27 @@ public final class PeriodCalculator {
         }
     }
 
-    /** Phí cố định và phí theo đầu người, theo tháng dương lịch (Q-14, Q-15, Q-17). */
-    private static void fees(PeriodInput in, List<ReceivableLine.Value> lines) {
-        YearMonth month = in.feesChargedThrough() == null
-                ? YearMonth.from(in.startDate())
-                : in.feesChargedThrough().plusMonths(1);
-        for (; !month.isAfter(in.periodMonth()); month = month.plusMonths(1)) {
-            LocalDate from = in.startDate().isAfter(month.atDay(1)) ? in.startDate() : month.atDay(1);
-            LocalDate to = in.endDate() != null && in.endDate().isBefore(month.atEndOfMonth())
-                    ? in.endDate() : month.atEndOfMonth();
+    /**
+     * Phí cố định và phí theo đầu người, theo tháng dương lịch (Q-14, Q-15, Q-17): mỗi tháng từ sau
+     * {@code feesChargedThrough} (null: tháng chứa {@code startDate}) đến {@code lastMonth}, số ngày là giao của tháng
+     * với [{@code startDate}, {@code endDate}]. Đơn giá tại {@code lastMonthPriceDate} cho {@code lastMonth}, tại ngày
+     * cuối tháng cho tháng thu bù. Dùng chung với {@link SettlementCalculator}.
+     */
+    static void fees(LocalDate startDate, LocalDate endDate, YearMonth feesChargedThrough, YearMonth lastMonth,
+            LocalDate lastMonthPriceDate, int heads, List<FeeCharge> monthlyFees, List<ReceivableLine.Value> lines) {
+        YearMonth month = feesChargedThrough == null
+                ? YearMonth.from(startDate)
+                : feesChargedThrough.plusMonths(1);
+        for (; !month.isAfter(lastMonth); month = month.plusMonths(1)) {
+            LocalDate from = startDate.isAfter(month.atDay(1)) ? startDate : month.atDay(1);
+            LocalDate to = endDate != null && endDate.isBefore(month.atEndOfMonth())
+                    ? endDate : month.atEndOfMonth();
             if (to.isBefore(from)) {
                 continue;
             }
             int days = Proration.daysInclusive(from, to);
-            LocalDate priceDate = month.equals(in.periodMonth()) ? in.readingDate() : month.atEndOfMonth();
-            for (FeeCharge charge : in.monthlyFees()) {
+            LocalDate priceDate = month.equals(lastMonth) ? lastMonthPriceDate : month.atEndOfMonth();
+            for (FeeCharge charge : monthlyFees) {
                 Long rate = charge.rateAt().apply(priceDate);
                 if (rate == null) {
                     continue;
@@ -208,7 +231,7 @@ public final class PeriodCalculator {
                         type = FIXED_FEE;
                     }
                     case PER_HEAD -> {
-                        line = TariffCalculator.perHead(label, rate, in.heads(), days, month.lengthOfMonth());
+                        line = TariffCalculator.perHead(label, rate, heads, days, month.lengthOfMonth());
                         type = PER_HEAD_FEE;
                     }
                     default -> throw new IllegalArgumentException("Khoản theo đồng hồ không phải phí tháng: "

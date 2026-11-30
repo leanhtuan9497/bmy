@@ -752,3 +752,13 @@ Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c
 **Quyết định:** `EventJson.mapper()` đã tắt `FAIL_ON_UNKNOWN_PROPERTIES` từ trước (test chứng minh), nên không đổi cấu hình mapper và không phải chạy lại các dịch vụ khác.
 **Khác với kế hoạch:** không.
 **Còn treo:** không thêm.
+
+## Kế hoạch 2c, việc 3: bộ tính đơn giá (2026-11-30)
+**Đã làm:**
+- `TariffCalculator` và `TariffLine` (gói `service`, Java thuần): `tiered` (một dòng cho mỗi bậc có lượng dùng, mô tả "Điện bậc 1 (0–100)", "Điện bậc 3 (trên 200)"), `flat`, `fixed` (đơn giá × số lượng, Q-15) và `perHead`; hai kiểu sau nhân trước, làm tròn một lần qua `Proration.prorate` (Q-11), số lượng 0 trả `null`, mô tả thêm " (N/M ngày)" khi chia ngày.
+- `TariffCalculatorTest` (10 test): bảng mẫu 112, 96, 141, 145, 262, 30, 230, 35 kWh; tách dòng theo bậc; đúng ngưỡng 100 và 200; lượng 0; nước 9 và 12 m³; phí cố định 15/30 và 3/30; hai xe; 50.000 × 3 người × 10 ÷ 31 = 48.387; từ chối lượng âm và bảng bậc sai dạng.
+- Tài liệu: mục "Tính từng khoản" trong `docs/dich-vu/leasing-service.md`.
+**Cách chạy và kiểm:** test viết trước, đỏ: lỗi biên dịch "cannot find symbol" (chưa có `TariffCalculator`). Sau khi viết: `./mvnw -B -pl services/leasing-service -am verify -Dtest=TariffCalculatorTest` xanh, 10 test.
+**Quyết định:** `upTo` là mức cộng dồn; bậc 2 trở đi ghi từ mức trước + 1 (khớp bảng mẫu "101–200"), bậc cuối ghi "trên <mức trước>". Bộ tính tự kiểm dạng bảng bậc như `FeeService`, để lỗi dữ liệu không thành tiền sai.
+**Khác với kế hoạch:** không.
+**Còn treo:** không thêm.

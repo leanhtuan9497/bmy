@@ -302,6 +302,16 @@ Ví dụ (kỳ 11, đọc 25/11):
 - `daysInclusive(from, to)`: số ngày đếm cả hai đầu; `to` trước `from` thì ném `IllegalArgumentException`.
 - Ví dụ: 7 000 000 × 22 ÷ 31 = 4 967 742 (P.401); 6 500 000 × 15 ÷ 30 = 3 250 000 (P.304); 6 000 000 × 14 ÷ 28 = 3 000 000; 300 000 × 10 ÷ 31 = 96 774.
 
+## Tính từng khoản (kế hoạch 2c, việc 3)
+
+`TariffCalculator` và `TariffLine(description, quantity, unitPriceVnd, amountVnd)` (gói `service`, Java thuần): bản thiết kế 7.3; Q-11, Q-15, Q-16. Đơn giá được chọn theo ngày hiệu lực (Q-17) ở lớp gọi, bộ tính chỉ nhận đơn giá đã chọn.
+
+- `tiered(label, usage, tiers)`: mỗi bậc có lượng dùng lớn hơn 0 thành một dòng `"<label> bậc n (từ–đến)"`, bậc cuối mở ghi `"(trên <mức bậc trước>)"`. Bậc 1 ghi từ 0, các bậc sau ghi từ mức bậc trước + 1 (đúng bảng mẫu: 0–100, 101–200, trên 200). `quantity` là lượng dùng trong bậc, `unitPriceVnd` giá bậc. Ngưỡng không chia theo ngày. Lượng 0 thì danh sách rỗng. `FeeTier.upTo` là mức tối đa cộng dồn (100, 200, null), như `FeeService` kiểm.
+- `flat(label, usage, unitPriceVnd)`: một dòng `usage × đơn giá`, kể cả khi lượng 0.
+- `fixed(label, unitPriceVnd, quantity, days, daysInMonth)` và `perHead(label, unitPriceVnd, heads, days, daysInMonth)`: `Proration.prorate(đơn giá × số lượng, days, daysInMonth)`, nhân trước, làm tròn một lần cho cả dòng. Số lượng 0 trả `null` (không có dòng). Khi `days < daysInMonth` mô tả có hậu tố `" (N/M ngày)"`.
+- Ném `IllegalArgumentException` khi lượng dùng, đơn giá hay số lượng âm, hoặc bảng bậc sai dạng (rỗng, bậc cuối có giới hạn, bậc giữa không giới hạn, mức không tăng dần, giá không dương).
+- Ví dụ (bảng mẫu): 262 kWh = 200 000 + 250 000 + 62 × 3 000 = 636 000; 230 kWh = 540 000 (P.201, Q-16); nước 9 m³ = 153 000; phí dịch vụ 300 000 × 15 ÷ 30 = 150 000; gửi xe 2 × 100 000 = 200 000; 50 000 × 3 người × 10 ÷ 31 = 48 387.
+
 ## Hóa đơn đầu (kế hoạch 2b, việc 8)
 
 Q-13 (trên nền Q-04, Q-11, Q-12); bản thiết kế 8.1 bước 3. Bộ tính là lớp Java thuần; ở việc này mới có đường xem trước cho hợp đồng nháp. Việc 9 dùng cùng bộ tính lúc kích hoạt để ghi bản tính và phát "khoản phải thu đã tính".

@@ -117,13 +117,12 @@ public class ContractController {
 
     /**
      * Kích hoạt nháp (8.1 bước 2 và 3): giữ chỗ trên lịch phòng, lưu bản tính hóa đơn đầu, phát sự kiện. Trả hợp đồng
-     * đầy đủ kèm {@code firstReceivable}.
+     * đầy đủ kèm {@code firstReceivable} ({@code null} khi hóa đơn đầu không có dòng nào, Q-51).
      */
     @PostMapping("/{id}/activate")
     public ContractActivationResponse activate(@PathVariable UUID id,
             @Validated @RequestBody ContractActivateRequest request) {
-        UUID activated = activations.activate(id, request.version()).getId();
-        return new ContractActivationResponse(service.view(activated), activations.firstReceivable(activated));
+        return activations.activate(id, request.version());
     }
 
     /** Gia hạn (8.4, Q-26): lùi ngày kết thúc và dòng lịch; {@code newEndDate} null là thành không thời hạn. */

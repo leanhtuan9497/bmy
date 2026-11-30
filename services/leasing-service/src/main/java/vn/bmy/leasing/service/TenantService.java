@@ -40,6 +40,9 @@ public class TenantService {
      * <p>Họ tên, điện thoại hoặc email đổi (ba trường {@code ContractUpserted} mang): cùng giao dịch, phát lại
      * {@code ContractUpserted} cho mọi hợp đồng của khách ngoài {@code CANCELLED}, {@code ENDED}, mỗi hợp đồng tăng đúng
      * 1 phiên bản (Q-34). Chỉ đổi số giấy tờ, ngày sinh, quốc tịch thì không phát gì.
+     *
+     * <p>Khách đứng tên hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN} mà yêu cầu bỏ cả điện thoại lẫn email: 409
+     * {@code TENANT_CONTACT_REQUIRED} (Q-52), cùng điều kiện với lúc kích hoạt.
      */
     @Transactional
     public Tenant update(UUID id, TenantRequest request) {
@@ -47,6 +50,11 @@ public class TenantService {
         if (!tenant.getVersion().equals(request.version())) {
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());
+        }
+        if (Tenant.normalizePhone(request.phone()) == null && (request.email() == null || request.email().isBlank())
+                && contracts.hasRunningContract(id)) {
+            throw new DomainException(HttpStatus.CONFLICT, "TENANT_CONTACT_REQUIRED",
+                    "Khách đang đứng tên hợp đồng còn hiệu lực nên phải có số điện thoại hoặc email.");
         }
         String fullName = tenant.getFullName();
         String phone = tenant.getPhone();

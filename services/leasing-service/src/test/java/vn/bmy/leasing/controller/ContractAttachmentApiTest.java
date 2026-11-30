@@ -2,6 +2,7 @@ package vn.bmy.leasing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,7 +19,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,6 +33,7 @@ import com.jayway.jsonpath.JsonPath;
 import vn.bmy.common.test.TestJwt;
 
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class ContractAttachmentApiTest extends LeasingFilesTestBase {
 
     static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -117,6 +122,62 @@ class ContractAttachmentApiTest extends LeasingFilesTestBase {
         HttpResponse<byte[]> got = HTTP.send(HttpRequest.newBuilder(URI.create(JsonPath.read(download, "$.url")))
                 .GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(got.body()).isEqualTo(data);
+    }
+
+    /** Tệp PDF đã tải xong và gắn vào hợp đồng; trả mã tệp. */
+    private String attachedFile() throws Exception {
+        byte[] data = new byte[512];
+        ThreadLocalRandom.current().nextBytes(data);
+        String ticket = attach(contractId, "SIGNED_CONTRACT", PDF, data.length).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(put(ticket, data)).isEqualTo(200);
+        String fileId = JsonPath.read(ticket, "$.fileId");
+        mvc.perform(post("/v1/files/" + fileId + "/complete").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk());
+        return fileId;
+    }
+
+    private void activateContract() throws Exception {
+        mvc.perform(post("/v1/contracts/" + contractId + "/activate").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isOk());
+    }
+
+    private long fileCount() {
+        return jdbc.queryForObject("select count(*) from stored_file", Long.class);
+    }
+
+    @Test void staffCannotDeleteAttachmentOfActiveContract() throws Exception {
+        String fileId = attachedFile();
+        activateContract();
+        mvc.perform(delete("/v1/files/" + fileId).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(fileCount()).isEqualTo(1);
+    }
+
+    @Test void staffDeletesAttachmentOfDraftContract() throws Exception {
+        String fileId = attachedFile();
+        mvc.perform(delete("/v1/files/" + fileId).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isNoContent());
+        assertThat(fileCount()).isZero();
+    }
+
+    @Test void adminDeletesAttachmentOfActiveContract() throws Exception {
+        String fileId = attachedFile();
+        activateContract();
+        mvc.perform(delete("/v1/files/" + fileId).with(TestJwt.withRoles("ADMIN")))
+           .andExpect(status().isNoContent());
+        assertThat(fileCount()).isZero();
+    }
+
+    @Test void deleteIsLoggedWithoutPersonalData(CapturedOutput output) throws Exception {
+        String fileId = attachedFile();
+        String key = jdbc.queryForObject("select object_key from stored_file where id = ?", String.class,
+                UUID.fromString(fileId));
+        mvc.perform(delete("/v1/files/" + fileId).with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isNoContent());
+        assertThat(output.getAll())
+                .contains("Xóa tệp " + fileId + " loại contract-file của CONTRACT " + contractId + " bởi test-user")
+                .doesNotContain(key).doesNotContain("SIGNED_CONTRACT").doesNotContain("Nguyễn Thị Ánh Tuyết");
     }
 
     @Test void imageAsContractFileIs400() throws Exception {

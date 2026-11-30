@@ -19,8 +19,12 @@ import vn.bmy.leasing.entity.StoredFile;
 
 public interface StoredFileRepository extends JpaRepository<StoredFile, UUID> {
 
-    /** Cả PENDING lẫn ATTACHED. */
-    long countByOwnerTypeAndOwnerIdAndKind(FileOwnerType ownerType, UUID ownerId, String kind);
+    /** Số tệp ATTACHED, cộng số tệp PENDING tạo sau {@code pendingSince} (đường tải lên còn hạn), cùng loại. */
+    @Query("select count(f) from StoredFile f where f.ownerType = :ownerType and f.ownerId = :ownerId "
+            + "and f.kind = :kind and (f.status = vn.bmy.leasing.entity.FileStatus.ATTACHED "
+            + "or (f.status = vn.bmy.leasing.entity.FileStatus.PENDING and f.createdAt > :pendingSince))")
+    long countAttachedOrRecentPending(@Param("ownerType") FileOwnerType ownerType, @Param("ownerId") UUID ownerId,
+            @Param("kind") String kind, @Param("pendingSince") Instant pendingSince);
 
     List<StoredFile> findByOwnerTypeAndOwnerIdAndStatusOrderByAttachedAtAscIdAsc(FileOwnerType ownerType, UUID ownerId,
             FileStatus status);

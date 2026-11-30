@@ -370,6 +370,13 @@ public class ContractService {
         return commit(contract, true);
     }
 
+    /** Khách đứng tên hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN} (hợp đồng "còn hiệu lực", Q-52). */
+    @Transactional(readOnly = true)
+    public boolean hasRunningContract(UUID tenantId) {
+        return repository.existsByTenantIdAndStatusIn(tenantId,
+                EnumSet.of(ContractStatus.ACTIVE, ContractStatus.NOTICE_GIVEN));
+    }
+
     /**
      * Phát lại {@code ContractUpserted} cho mọi hợp đồng của khách ngoài {@code CANCELLED}, {@code ENDED} (Q-34), mỗi
      * hợp đồng tăng đúng 1 phiên bản. Chạy trong giao dịch sửa khách, sau khi khách đã flush; người gọi chỉ gọi khi họ
@@ -483,7 +490,8 @@ public class ContractService {
             throw new DomainException(HttpStatus.CONFLICT, "UNIT_INACTIVE",
                     "Phòng đã ngừng dùng, không lập hợp đồng được");
         }
-        if (!tenants.existsById(request.tenantId())) {
+        // Khóa chia sẻ dòng khách (và nạp vào phiên): sự kiện của nháp đọc đúng bản này, không lệch với lượt sửa khách.
+        if (tenants.findForShare(request.tenantId()).isEmpty()) {
             throw new DomainException(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "Không tìm thấy khách thuê");
         }
         PaymentSchedule defaults = defaultSchedule(unit.propertyId());

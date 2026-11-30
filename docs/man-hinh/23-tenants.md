@@ -66,7 +66,7 @@ Danh bạ khách đang ở: tìm một người theo tên, điện thoại hoặ
 
 ## Trạng thái API (kế hoạch 2b, việc 4)
 
-Đã có: thêm khách, tìm khách (tên, điện thoại; không có "phòng" vì chưa có hợp đồng), xem và sửa họ tên, điện thoại, email, số giấy tờ, ngày sinh, quốc tịch (`docs/dich-vu/leasing-service.md`, mục "Khách thuê"). Chưa có: ảnh giấy tờ (số ảnh luôn 0), tạm trú, hợp đồng, người ở cùng, công nợ, nhãn hồ sơ.
+Đã có: thêm khách, tìm khách (tên, điện thoại; không có "phòng" vì chưa có hợp đồng), xem và sửa họ tên, điện thoại, email, số giấy tờ, ngày sinh, quốc tịch (`docs/dich-vu/leasing-service.md`, mục "Khách thuê"). Sửa khách đang đứng tên hợp đồng có hiệu lực hoặc đã báo trả phòng mà xóa cả điện thoại lẫn email bị từ chối (409 `TENANT_CONTACT_REQUIRED`, "Khách đang đứng tên hợp đồng còn hiệu lực nên phải có số điện thoại hoặc email."; Q-52): màn nên hiện thông báo này dưới hai ô. Ảnh giấy tờ: tối đa 6 ảnh mỗi khách, ảnh tải dở quá 15 phút không còn tính vào giới hạn (Q-54); nhân viên xóa được ảnh giấy tờ (Q-53). Chưa có: ảnh giấy tờ (số ảnh luôn 0), tạm trú, hợp đồng, người ở cùng, công nợ, nhãn hồ sơ.
 
 Việc 10: tạm trú và người ở cùng sửa qua hợp đồng (`PUT /v1/contracts/{id}/residence`, `PUT /v1/contracts/{id}/occupants`; hợp đồng có hiệu lực hoặc đã báo trả phòng; ADMIN, STAFF). "Đánh dấu đã đăng ký tạm trú" gửi `REGISTERED` kèm ngày đăng ký, ngày ở tương lai bị từ chối (400). Sửa họ tên, điện thoại hoặc email của khách thì Cho thuê phát lại sự kiện hợp đồng cho mọi hợp đồng của khách trừ hợp đồng đã hủy, đã kết thúc (Q-34), để Thông báo và Bảo trì có liên hệ mới; sửa số giấy tờ, ngày sinh, quốc tịch thì không.
 

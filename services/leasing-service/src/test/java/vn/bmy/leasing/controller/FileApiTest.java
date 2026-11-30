@@ -225,6 +225,25 @@ class FileApiTest extends LeasingFilesTestBase {
         assertThat(jdbc.queryForObject("select count(*) from stored_file", Integer.class)).isEqualTo(6);
     }
 
+    @Test void expiredPendingUploadsDoNotCountTowardLimit() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            requestUpload("image/jpeg", 100);
+        }
+        jdbc.update("update stored_file set created_at = ?",
+                Timestamp.from(Instant.now().minus(16, ChronoUnit.MINUTES)));
+        // Sáu ảnh chờ đã quá hạn đường tải lên (15 phút): không còn khóa việc xin đường mới.
+        requestUpload("image/jpeg", 100);
+        // Sáu ảnh còn hạn thì vẫn chặn.
+        jdbc.update("delete from stored_file");
+        for (int i = 0; i < 6; i++) {
+            requestUpload("image/jpeg", 100);
+        }
+        mvc.perform(post("/v1/tenants/" + tenantId + "/id-photos").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content(body("image/jpeg", 100)))
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("FILE_LIMIT_REACHED"));
+    }
+
     @Test void downloadOfPendingFileIs409() throws Exception {
         String fileId = JsonPath.read(requestUpload("image/jpeg", 100), "$.fileId");
         mvc.perform(get("/v1/files/" + fileId + "/download-url").with(TestJwt.withRoles("STAFF")))

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
+import vn.bmy.leasing.dto.ContractActivationResponse;
 import vn.bmy.leasing.dto.FirstReceivableResponse;
 import vn.bmy.leasing.dto.UnitCopyResponse;
 import vn.bmy.leasing.entity.Contract;
@@ -47,12 +48,14 @@ public class ActivationService {
     private final OccupancyRepository occupancies;
     private final ReceivableRepository receivables;
     private final FirstInvoicePreviewService firstInvoices;
+    private final ContractService contractService;
     private final ContractEvents contractEvents;
     private final ReceivableEvents receivableEvents;
     private final Clock clock;
 
     public ActivationService(ContractRepository contracts, UnitCopyRepository units, TenantRepository tenants,
             OccupancyRepository occupancies, ReceivableRepository receivables, FirstInvoicePreviewService firstInvoices,
+            ContractService contractService,
             ContractEvents contractEvents, ReceivableEvents receivableEvents, Clock clock) {
         this.contracts = contracts;
         this.units = units;
@@ -60,6 +63,7 @@ public class ActivationService {
         this.occupancies = occupancies;
         this.receivables = receivables;
         this.firstInvoices = firstInvoices;
+        this.contractService = contractService;
         this.contractEvents = contractEvents;
         this.receivableEvents = receivableEvents;
         this.clock = clock;
@@ -67,7 +71,8 @@ public class ActivationService {
 
     /**
      * Một giao dịch: khóa hợp đồng (for update), kiểm, chèn dòng lịch, tính và lưu bản tính {@code FIRST}
-     * ({@code calcNo} 1), đổi trạng thái, phát {@code ContractUpserted} rồi {@code ReceivableCalculated}.
+     * ({@code calcNo} 1), đổi trạng thái, phát {@code ContractUpserted} rồi {@code ReceivableCalculated}. Bản tính
+     * không có dòng nào thì không lưu, không phát (Q-51). Trả luôn phản hồi đầy đủ, dựng trong giao dịch này.
      *
      * <p>Thứ tự kiểm: phiên bản (409 {@code CONCURRENT_UPDATE}); nháp (409 {@code CONTRACT_NOT_DRAFT}); ngày kết thúc
      * không trước hôm nay (409 {@code CONTRACT_ALREADY_EXPIRED}; kết thúc đúng hôm nay vẫn được); bản sao phòng
@@ -76,7 +81,7 @@ public class ActivationService {
      * {@code UNIT_HAS_EXPIRED_CONTRACT}); dòng lịch không chồng (409 {@code OCCUPANCY_OVERLAP}).
      */
     @Transactional
-    public Contract activate(UUID contractId, long version) {
+    public ContractActivationResponse activate(UUID contractId, long version) {
         Contract contract = contracts.findForUpdate(contractId).orElseThrow(
                 () -> new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
         if (contract.getVersion() != version) {
@@ -113,24 +118,24 @@ public class ActivationService {
         reserve(contract);
         contract.activate(unit.propertyId(), unit.ownerId(), Instant.now(clock));
         FirstInvoice invoice = firstInvoices.calculate(contract, today);
-        Receivable receivable = new Receivable(contract.getId(), ReceivableKind.FIRST, null, invoice.issueDate(),
-                invoice.dueDate(), true, contract.getSchedule(), invoice.lines().stream()
-                        .map(l -> new ReceivableLine.Value(l.type(), l.description(), l.quantity(),
-                                l.unitPriceVnd(), l.amountVnd(), l.periodFrom(), l.periodTo(), null, null, null))
-                        .toList());
-        receivables.save(receivable);
+        Receivable receivable = null;
+        if (!invoice.lines().isEmpty()) {
+            // Q-51: bản tính không dòng nào (trả sau, cọc 0, kích hoạt đúng hạn) không được tạo và không được phát.
+            receivable = new Receivable(contract.getId(), ReceivableKind.FIRST, null, invoice.issueDate(),
+                    invoice.dueDate(), true, contract.getSchedule(), invoice.lines().stream()
+                            .map(l -> new ReceivableLine.Value(l.type(), l.description(), l.quantity(),
+                                    l.unitPriceVnd(), l.amountVnd(), l.periodFrom(), l.periodTo(), null, null, null))
+                            .toList());
+            receivables.save(receivable);
+        }
         contracts.flush();
         contractEvents.publish(contract);
-        receivableEvents.publish(receivable, contract);
-        return contract;
-    }
-
-    /** Bản tính hóa đơn đầu của hợp đồng đã kích hoạt. */
-    @Transactional(readOnly = true)
-    public FirstReceivableResponse firstReceivable(UUID contractId) {
-        return receivables.findByContractIdAndKindAndPeriodIdIsNull(contractId, ReceivableKind.FIRST)
-                .map(FirstReceivableResponse::of)
-                .orElseThrow(() -> new IllegalStateException("Hợp đồng chưa có hóa đơn đầu: " + contractId));
+        if (receivable != null) {
+            receivableEvents.publish(receivable, contract);
+        }
+        // Dựng phản hồi ngay trong giao dịch này: không còn lần đọc nào sau khi giao dịch đã xác nhận.
+        return new ContractActivationResponse(contractService.view(contract.getId()),
+                receivable == null ? null : FirstReceivableResponse.of(receivable));
     }
 
     /**

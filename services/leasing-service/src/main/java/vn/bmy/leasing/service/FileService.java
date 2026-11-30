@@ -1,6 +1,7 @@
 package vn.bmy.leasing.service;
 
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -9,15 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.bmy.common.error.DomainException;
+import vn.bmy.common.error.Problems;
 import vn.bmy.common.files.FileStorage;
 import vn.bmy.common.files.FilesProperties;
 import vn.bmy.common.files.PresignedUpload;
 import vn.bmy.common.files.UploadPolicy;
+import vn.bmy.common.security.CurrentUser;
 import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.FileOwnerType;
@@ -30,10 +35,12 @@ import vn.bmy.leasing.repository.StoredFileRepository;
 @Service
 public class FileService {
 
+    private static final Logger log = LoggerFactory.getLogger(FileService.class);
+
     public static final String KIND_ID_PHOTO = "id-photo";
     public static final String KIND_CONTRACT_FILE = "contract-file";
 
-    /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ tải xong. */
+    /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ còn hạn tải lên (Q-54). */
     static final int MAX_ID_PHOTOS = 6;
 
     private final StoredFileRepository repository;
@@ -42,9 +49,11 @@ public class FileService {
     private final FilesProperties properties;
     private final TenantService tenants;
     private final ContractRepository contracts;
+    private final Clock clock;
 
     public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
-            FilesProperties properties, TenantService tenants, ContractRepository contracts) {
+            FilesProperties properties, TenantService tenants, ContractRepository contracts, Clock clock) {
+        this.clock = clock;
         this.contracts = contracts;
         this.repository = repository;
         this.storage = storage;
@@ -59,8 +68,10 @@ public class FileService {
             String contentType, long sizeBytes) {
         requireOwner(ownerType, ownerId);
         policy.check(kind, contentType, sizeBytes);
-        if (KIND_ID_PHOTO.equals(kind)
-                && repository.countByOwnerTypeAndOwnerIdAndKind(ownerType, ownerId, kind) >= MAX_ID_PHOTOS) {
+        // Tệp chờ quá hạn đường tải lên không còn tải xong được nữa nên không tính vào giới hạn (Q-54).
+        Instant pendingSince = Instant.now(clock).minus(properties.uploadTtl());
+        if (KIND_ID_PHOTO.equals(kind) && repository.countAttachedOrRecentPending(ownerType, ownerId, kind,
+                pendingSince) >= MAX_ID_PHOTOS) {
             throw new DomainException(HttpStatus.CONFLICT, "FILE_LIMIT_REACHED",
                     "Mỗi khách chỉ có tối đa " + MAX_ID_PHOTOS + " ảnh giấy tờ. Hãy xóa bớt ảnh cũ.");
         }
@@ -116,11 +127,20 @@ public class FileService {
      * {@link #complete}, nên chạy lần lượt với lượt dọn tệp chờ.
      */
     @Transactional
-    public void delete(UUID fileId) {
+    public void delete(UUID fileId, boolean admin) {
         StoredFile file = findForUpdate(fileId);
+        if (!admin && KIND_CONTRACT_FILE.equals(file.getKind())
+                && findContractStatus(file.getOwnerId()) != ContractStatus.DRAFT) {
+            // Q-53: hợp đồng đã ký là chứng cứ, chỉ quản trị xóa được tệp của hợp đồng không còn nháp.
+            throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
+                    "Tệp của hợp đồng đã kích hoạt chỉ quản trị mới xóa được.");
+        }
         repository.delete(file);
         repository.flush();
         storage.delete(file.getObjectKey());
+        // Không ghi tên tệp, nhãn, khóa trên kho hay dữ liệu cá nhân (Q-53).
+        log.info("Xóa tệp {} loại {} của {} {} bởi {}", file.getId(), file.getKind(), file.getOwnerType(),
+                file.getOwnerId(), CurrentUser.id());
     }
 
     @Transactional(readOnly = true)

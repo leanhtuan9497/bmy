@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,7 +36,10 @@ class TenantApiTest extends IntegrationTestBase {
         {"fullName":"Nguyễn Thị Ánh Tuyết","phone":"0903 123.456","email":"tuyet@example.com",
          "idNumber":"012345678901","dateOfBirth":"1990-05-17","nationality":"Việt Nam"}""";
 
-    @BeforeEach void clean() {
+    @BeforeEach @AfterEach void clean() {
+        jdbc.update("delete from receivable");
+        jdbc.update("delete from occupancy");
+        jdbc.update("delete from contract");
         jdbc.update("delete from tenant");
     }
 
@@ -107,6 +111,55 @@ class TenantApiTest extends IntegrationTestBase {
                 .contentType(APPLICATION_JSON).content(putBody(0, "Lê Văn A")))
            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
         assertThat(jdbc.queryForObject("select version from tenant where id = ?", Long.class, id)).isZero();
+    }
+
+    /** Khách có một hợp đồng ở phòng mới; {@code activate} true thì kích hoạt luôn. */
+    private UUID tenantWithContract(boolean activate) throws Exception {
+        UUID ownerId = UUID.randomUUID();
+        UUID propertyId = UUID.randomUUID();
+        UUID unitId = UUID.randomUUID();
+        jdbc.update("""
+                insert into property_copy (id, owner_id, name, kind, address, active, version,
+                                           created_at, created_by, updated_at, updated_by)
+                values (?, ?, 'Tòa Bình Minh', 'APARTMENT_BUILDING', null, true, 0, now(), 't', now(), 't')""",
+                propertyId, ownerId);
+        jdbc.update("""
+                insert into unit_copy (id, property_id, owner_id, code, name, kind, listed_rent_vnd, active, version,
+                                       created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 'P.401', 'Phòng 401', 'ROOM', 7000000, true, 0, now(), 't', now(), 't')""",
+                unitId, propertyId, ownerId);
+        UUID id = UUID.fromString(JsonPath.read(create(BODY), "$.id"));
+        String contract = mvc.perform(post("/v1/contracts").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"unitId\":\"" + unitId + "\",\"tenantId\":\"" + id
+                        + "\",\"startDate\":\"2027-01-01\",\"rentVnd\":7000000}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        if (activate) {
+            mvc.perform(post("/v1/contracts/" + (String) JsonPath.read(contract, "$.id") + "/activate")
+                    .with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON).content("{\"version\":0}"))
+               .andExpect(status().isOk());
+        }
+        return id;
+    }
+
+    @Test void removingBothContactsOfTenantWithActiveContractIs409() throws Exception {
+        UUID id = tenantWithContract(true);
+        mvc.perform(put("/v1/tenants/" + id).with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                .content("{\"fullName\":\"Nguyễn Thị Ánh Tuyết\",\"version\":0}"))
+           .andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("TENANT_CONTACT_REQUIRED"))
+           .andExpect(jsonPath("$.detail")
+                   .value("Khách đang đứng tên hợp đồng còn hiệu lực nên phải có số điện thoại hoặc email."));
+        // Còn một trong hai thì được.
+        mvc.perform(put("/v1/tenants/" + id).with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                .content("{\"fullName\":\"Nguyễn Thị Ánh Tuyết\",\"email\":\"tuyet@example.com\",\"version\":0}"))
+           .andExpect(status().isOk());
+    }
+
+    @Test void removingBothContactsOfTenantWithOnlyDraftContractIsAllowed() throws Exception {
+        UUID id = tenantWithContract(false);
+        mvc.perform(put("/v1/tenants/" + id).with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                .content("{\"fullName\":\"Nguyễn Thị Ánh Tuyết\",\"version\":0}"))
+           .andExpect(status().isOk());
     }
 
     @Test void invalidPhoneIs400WithFieldError() throws Exception {

@@ -3,6 +3,8 @@ package vn.bmy.leasing.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,6 +17,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,8 +30,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -42,6 +47,7 @@ import vn.bmy.events.RoutingKeys;
 import vn.bmy.events.property.UnitUpserted;
 import vn.bmy.leasing.EventSender;
 import vn.bmy.leasing.exception.Constraints;
+import vn.bmy.leasing.service.ContractService;
 
 @AutoConfigureMockMvc
 @Import(ActivationApiTest.FixedClock.class)
@@ -64,6 +70,10 @@ class ActivationApiTest extends IntegrationTestBase {
     @Autowired OutboxRelay relay;
     @Autowired TestQueue queue;
     @Autowired EventSender sender;
+    @MockitoSpyBean ContractService contractService;
+
+    /** Tên giao dịch đang mở mỗi lần {@code ContractService.view} chạy. */
+    final List<String> viewTransactions = new CopyOnWriteArrayList<>();
 
     UUID ownerId;
     UUID propertyId;
@@ -72,6 +82,10 @@ class ActivationApiTest extends IntegrationTestBase {
 
     @BeforeEach void setUp() throws Exception {
         cleanUp();
+        doAnswer(call -> {
+            viewTransactions.add(String.valueOf(TransactionSynchronizationManager.getCurrentTransactionName()));
+            return call.callRealMethod();
+        }).when(contractService).view(any());
         ownerId = UUID.randomUUID();
         propertyId = UUID.randomUUID();
         jdbc.update("""
@@ -440,6 +454,34 @@ class ActivationApiTest extends IntegrationTestBase {
         // Hợp đồng khác được trùng ngày.
         UUID other = createDraft(insertUnit("P.402", "Phòng 402"), tenantId, "2026-12-10", null, 7_000_000);
         insertLine(insertReceivable(other, "FIRST"), other, "RENT", "2026-12-10", "2026-12-31");
+    }
+
+    @Test void postpaidZeroDepositActivationCreatesNoReceivable() throws Exception {
+        String body = "{\"unitId\":\"" + unitId + "\",\"tenantId\":\"" + tenantId + "\",\"startDate\":\"2026-12-10\","
+                + "\"rentVnd\":7000000,\"depositVnd\":0,\"schedule\":{\"kind\":\"FIXED_DAY\",\"dueDay\":5,"
+                + "\"timing\":\"POSTPAID\",\"issueDay\":26}}";
+        String json = mvc.perform(post("/v1/contracts").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content(body)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(JsonPath.read(json, "$.id"));
+        drain();
+
+        activate(id, 0)
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.status").value("ACTIVE"))
+           .andExpect(jsonPath("$.firstReceivable").value(org.hamcrest.Matchers.nullValue()));
+
+        assertThat(count("select count(*) from receivable where contract_id = ?", id)).isZero();
+        assertThat(drain()).extracting(e -> e.get("type").asString())
+                .containsExactly(RoutingKeys.CONTRACT_UPSERTED);
+    }
+
+    @Test void activationResponseIsBuiltInsideTheTransaction() throws Exception {
+        UUID id = createDraft("2026-12-10", null, 7_000_000);
+        viewTransactions.clear();
+        activate(id, 0).andExpect(status().isOk());
+        assertThat(viewTransactions).isNotEmpty()
+                .allMatch(name -> name.equals("vn.bmy.leasing.service.ActivationService.activate"));
     }
 
     @Test void secondFirstReceivableForSameContractIsRejectedByDatabase() throws Exception {

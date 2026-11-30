@@ -388,6 +388,15 @@ class PeriodCalculatorTest {
         assertThat(r.feesChargedThrough()).isEqualTo(P11);
     }
 
+    @Test void feePointerNeverMovesBackwards() {
+        // Phí đã tính đến hết tháng 12 mà tính kỳ 11: không dòng phí nào, con trỏ giữ 12 (lấy tháng sau hơn).
+        In in = new In(d(2026, 5, 1), d(2027, 4, 30), 6_000_000, d(2026, 12, 31), P12);
+        PeriodResult r = in.calc();
+
+        assertThat(ofType(r, "FIXED_FEE")).isEmpty();
+        assertThat(r.feesChargedThrough()).isEqualTo(P12);
+    }
+
     @Test void zeroUsageMakesNoUtilityLine() {
         In in = new In(d(2026, 5, 1), d(2027, 4, 30), 6_000_000, d(2026, 12, 31), P11);
         in.utilities.add(elec11(4_000, 4_000));

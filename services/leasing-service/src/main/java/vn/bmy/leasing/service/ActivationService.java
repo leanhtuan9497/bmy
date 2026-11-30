@@ -36,6 +36,7 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
  * <p>Chồng lịch do database quyết (ràng buộc {@code occupancy_no_overlap}), không đọc trước để kiểm. Các kích hoạt
  * trên cùng một phòng chạy lần lượt nhờ khóa dòng bản sao phòng ({@code unit_copy ... for update}): nhờ đó kiểm
  * "phòng còn hợp đồng đã hết hạn chưa xử lý" (Q-25), mà ràng buộc lịch không thấy, không bị hai giao dịch cùng vượt.
+ * Sau đó lấy khóa cơ sở ({@link PropertyLock}) trước khi đọc kỳ đã chốt, để không đan xen với chốt kỳ.
  */
 @Service
 public class ActivationService {
@@ -51,12 +52,13 @@ public class ActivationService {
     private final ContractService contractService;
     private final ContractEvents contractEvents;
     private final ReceivableEvents receivableEvents;
+    private final PropertyLock propertyLock;
     private final Clock clock;
 
     public ActivationService(ContractRepository contracts, UnitCopyRepository units, TenantRepository tenants,
             OccupancyRepository occupancies, ReceivableRepository receivables, FirstInvoicePreviewService firstInvoices,
-            ContractService contractService,
-            ContractEvents contractEvents, ReceivableEvents receivableEvents, Clock clock) {
+            ContractService contractService, ContractEvents contractEvents, ReceivableEvents receivableEvents,
+            PropertyLock propertyLock, Clock clock) {
         this.contracts = contracts;
         this.units = units;
         this.tenants = tenants;
@@ -66,6 +68,7 @@ public class ActivationService {
         this.contractService = contractService;
         this.contractEvents = contractEvents;
         this.receivableEvents = receivableEvents;
+        this.propertyLock = propertyLock;
         this.clock = clock;
     }
 
@@ -100,6 +103,9 @@ public class ActivationService {
         UnitCopyResponse unit = units.findByIdForUpdate(contract.getUnitId()).filter(UnitCopyResponse::active)
                 .orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "UNIT_INACTIVE",
                         "Phòng đã ngừng dùng, không kích hoạt hợp đồng được"));
+        // Khóa cơ sở (sau dòng hợp đồng và dòng bản sao phòng, trước khi đọc kỳ đã chốt): kích hoạt và chốt kỳ của cùng
+        // cơ sở chạy lần lượt, nên tháng tiền thuê được gán vào kỳ đang chốt nằm ở đúng một bản tính (phán quyết R2).
+        propertyLock.acquire(unit.propertyId());
         Tenant tenant = tenants.findById(contract.getTenantId()).orElseThrow(
                 () -> new IllegalStateException("Hợp đồng trỏ tới khách không tồn tại: " + contractId));
         if (tenant.getPhone() == null && tenant.getEmail() == null) {

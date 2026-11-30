@@ -36,7 +36,7 @@ import vn.bmy.leasing.repository.TenantRepository;
 /**
  * Kỳ đọc đồng hồ của cơ sở (8.2 bước 1, Q-10): mở tay hoặc do việc định kỳ ({@link PeriodOpener}), xem danh sách và
  * xem một kỳ cùng các phòng phải đọc. Mở kỳ phát {@code BillingPeriodUpserted} trạng thái {@code OPEN}; không đụng hợp
- * đồng nào. Chốt kỳ là việc 8.
+ * đồng nào. Chốt kỳ: {@link PeriodCloseService}.
  */
 @Service
 public class BillingPeriodService {
@@ -52,10 +52,11 @@ public class BillingPeriodService {
     private final TenantRepository tenants;
     private final ReadingService readingService;
     private final BillingPeriodEvents events;
+    private final PropertyLock propertyLock;
 
     public BillingPeriodService(BillingPeriodRepository periods, PropertyCopyRepository properties,
             PropertySettingsRepository settings, MeterReadingRepository readings, TenantRepository tenants,
-            ReadingService readingService, BillingPeriodEvents events) {
+            ReadingService readingService, BillingPeriodEvents events, PropertyLock propertyLock) {
         this.periods = periods;
         this.properties = properties;
         this.settings = settings;
@@ -63,6 +64,7 @@ public class BillingPeriodService {
         this.tenants = tenants;
         this.readingService = readingService;
         this.events = events;
+        this.propertyLock = propertyLock;
     }
 
     /** Các kỳ của cơ sở, mới trước. Cơ sở không có trong bản sao: 404 {@code PROPERTY_NOT_FOUND}. */
@@ -76,11 +78,14 @@ public class BillingPeriodService {
     /**
      * Mở tay kỳ {@code month}: chỉ được kỳ ngay sau kỳ mới nhất của cơ sở, hoặc kỳ bất kỳ nếu cơ sở chưa có kỳ nào.
      * Ngày đọc là ngày đọc trong cài đặt của cơ sở (mặc định 25) của tháng đó. Đã có: 409 {@code PERIOD_EXISTS} (cả khi
-     * hai người mở cùng lúc: ràng buộc {@code billing_period_month_uq}); nhảy cóc: 409 {@code PERIOD_NOT_NEXT}.
+     * hai người mở cùng lúc: ràng buộc {@code billing_period_month_uq}); nhảy cóc: 409 {@code PERIOD_NOT_NEXT}. Giữ
+     * khóa cơ sở ({@link PropertyLock}) từ trước khi kiểm: hai người mở hai tháng khác nhau cho cơ sở chưa có kỳ nào
+     * chạy lần lượt, người sau thấy kỳ của người trước.
      */
     @Transactional
     public PeriodResponse open(UUID propertyId, YearMonth month) {
         requireProperty(propertyId);
+        propertyLock.acquire(propertyId);
         if (periods.findByPropertyIdAndPeriodMonth(propertyId, month.toString()).isPresent()) {
             throw exists(month);
         }
@@ -99,6 +104,7 @@ public class BillingPeriodService {
      */
     @Transactional
     public boolean openIfDue(UUID propertyId, LocalDate today) {
+        propertyLock.acquire(propertyId);
         YearMonth month = YearMonth.from(today);
         if (today.isBefore(readingDate(propertyId, month))
                 || periods.findByPropertyIdAndPeriodMonth(propertyId, month.toString()).isPresent()) {

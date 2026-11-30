@@ -35,6 +35,9 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     List<Contract> findByPropertyIdAndStatusAndStartDateLessThanEqual(UUID propertyId, ContractStatus status,
             LocalDate date);
 
+    /** Hợp đồng của cơ sở ở trạng thái {@code status}, theo mã (chốt kỳ tính lần lượt theo thứ tự này). */
+    List<Contract> findByPropertyIdAndStatusOrderById(UUID propertyId, ContractStatus status);
+
     /** Có hợp đồng khác {@code exceptId} của phòng ở trạng thái {@code status}, ngày kết thúc trước {@code date}. */
     boolean existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(UUID unitId, ContractStatus status, LocalDate date,
             UUID exceptId);

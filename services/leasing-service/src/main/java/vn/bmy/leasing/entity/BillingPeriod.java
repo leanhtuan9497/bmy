@@ -63,6 +63,13 @@ public class BillingPeriod extends Auditable {
         return period;
     }
 
+    /** Chốt kỳ (8.2 bước 2–3): {@code CLOSED}, lúc chốt, số bản tính đã tạo (Q-05, Q-51: chỉ bản tính có dòng). */
+    public void close(Instant at, int receivables) {
+        this.status = PeriodStatus.CLOSED;
+        this.closedAt = at;
+        this.receivableCount = receivables;
+    }
+
     public UUID getId() { return id; }
     public UUID getPropertyId() { return propertyId; }
     public YearMonth getPeriodMonth() { return YearMonth.parse(periodMonth); }

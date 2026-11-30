@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import vn.bmy.leasing.entity.OneOffCharge;
 
@@ -11,4 +13,16 @@ public interface OneOffChargeRepository extends JpaRepository<OneOffCharge, UUID
 
     /** Khoản phát sinh của một kỳ, theo thứ tự nhập. */
     List<OneOffCharge> findByPeriodIdOrderByCreatedAtAscIdAsc(UUID periodId);
+
+    /**
+     * Khoản phát sinh của hợp đồng ở các kỳ sau kỳ {@code after} đến hết kỳ {@code through} (mã kỳ dạng
+     * {@code 2026-11}), theo kỳ rồi theo thứ tự nhập: khoản chưa lên hóa đơn của chốt kỳ.
+     */
+    @Query("""
+            select o from OneOffCharge o, BillingPeriod p
+            where p.id = o.periodId and o.contractId = :contractId
+              and p.periodMonth > :after and p.periodMonth <= :through
+            order by p.periodMonth, o.createdAt, o.id""")
+    List<OneOffCharge> findBetween(@Param("contractId") UUID contractId, @Param("after") String after,
+            @Param("through") String through);
 }

@@ -45,11 +45,12 @@ Số liệu mẫu: `du-lieu-mau.md` mục 5. Trên màn phác, tiền điện v�
 | Phát hành N hóa đơn sẵn sàng | Kỳ đã chốt; có ít nhất một hóa đơn "Sẵn sàng" | Phát hành hàng loạt các hóa đơn sẵn sàng, sinh bút toán, phát sự kiện "hóa đơn đã phát hành" để Thông báo gửi khách | ADMIN, STAFF |
 | Mở một dòng | Luôn được | Mở Chi tiết hóa đơn | ADMIN, STAFF |
 
-Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp sau khi đã chốt.
+Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp sau khi đã chốt. API đã có (kế hoạch 2c, việc 8; `docs/dich-vu/leasing-service.md`, mục "Chốt kỳ"): `POST /api/leasing/v1/periods/{id}/close` với `version` của kỳ đang xem, ADMIN và STAFF. Kết quả có ngay danh sách bản tính đã tạo (phòng, khách, ngày phát hành, hạn đóng, tổng) và các hợp đồng không có bản tính kèm lý do (`EXPIRED_UNHANDLED`: đã qua ngày kết thúc chưa xử lý; `NOTHING_TO_CHARGE`: không có khoản nào), đủ để màn hiện "đã tính N hợp đồng" trước khi hóa đơn nháp của Tài chính về.
 
 ## Quy tắc và kiểm tra
 
-- Không cho chốt kỳ khi còn phòng đang có hợp đồng mà thiếu chỉ số bắt buộc (8.2 bước 2).
+- Không cho chốt kỳ khi còn phòng đang có hợp đồng mà thiếu chỉ số bắt buộc (8.2 bước 2). Cụ thể (Q-22, Q-55, Q-19): đồng hồ phải đọc chưa có chỉ số của kỳ; chỉ số chưa có mốc trước vì hợp đồng thiếu lần đọc nhận phòng; chỉ số bất thường chưa xác nhận. Kỳ liền trước của cơ sở phải đã chốt (Q-10). Chốt sớm hay muộn so với ngày đọc đều được.
+- Chốt kỳ tính bản tính của mọi hợp đồng đang hiệu lực trong cùng một lần bấm (Q-05); hợp đồng không có khoản nào không có bản tính và không được đếm (Q-51). Số bản tính đi kèm sự kiện kỳ đã chốt, là vế "đã tính" của dòng "Đối chiếu".
 - Có bước xem lại trước khi gửi; hóa đơn nháp chưa sinh bút toán và có thể bị thay thế (8.2 bước 4, 7.4).
 - Mỗi hợp đồng mỗi kỳ có tối đa một hóa đơn còn hiệu lực (8.2).
 - Một hóa đơn tháng gồm tiền thuê theo lịch đóng tiền của hợp đồng (trả trước thì là tháng sắp ở, trả sau thì là tháng vừa ở) cộng điện, nước và các phí của kỳ đọc đồng hồ vừa chốt (8.2, 7.2b). Trả trước hay trả sau là một cài đặt theo hợp đồng, đã chốt; mặc định trả trước là đề xuất. Màn phác vẽ trường hợp mọi hợp đồng trả trước: tiêu đề phụ ghi "Tiền thuê tháng 12 (trả trước)".
@@ -64,6 +65,7 @@ Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp 
 ## Trạng thái lỗi và trống
 
 - Kỳ chưa chốt: bảng hóa đơn trống, hiện bước 1 và 2 cùng số phòng còn thiếu chỉ số; nút phát hành khóa (đề xuất).
+- Bấm chốt mà chưa đủ điều kiện: 409 `PERIOD_NOT_READY`; `detail` nêu tối đa 10 mã phòng, `errors[]` liệt kê đủ từng phòng và lý do (thiếu chỉ số điện hay nước, thiếu lần đọc nhận phòng, bất thường chưa xác nhận); màn nên hiện danh sách này và dẫn về Đọc đồng hồ. Kỳ trước chưa chốt: 409 `PREVIOUS_PERIOD_OPEN`. Kỳ đã có người chốt: 409 `PERIOD_CLOSED`; kỳ vừa đổi so với bản đang xem: 409 `CONCURRENT_UPDATE` (nạp lại kỳ). Không chốt được thì không có gì được ghi.
 - Đối chiếu lệch: dòng "Đối chiếu" chuyển màu cảnh báo, ghi số hợp đồng và số hóa đơn; nút phát hành khóa cho đến khi khớp (đề xuất).
 - Tài chính chưa tạo xong hóa đơn nháp (sự kiện đang trên đường): hiện "đang tạo hóa đơn nháp", tự nạp lại (đề xuất).
 - Dịch vụ không trả lời: báo lỗi chung, giữ nguyên dữ liệu đang xem. Mẫu chung ở màn 30 (`States`).

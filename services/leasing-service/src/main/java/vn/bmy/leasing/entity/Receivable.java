@@ -1,6 +1,7 @@
 package vn.bmy.leasing.entity;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -61,6 +62,14 @@ public class Receivable extends Auditable {
     @Column(name = "total_vnd", nullable = false)
     private long totalVnd;
 
+    /** Bản tính kỳ: T đưa vào bộ tính (phán quyết R1); null nếu lúc đó chưa tính tiền thuê nào. */
+    @Column(name = "rent_through_before", updatable = false)
+    private LocalDate rentThroughBefore;
+
+    /** Bản tính kỳ: con trỏ phí đưa vào bộ tính (dạng {@code 2026-10}, phán quyết R1); null nếu chưa tính phí nào. */
+    @Column(name = "fees_through_before", updatable = false)
+    private String feesThroughBefore;
+
     @OneToMany(mappedBy = "receivable", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position")
     private List<ReceivableLine> lines = new ArrayList<>();
@@ -90,6 +99,20 @@ public class Receivable extends Auditable {
         this.totalVnd = lines.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
     }
 
+    /**
+     * Lần tính đầu của bản tính kỳ ({@link ReceivableKind#PERIOD}, chưa phát hành ngay, Q-05), kèm hai con trỏ mà
+     * phép tính bắt đầu từ đó (phán quyết R1), để tính lại chạy lại đúng phép tính.
+     */
+    public static Receivable period(UUID contractId, UUID periodId, LocalDate issueDate, LocalDate dueDate,
+            PaymentSchedule schedule, List<ReceivableLine.Value> lines, LocalDate rentThroughBefore,
+            YearMonth feesThroughBefore) {
+        Receivable r = new Receivable(contractId, ReceivableKind.PERIOD, periodId, issueDate, dueDate, false, schedule,
+                lines);
+        r.rentThroughBefore = rentThroughBefore;
+        r.feesThroughBefore = feesThroughBefore == null ? null : feesThroughBefore.toString();
+        return r;
+    }
+
     public UUID getId() { return id; }
     public UUID getContractId() { return contractId; }
     public ReceivableKind getKind() { return kind; }
@@ -102,4 +125,6 @@ public class Receivable extends Auditable {
     public PaymentSchedule getSchedule() { return schedule.toSchedule(); }
     public long getTotalVnd() { return totalVnd; }
     public List<ReceivableLine> getLines() { return List.copyOf(lines); }
+    public LocalDate getRentThroughBefore() { return rentThroughBefore; }
+    public YearMonth getFeesThroughBefore() { return feesThroughBefore == null ? null : YearMonth.parse(feesThroughBefore); }
 }

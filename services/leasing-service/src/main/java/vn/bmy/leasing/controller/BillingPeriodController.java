@@ -20,12 +20,15 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import vn.bmy.leasing.dto.AnomalyConfirmRequest;
+import vn.bmy.leasing.dto.PeriodCloseRequest;
+import vn.bmy.leasing.dto.PeriodCloseResponse;
 import vn.bmy.leasing.dto.PeriodDetailResponse;
 import vn.bmy.leasing.dto.PeriodMeterResponse;
 import vn.bmy.leasing.dto.PeriodOpenRequest;
 import vn.bmy.leasing.dto.PeriodReadingRequest;
 import vn.bmy.leasing.dto.PeriodResponse;
 import vn.bmy.leasing.service.BillingPeriodService;
+import vn.bmy.leasing.service.PeriodCloseService;
 import vn.bmy.leasing.service.ReadingService;
 
 @RestController
@@ -34,10 +37,12 @@ public class BillingPeriodController {
 
     private final BillingPeriodService periods;
     private final ReadingService readings;
+    private final PeriodCloseService closer;
 
-    public BillingPeriodController(BillingPeriodService periods, ReadingService readings) {
+    public BillingPeriodController(BillingPeriodService periods, ReadingService readings, PeriodCloseService closer) {
         this.periods = periods;
         this.readings = readings;
+        this.closer = closer;
     }
 
     @GetMapping("/v1/properties/{propertyId}/periods")
@@ -56,6 +61,11 @@ public class BillingPeriodController {
     @GetMapping("/v1/periods/{periodId}")
     public PeriodDetailResponse get(@PathVariable UUID periodId) {
         return periods.detail(periodId);
+    }
+
+    @PostMapping("/v1/periods/{periodId}/close")
+    public PeriodCloseResponse close(@PathVariable UUID periodId, @Validated @RequestBody PeriodCloseRequest request) {
+        return closer.close(periodId, request.version());
     }
 
     @PutMapping("/v1/periods/{periodId}/readings/{meterId}")

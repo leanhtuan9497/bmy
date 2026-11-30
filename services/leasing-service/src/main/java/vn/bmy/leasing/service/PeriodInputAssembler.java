@@ -1,0 +1,237 @@
+package vn.bmy.leasing.service;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+
+import org.springframework.stereotype.Component;
+
+import vn.bmy.leasing.entity.BillingPeriod;
+import vn.bmy.leasing.entity.Contract;
+import vn.bmy.leasing.entity.ContractBillingState;
+import vn.bmy.leasing.entity.ContractFeeOverride;
+import vn.bmy.leasing.entity.FeeItem;
+import vn.bmy.leasing.entity.FeeKind;
+import vn.bmy.leasing.entity.FeeOverrideMode;
+import vn.bmy.leasing.entity.FeeRate;
+import vn.bmy.leasing.entity.Meter;
+import vn.bmy.leasing.entity.MeterReading;
+import vn.bmy.leasing.entity.MeterType;
+import vn.bmy.leasing.entity.PropertySettings;
+import vn.bmy.leasing.repository.BillingPeriodRepository;
+import vn.bmy.leasing.repository.ContractBillingStateRepository;
+import vn.bmy.leasing.repository.FeeItemRepository;
+import vn.bmy.leasing.repository.FeeRateRepository;
+import vn.bmy.leasing.repository.MeterReadingRepository;
+import vn.bmy.leasing.repository.MeterRepository;
+import vn.bmy.leasing.repository.OneOffChargeRepository;
+import vn.bmy.leasing.repository.PropertySettingsRepository;
+import vn.bmy.leasing.repository.ReceivableRepository;
+import vn.bmy.leasing.service.PeriodInput.FeeCharge;
+import vn.bmy.leasing.service.PeriodInput.MeterUsage;
+import vn.bmy.leasing.service.PeriodInput.OneOff;
+
+/**
+ * Gom đầu vào của {@link PeriodCalculator} từ database cho một hợp đồng và một kỳ (chốt kỳ; tính lại ở việc 10). Chạy
+ * trong giao dịch của người gọi, không ghi gì.
+ *
+ * <ul>
+ *   <li>T: {@code period_to} lớn nhất của dòng {@code RENT}; con trỏ phí: {@code contract_billing_state}.</li>
+ *   <li>Điện nước và khoản phát sinh chưa lên hóa đơn (Q-16, Q-21, Q-25): của các kỳ sau kỳ của bản tính
+ *       {@code PERIOD} mới nhất của hợp đồng (chưa có thì mọi kỳ) đến hết kỳ đang tính.</li>
+ *   <li>Đơn giá điện nước của kỳ P (Q-17): đơn giá hiệu lực tại ngày đọc của P, ghi đè của hợp đồng nếu có hiệu lực
+ *       tại ngày đó, không thì của cơ sở. Khoản đã ngừng tại ngày đó, bị hợp đồng bỏ, hoặc chưa có giá: lần đọc đó
+ *       không lên dòng nào.</li>
+ *   <li>Phí tháng: mọi khoản {@code FIXED}, {@code PER_HEAD} của cơ sở trừ khoản hợp đồng bỏ; số lượng của ghi đè nếu
+ *       có; đơn giá tại một ngày = ghi đè hiệu lực tại ngày đó, không thì của cơ sở; null khi khoản đã ngừng.</li>
+ *   <li>Số người = khách đứng tên + người ở cùng đang ghi trên hợp đồng.</li>
+ * </ul>
+ */
+@Component
+public class PeriodInputAssembler {
+
+    /** Kỳ nhỏ hơn mọi mã kỳ thật: "chưa có kỳ nào lên hóa đơn". */
+    private static final String BEFORE_ALL = "0000-00";
+
+    private final ReceivableRepository receivables;
+    private final ContractBillingStateRepository states;
+    private final PropertySettingsRepository settings;
+    private final MeterReadingRepository readings;
+    private final MeterRepository meters;
+    private final BillingPeriodRepository periods;
+    private final OneOffChargeRepository oneOffs;
+    private final FeeItemRepository feeItems;
+    private final FeeRateRepository feeRates;
+    private final ReadingService readingService;
+
+    public PeriodInputAssembler(ReceivableRepository receivables, ContractBillingStateRepository states,
+            PropertySettingsRepository settings, MeterReadingRepository readings, MeterRepository meters,
+            BillingPeriodRepository periods, OneOffChargeRepository oneOffs, FeeItemRepository feeItems,
+            FeeRateRepository feeRates, ReadingService readingService) {
+        this.receivables = receivables;
+        this.states = states;
+        this.settings = settings;
+        this.readings = readings;
+        this.meters = meters;
+        this.periods = periods;
+        this.oneOffs = oneOffs;
+        this.feeItems = feeItems;
+        this.feeRates = feeRates;
+        this.readingService = readingService;
+    }
+
+    public PeriodInput assemble(Contract contract, BillingPeriod period) {
+        UUID contractId = contract.getId();
+        int readingDay = settings.findById(period.getPropertyId()).map(PropertySettings::getReadingDay)
+                .orElse(PropertySettings.DEFAULT_READING_DAY);
+        LocalDate rentThrough = receivables.rentCalculatedThrough(contractId);
+        YearMonth feesThrough = states.findById(contractId).map(ContractBillingState::getFeesChargedThrough)
+                .orElse(null);
+        String billedThrough = Optional.ofNullable(receivables.lastPeriodBilled(contractId)).orElse(BEFORE_ALL);
+        String through = period.getPeriodMonth().toString();
+
+        Fees fees = new Fees(contract);
+        List<MeterUsage> utilities = utilities(contractId, billedThrough, through, fees);
+        List<OneOff> charges = oneOffs.findBetween(contractId, billedThrough, through).stream()
+                .map(o -> new OneOff(o.getKind().name(), o.getDescription(), o.getAmountVnd())).toList();
+
+        return new PeriodInput(period.getPeriodMonth(), period.getReadingDate(), readingDay, contract.getSchedule(),
+                contract.getStartDate(), contract.getEndDate(), rentThrough, feesThrough, contract::rentAt,
+                1 + contract.getOccupants().size(), utilities, fees.monthlyCharges(), charges);
+    }
+
+    /** Mỗi lần đọc kỳ chưa lên hóa đơn có lượng dùng và có khoản phí áp dụng: một {@link MeterUsage}. */
+    private List<MeterUsage> utilities(UUID contractId, String after, String through, Fees fees) {
+        List<MeterReading> list = readings.findPeriodReadingsBetween(contractId, after, through);
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Meter> meterById = new HashMap<>();
+        meters.findAllById(list.stream().map(MeterReading::getMeterId).distinct().toList())
+                .forEach(m -> meterById.put(m.getId(), m));
+        Map<UUID, BillingPeriod> periodById = new HashMap<>();
+        periods.findAllById(list.stream().map(MeterReading::getPeriodId).distinct().toList())
+                .forEach(p -> periodById.put(p.getId(), p));
+
+        record Item(BillingPeriod period, Meter meter, MeterReading reading) {
+        }
+        List<Item> items = new ArrayList<>();
+        for (MeterReading reading : list) {
+            // Lượng dùng null (chưa có mốc) không lên hóa đơn; chốt kỳ đã chặn trường hợp này ở phòng phải đọc.
+            if (reading.getUsage() != null) {
+                items.add(new Item(periodById.get(reading.getPeriodId()), meterById.get(reading.getMeterId()),
+                        reading));
+            }
+        }
+        // Cũ trước; trong một kỳ, điện trước nước (thứ tự của MeterType), rồi theo mã đồng hồ.
+        items.sort(Comparator.comparing((Item i) -> i.period().getPeriodMonth())
+                .thenComparing(i -> i.meter().getType()).thenComparing(i -> i.meter().getId()));
+
+        List<MeterUsage> result = new ArrayList<>();
+        for (Item item : items) {
+            LocalDate priceDate = item.period().getReadingDate();
+            Optional<FeeItem> fee = fees.meteredFee(item.meter().getType(), priceDate);
+            if (fee.isEmpty()) {
+                continue;
+            }
+            FeeRate rate = fees.rateAt(fee.get(), priceDate);
+            if (rate == null) {
+                continue;
+            }
+            MeterReading reading = item.reading();
+            // Lượng dùng có thì mốc có (ReadingService tính lượng dùng từ mốc và tính lại khi mốc đổi).
+            ReadingService.Baseline baseline = readingService.baseline(item.period(), contractId, reading.getMeterId())
+                    .orElseThrow(() -> new IllegalStateException("Lần đọc có lượng dùng mà không có mốc: "
+                            + reading.getId()));
+            result.add(new MeterUsage(item.period().getPeriodMonth(), reading.getMeterId(), item.meter().getType(),
+                    fee.get().getName(), fee.get().getKind(), baseline.value(), reading.getValue(),
+                    reading.getUsage(), rate.getUnitPriceVnd(), rate.getTiers(), baseline.date().plusDays(1),
+                    reading.getReadingDate()));
+        }
+        return result;
+    }
+
+    /** Khoản phí của cơ sở, đơn giá của chúng và ghi đè của hợp đồng (Q-15, Q-17). */
+    private final class Fees {
+
+        private final List<FeeItem> items;
+        private final Map<UUID, List<FeeRate>> propertyRates = new HashMap<>();
+        private final Map<UUID, ContractFeeOverride> overrides = new HashMap<>();
+
+        Fees(Contract contract) {
+            this.items = feeItems.findByPropertyIdOrderByNameAscIdAsc(contract.getPropertyId());
+            if (!items.isEmpty()) {
+                feeRates.findByFeeItemIdInOrderByEffectiveFromAsc(items.stream().map(FeeItem::getId).toList())
+                        .forEach(r -> propertyRates.computeIfAbsent(r.getFeeItemId(), k -> new ArrayList<>()).add(r));
+            }
+            contract.getFeeOverrides().forEach(o -> overrides.put(o.getFeeItemId(), o));
+        }
+
+        private boolean excluded(FeeItem item) {
+            ContractFeeOverride o = overrides.get(item.getId());
+            return o != null && o.getMode() == FeeOverrideMode.EXCLUDED;
+        }
+
+        private static boolean endedOn(FeeItem item, LocalDate d) {
+            return item.getEndedOn() != null && !item.getEndedOn().isAfter(d);
+        }
+
+        /** Khoản tính theo đồng hồ loại {@code type} áp dụng tại ngày {@code d} cho hợp đồng; tối đa một được dùng. */
+        Optional<FeeItem> meteredFee(MeterType type, LocalDate d) {
+            return items.stream().filter(i -> i.getKind().isMetered() && i.getMeterType() == type)
+                    .filter(i -> !excluded(i) && !endedOn(i, d)).findFirst();
+        }
+
+        /** Đơn giá hiệu lực tại {@code d}: ghi đè của hợp đồng nếu có, không thì của cơ sở; null nếu chưa có. */
+        FeeRate rateAt(FeeItem item, LocalDate d) {
+            ContractFeeOverride o = overrides.get(item.getId());
+            if (o != null && o.getMode() == FeeOverrideMode.OVERRIDE) {
+                FeeRate own = latestOn(o.getRates(), d);
+                if (own != null) {
+                    return own;
+                }
+            }
+            return latestOn(propertyRates.getOrDefault(item.getId(), List.of()), d);
+        }
+
+        private static FeeRate latestOn(List<FeeRate> rates, LocalDate d) {
+            FeeRate found = null;
+            for (FeeRate r : rates) {
+                if (!r.getEffectiveFrom().isAfter(d)
+                        && (found == null || r.getEffectiveFrom().isAfter(found.getEffectiveFrom()))) {
+                    found = r;
+                }
+            }
+            return found;
+        }
+
+        /** Phí tháng ({@code FIXED}, {@code PER_HEAD}) trừ khoản hợp đồng bỏ, theo tên khoản. */
+        List<FeeCharge> monthlyCharges() {
+            List<FeeCharge> charges = new ArrayList<>();
+            for (FeeItem item : items) {
+                if (item.getKind().isMetered() || excluded(item)) {
+                    continue;
+                }
+                ContractFeeOverride o = overrides.get(item.getId());
+                int quantity = item.getKind() == FeeKind.FIXED && o != null && o.getQuantity() != null
+                        ? o.getQuantity() : item.getDefaultQuantity();
+                Function<LocalDate, Long> rateAt = d -> {
+                    if (endedOn(item, d)) {
+                        return null;
+                    }
+                    FeeRate rate = rateAt(item, d);
+                    return rate == null ? null : rate.getUnitPriceVnd();
+                };
+                charges.add(new FeeCharge(item.getName(), item.getKind(), quantity, rateAt));
+            }
+            return charges;
+        }
+    }
+}

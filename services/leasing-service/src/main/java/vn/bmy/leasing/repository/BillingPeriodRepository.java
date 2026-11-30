@@ -39,6 +39,18 @@ public interface BillingPeriodRepository extends JpaRepository<BillingPeriod, UU
 
     Page<BillingPeriod> findByPropertyIdOrderByPeriodMonthDesc(UUID propertyId, Pageable pageable);
 
+    /** Cơ sở của kỳ, không nạp thực thể (chốt kỳ lấy khóa cơ sở trước rồi mới nạp kỳ dưới khóa). */
+    @Query("select b.propertyId from BillingPeriod b where b.id = :id")
+    Optional<UUID> findPropertyId(@Param("id") UUID id);
+
+    /**
+     * Tải kỳ và khóa ghi dòng kỳ ({@code for update}) tới hết giao dịch: chốt kỳ chờ các lần nhập chỉ số và thêm khoản
+     * phát sinh đang giữ khóa chia sẻ, và chúng chờ chốt kỳ xong. Phải là lần nạp đầu của kỳ trong giao dịch.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from BillingPeriod b where b.id = :id")
+    Optional<BillingPeriod> findForUpdate(@Param("id") UUID id);
+
     /**
      * Tải kỳ và giữ khóa chia sẻ ({@code for share}) tới hết giao dịch: nhập chỉ số giữ khóa này, nên chốt kỳ (ghi
      * dòng kỳ) chờ các lần nhập đang chạy xong, và lần nhập đến sau thấy kỳ đã chốt.

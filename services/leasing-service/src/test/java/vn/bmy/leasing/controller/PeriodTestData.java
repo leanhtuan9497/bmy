@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -35,9 +36,12 @@ public final class PeriodTestData {
         jdbc.update("delete from meter");
         jdbc.update("delete from receivable");
         jdbc.update("delete from occupancy");
+        jdbc.update("delete from contract_billing_state");
         jdbc.update("delete from contract");
         jdbc.update("delete from billing_period");
         jdbc.update("delete from property_settings");
+        jdbc.update("delete from fee_rate");
+        jdbc.update("delete from fee_item");
     }
 
     public UUID property(String name, boolean active) {
@@ -138,5 +142,107 @@ public final class PeriodTestData {
 
     public long count(String sql, Object... args) {
         return jdbc.queryForObject(sql, Long.class, args);
+    }
+
+    /** Hợp đồng nháp có ngày kết thúc ({@code end} có thể null) và giá thuê; lịch mặc định của cơ sở. */
+    public UUID draft(UUID unitId, UUID tenantId, String start, String end, long rentVnd) throws Exception {
+        return draftWith(unitId, tenantId, start, end, rentVnd, null);
+    }
+
+    /** Như {@link #draft(UUID, UUID, String, String, long)}, kèm khối lịch đóng tiền dạng JSON ({@code null}: mặc định). */
+    public UUID draftWith(UUID unitId, UUID tenantId, String start, String end, long rentVnd, String scheduleJson)
+            throws Exception {
+        String body = "{\"unitId\":\"" + unitId + "\",\"tenantId\":\"" + tenantId + "\",\"startDate\":\"" + start
+                + "\"" + (end == null ? "" : ",\"endDate\":\"" + end + "\"") + ",\"rentVnd\":" + rentVnd
+                + (scheduleJson == null ? "" : ",\"schedule\":" + scheduleJson) + "}";
+        String json = mvc.perform(post("/v1/contracts").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(json, "$.id"));
+    }
+
+    /** Kích hoạt hợp đồng nháp (phiên bản 0) qua API. */
+    public void activate(UUID contractId) throws Exception {
+        mvc.perform(post("/v1/contracts/" + contractId + "/activate").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isOk());
+    }
+
+    /** Thêm khoản phí của cơ sở qua API ({@code json} là thân {@code POST /v1/properties/{id}/fees}). */
+    public UUID fee(UUID propertyId, String json) throws Exception {
+        String response = mvc.perform(post("/v1/properties/" + propertyId + "/fees").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(response, "$.id"));
+    }
+
+    /** Bảng giá mẫu của Apartment (du-lieu-mau mục 3): điện bậc thang, nước một giá, phí dịch vụ, gửi xe số lượng 0. */
+    public void sampleTariff(UUID propertyId) throws Exception {
+        fee(propertyId, """
+                {"name":"Điện","kind":"METERED_TIERED","meterType":"ELECTRICITY","rate":{"effectiveFrom":"2026-01-01",
+                 "tiers":[{"upTo":100,"priceVnd":2000},{"upTo":200,"priceVnd":2500},{"upTo":null,"priceVnd":3000}]}}""");
+        fee(propertyId, """
+                {"name":"Nước","kind":"METERED_FLAT","meterType":"WATER",
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":17000}}""");
+        fee(propertyId, """
+                {"name":"Phí dịch vụ","kind":"FIXED","defaultQuantity":1,
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":300000}}""");
+        fee(propertyId, """
+                {"name":"Gửi xe","kind":"FIXED","defaultQuantity":0,
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":100000}}""");
+    }
+
+    /**
+     * Chèn thẳng bản tính kỳ đã có của hợp đồng (lịch sử): một dòng {@code RENT} [{@code rentFrom}, {@code rentTo}],
+     * lịch mặc định. Đặt T của hợp đồng và đánh dấu điện nước, phát sinh của các kỳ đến kỳ đó là đã lên hóa đơn.
+     */
+    public UUID periodReceivable(UUID contractId, UUID periodId, String rentFrom, String rentTo, long rentVnd,
+            String issueDate, String dueDate) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into receivable (id, contract_id, kind, period_id, calc_no, issue_date, due_date,
+                                        issue_immediately, voided, schedule_kind, due_day, rent_timing, issue_day,
+                                        total_vnd, created_at, created_by, updated_at, updated_by)
+                values (?, ?, 'PERIOD', ?, 1, cast(? as date), cast(? as date), false, false, 'FIXED_DAY', 5,
+                        'PREPAID', 26, ?, now(), 't', now(), 't')""",
+                id, contractId, periodId, issueDate, dueDate, rentVnd);
+        jdbc.update("""
+                insert into receivable_line (id, receivable_id, contract_id, position, type, description, quantity,
+                                             unit_price_vnd, amount_vnd, period_from, period_to,
+                                             created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 0, 'RENT', 'Tiền thuê', 1, ?, ?, cast(? as date), cast(? as date),
+                        now(), 't', now(), 't')""",
+                UUID.randomUUID(), id, contractId, rentVnd, rentVnd, rentFrom, rentTo);
+        return id;
+    }
+
+    /** Chèn thẳng con trỏ phí tháng của hợp đồng (dạng {@code 2026-10}). */
+    public void feesChargedThrough(UUID contractId, String month) {
+        jdbc.update("""
+                insert into contract_billing_state (contract_id, fees_charged_through, created_at, created_by,
+                                                    updated_at, updated_by)
+                values (?, ?, now(), 't', now(), 't')""", contractId, month);
+    }
+
+    /** Nhập chỉ số kỳ qua API (lần đọc mới); trả JSON của dòng đồng hồ. */
+    public String enter(UUID periodId, UUID meterId, long value, String date) throws Exception {
+        return mvc.perform(put("/v1/periods/" + periodId + "/readings/" + meterId).with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"value\":" + value + ",\"readingDate\":\"" + date + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    /** Xác nhận cờ bất thường của lần đọc vừa nhập ({@code enteredJson} là kết quả của {@link #enter}). */
+    public void confirmAnomaly(String enteredJson) throws Exception {
+        String readingId = JsonPath.read(enteredJson, "$.reading.id");
+        int version = JsonPath.read(enteredJson, "$.reading.version");
+        mvc.perform(post("/v1/meter-readings/" + readingId + "/confirm-anomaly").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+    }
+
+    /** Gọi chốt kỳ. */
+    public ResultActions close(UUID periodId, long version) throws Exception {
+        return mvc.perform(post("/v1/periods/" + periodId + "/close").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":" + version + "}"));
     }
 }

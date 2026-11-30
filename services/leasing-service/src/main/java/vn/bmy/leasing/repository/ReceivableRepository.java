@@ -24,6 +24,17 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     @Query("select max(l.periodTo) from ReceivableLine l where l.contractId = :contractId and l.type = 'RENT'")
     LocalDate rentCalculatedThrough(@Param("contractId") UUID contractId);
 
+    /**
+     * Kỳ (dạng {@code 2026-11}) của bản tính {@code PERIOD} mới nhất của hợp đồng; null nếu chưa có. Điện nước và khoản
+     * phát sinh của các kỳ đến kỳ này đã lên hóa đơn: mỗi bản tính kỳ N gom mọi lần đọc và khoản phát sinh của các kỳ
+     * từ sau kỳ này đến N.
+     */
+    @Query("""
+            select max(p.periodMonth) from Receivable r, BillingPeriod p
+            where p.id = r.periodId and r.contractId = :contractId
+              and r.kind = vn.bmy.leasing.entity.ReceivableKind.PERIOD""")
+    String lastPeriodBilled(@Param("contractId") UUID contractId);
+
     /** Bản tính của hợp đồng có dòng {@code RENT} kết thúc từ ngày {@code from} trở đi (Q-20), theo ngày phát hành. */
     @Query("""
             select r from Receivable r

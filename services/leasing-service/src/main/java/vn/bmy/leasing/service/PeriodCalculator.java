@@ -64,7 +64,10 @@ public final class PeriodCalculator {
                     oneOff.amountVnd(), null, null, null, null, null));
         }
         long total = lines.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
-        return new PeriodResult(issueDate, dueDate, lines, total, rentThrough, in.periodMonth());
+        // Con trỏ phí không bao giờ lùi: tháng sau hơn giữa con trỏ vào và tháng của kỳ.
+        YearMonth feesThrough = in.feesChargedThrough() != null && in.feesChargedThrough().isAfter(in.periodMonth())
+                ? in.feesChargedThrough() : in.periodMonth();
+        return new PeriodResult(issueDate, dueDate, lines, total, rentThrough, feesThrough);
     }
 
     /** Ngày đầu tiên không trước {@code readingDate} mang số {@code issueDay} (1–28). */

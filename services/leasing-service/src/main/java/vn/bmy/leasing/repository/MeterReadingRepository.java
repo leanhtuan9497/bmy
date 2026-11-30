@@ -52,6 +52,18 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
             order by p.periodMonth, r.meterId""")
     List<MeterReading> findPeriodReadingsOfContract(@Param("contractId") UUID contractId);
 
+    /**
+     * Lần đọc kỳ của hợp đồng ở các kỳ sau kỳ {@code after} đến hết kỳ {@code through} (mã kỳ dạng {@code 2026-11}),
+     * theo kỳ (cũ trước) rồi theo đồng hồ: điện nước chưa lên hóa đơn của chốt kỳ.
+     */
+    @Query("""
+            select r from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and p.periodMonth > :after and p.periodMonth <= :through
+            order by p.periodMonth, r.meterId""")
+    List<MeterReading> findPeriodReadingsBetween(@Param("contractId") UUID contractId, @Param("after") String after,
+            @Param("through") String through);
+
     /** Tải và khóa dòng lần đọc ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from MeterReading r where r.id = :id")

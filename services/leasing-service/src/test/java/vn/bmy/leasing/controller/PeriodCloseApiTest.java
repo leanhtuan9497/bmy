@@ -3,6 +3,8 @@ package vn.bmy.leasing.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.jayway.jsonpath.JsonPath;
 
 import vn.bmy.common.test.IntegrationTestBase;
+import vn.bmy.common.test.TestJwt;
 import vn.bmy.events.RoutingKeys;
 import vn.bmy.leasing.exception.Constraints;
 
@@ -286,5 +289,188 @@ class PeriodCloseApiTest extends IntegrationTestBase {
                         values (?, ?, ?, 9, 'RENT', 'Tiền thuê trùng', 1, '2026-12-31', '2027-01-05',
                                 now(), 't', now(), 't')""", UUID.randomUUID(), receivable, contract));
         assertThat(Constraints.is(e, "receivable_line_rent_no_overlap")).isTrue();
+    }
+
+    // ---- Gom đầu vào (PeriodInputAssembler): chọn khoản phí, đơn giá, số lượng, số người (Q-14, Q-15, Q-17) ----
+
+    private static final String TIERS = "[{\"upTo\":100,\"priceVnd\":2000},{\"upTo\":200,\"priceVnd\":2500},"
+            + "{\"upTo\":null,\"priceVnd\":3000}]";
+
+    private UUID electricityFee() throws Exception {
+        return data.fee(propertyId, "{\"name\":\"Điện\",\"kind\":\"METERED_TIERED\",\"meterType\":\"ELECTRICITY\","
+                + "\"rate\":{\"effectiveFrom\":\"2026-01-01\",\"tiers\":" + TIERS + "}}");
+    }
+
+    private UUID waterFee() throws Exception {
+        return data.fee(propertyId, "{\"name\":\"Nước\",\"kind\":\"METERED_FLAT\",\"meterType\":\"WATER\","
+                + "\"rate\":{\"effectiveFrom\":\"2026-01-01\",\"unitPriceVnd\":17000}}");
+    }
+
+    private UUID monthlyFee(String name, String kind, Integer quantity, long price) throws Exception {
+        return data.fee(propertyId, "{\"name\":\"" + name + "\",\"kind\":\"" + kind + "\""
+                + (quantity == null ? "" : ",\"defaultQuantity\":" + quantity)
+                + ",\"rate\":{\"effectiveFrom\":\"2026-01-01\",\"unitPriceVnd\":" + price + "}}");
+    }
+
+    private void endFee(UUID feeId, String endedOn) throws Exception {
+        mvc.perform(post("/v1/fees/" + feeId
+                        + "/end").with(TestJwt.withRoles("ADMIN"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"endedOn\":\"" + endedOn + "\",\"version\":0}"))
+           .andExpect(status().isOk());
+    }
+
+    /**
+     * Hợp đồng P.101 từ 01/05/2026, 6.000.000, kích hoạt; {@code extraJson} thêm vào thân nháp (ghi đè phí, người ở
+     * cùng). Lịch sử bằng SQL: kỳ 10 đã chốt, bản tính kỳ 10 thu 01/06–30/11 (T = 30/11), con trỏ phí
+     * {@code feesThrough}; có đồng hồ thì chỉ số 25/10: điện 1.000, nước 100. Mở kỳ 11 và nhập điện 1.050 (50 kWh),
+     * nước 105 (5 m³). Trả {hợp đồng, kỳ 11}.
+     */
+    private UUID[] contractInPeriod11(String extraJson, boolean meters, String feesThrough) throws Exception {
+        UUID unit = data.unit(propertyId, "P.101");
+        UUID elec = meters ? data.meter(unit, "ELECTRICITY") : null;
+        UUID water = meters ? data.meter(unit, "WATER") : null;
+        String json = mvc.perform(post("/v1/contracts").with(TestJwt.withRoles("STAFF"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"unitId\":\"" + unit + "\",\"tenantId\":\"" + tenantId + "\","
+                                + "\"startDate\":\"2026-05-01\",\"endDate\":\"2027-04-30\",\"rentVnd\":6000000"
+                                + extraJson + "}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID contract = UUID.fromString(JsonPath.read(json, "$.id"));
+        data.activate(contract);
+        UUID p10 = data.closedPeriod(propertyId, "2026-10", "2026-10-25");
+        data.periodReceivable(contract, p10, "2026-06-01", "2026-11-30", 6_000_000, "2026-10-26", "2026-11-05");
+        data.feesChargedThrough(contract, feesThrough);
+        if (meters) {
+            data.periodReading(p10, elec, contract, 1000, null, "2026-10-25");
+            data.periodReading(p10, water, contract, 100, null, "2026-10-25");
+        }
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        if (meters) {
+            data.enter(p11, elec, 1050, "2026-11-25");
+            data.enter(p11, water, 105, "2026-11-25");
+        }
+        return new UUID[] {contract, p11};
+    }
+
+    /** Các dòng của bản tính kỳ: "loại|số lượng|đơn giá|số tiền", theo thứ tự. */
+    private List<String> lines(UUID periodId) {
+        return jdbc.queryForList("""
+                select l.type || '|' || coalesce(l.quantity, 0) || '|' || coalesce(l.unit_price_vnd, 0) || '|'
+                       || l.amount_vnd
+                from receivable_line l join receivable r on r.id = l.receivable_id
+                where r.period_id = ? order by l.position""", String.class, periodId);
+    }
+
+    @Test void overrideRateAppliesOnlyFromItsEffectiveDate() throws Exception {
+        UUID electricity = electricityFee();
+        UUID water = waterFee();
+        UUID service = monthlyFee("Phí dịch vụ", "FIXED", 1, 300_000);
+        // Điện: giá riêng 1.800 từ 01/11 (trước ngày đọc 25/11) thắng bảng của cơ sở. Nước: giá riêng 10.000 từ 26/11
+        // (sau ngày đọc) chưa có hiệu lực, dùng 17.000 của cơ sở. Phí dịch vụ: 250.000 từ 31/10, 200.000 từ 26/11.
+        UUID[] c = contractInPeriod11(",\"feeOverrides\":["
+                + "{\"feeItemId\":\"" + electricity + "\",\"mode\":\"OVERRIDE\",\"rates\":[{\"effectiveFrom\":"
+                + "\"2026-11-01\",\"tiers\":[{\"upTo\":null,\"priceVnd\":1800}]}]},"
+                + "{\"feeItemId\":\"" + water + "\",\"mode\":\"OVERRIDE\",\"rates\":[{\"effectiveFrom\":"
+                + "\"2026-11-26\",\"unitPriceVnd\":10000}]},"
+                + "{\"feeItemId\":\"" + service + "\",\"mode\":\"OVERRIDE\",\"rates\":["
+                + "{\"effectiveFrom\":\"2026-10-31\",\"unitPriceVnd\":250000},"
+                + "{\"effectiveFrom\":\"2026-11-26\",\"unitPriceVnd\":200000}]}]", true, "2026-09");
+
+        data.close(c[1], 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables[0].totalVnd")
+                .value(6_675_000));
+        // Tháng 10 thu bù lấy giá tại 31/10 (250.000, không phải 300.000 của 25/10); tháng 11 lấy giá tại ngày đọc
+        // 25/11 (vẫn 250.000, vì 200.000 từ 26/11).
+        assertThat(lines(c[1])).containsExactly(
+                "RENT|1|6000000|6000000",
+                "ELECTRICITY|50|1800|90000",
+                "WATER|5|17000|85000",
+                "FIXED_FEE|1|250000|250000",
+                "FIXED_FEE|1|250000|250000");
+    }
+
+    @Test void excludedFeesGiveNoLines() throws Exception {
+        UUID electricity = electricityFee();
+        waterFee();
+        UUID service = monthlyFee("Phí dịch vụ", "FIXED", 1, 300_000);
+        UUID[] c = contractInPeriod11(",\"feeOverrides\":["
+                + "{\"feeItemId\":\"" + electricity + "\",\"mode\":\"EXCLUDED\"},"
+                + "{\"feeItemId\":\"" + service + "\",\"mode\":\"EXCLUDED\"}]", true, "2026-10");
+
+        data.close(c[1], 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables[0].totalVnd")
+                .value(6_085_000));
+        assertThat(lines(c[1])).containsExactly("RENT|1|6000000|6000000", "WATER|5|17000|85000");
+    }
+
+    @Test void endedFeesStopFromTheirEndDate() throws Exception {
+        UUID electricity = electricityFee();
+        waterFee();
+        UUID service = monthlyFee("Phí dịch vụ", "FIXED", 1, 300_000);
+        UUID garbage = monthlyFee("Rác", "FIXED", 1, 50_000);
+        // Điện ngừng đúng ngày đọc 25/11; phí dịch vụ ngừng 20/11; rác ngừng 26/11 (sau ngày đọc).
+        UUID[] c = contractInPeriod11("", true, "2026-09");
+        endFee(electricity, "2026-11-25");
+        endFee(service, "2026-11-20");
+        endFee(garbage, "2026-11-26");
+
+        data.close(c[1], 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables[0].totalVnd")
+                .value(6_485_000));
+        // Không dòng điện; tháng 10 (giá tại 31/10, trước ngày ngừng) có cả hai phí; tháng 11 chỉ còn rác.
+        assertThat(lines(c[1])).containsExactly(
+                "RENT|1|6000000|6000000",
+                "WATER|5|17000|85000",
+                "FIXED_FEE|1|300000|300000",
+                "FIXED_FEE|1|50000|50000",
+                "FIXED_FEE|1|50000|50000");
+    }
+
+    @Test void fixedQuantityOverrideAndPerHeadFee() throws Exception {
+        UUID parking = monthlyFee("Gửi xe", "FIXED", 0, 100_000);
+        UUID service = monthlyFee("Phí dịch vụ", "FIXED", 1, 300_000);
+        monthlyFee("Rác", "PER_HEAD", null, 20_000);
+        // Gửi xe 2 xe; phí dịch vụ số lượng 0 (không dòng); rác theo đầu người: khách + 2 người ở cùng = 3.
+        UUID[] c = contractInPeriod11(",\"occupants\":[{\"fullName\":\"Trần Văn Bình\"},{\"fullName\":\"Trần Thị Cúc\"}],"
+                + "\"feeOverrides\":["
+                + "{\"feeItemId\":\"" + parking + "\",\"mode\":\"OVERRIDE\",\"quantity\":2},"
+                + "{\"feeItemId\":\"" + service + "\",\"mode\":\"OVERRIDE\",\"quantity\":0}]", false, "2026-10");
+
+        data.close(c[1], 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables[0].totalVnd")
+                .value(6_260_000));
+        assertThat(lines(c[1])).containsExactly(
+                "RENT|1|6000000|6000000",
+                "FIXED_FEE|2|100000|200000",
+                "PER_HEAD_FEE|3|20000|60000");
+    }
+
+    @Test void failureOnALaterContractRollsBackTheWholeClose() throws Exception {
+        UUID a = data.draft(data.unit(propertyId, "P.101"), tenantId, "2026-11-01", null, 6_000_000);
+        UUID b = data.draft(data.unit(propertyId, "P.102"), tenantId, "2026-11-01", null, 5_500_000);
+        data.activate(a);
+        data.activate(b);
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        UUID first = a.compareTo(b) < 0 ? a : b;
+        UUID second = first.equals(a) ? b : a;
+        data.feesChargedThrough(first, "2026-10");
+        // Hợp đồng tính sau (theo mã) đã có sẵn một bản tính kỳ 11 (chèn thẳng, không dòng): lưu bản tính của nó vi
+        // phạm receivable_contract_kind_period_uq giữa chừng, sau khi bản tính của hợp đồng đầu đã được tính.
+        jdbc.update("""
+                insert into receivable (id, contract_id, kind, period_id, calc_no, issue_date, due_date,
+                                        issue_immediately, voided, schedule_kind, due_day, rent_timing, issue_day,
+                                        total_vnd, created_at, created_by, updated_at, updated_by)
+                values (?, ?, 'PERIOD', ?, 1, '2026-11-26', '2026-12-05', false, false, 'FIXED_DAY', 5, 'PREPAID', 26,
+                        0, now(), 't', now(), 't')""", UUID.randomUUID(), second, p11);
+        jdbc.update("delete from outbox_event");
+
+        data.close(p11, 0).andExpect(status().isInternalServerError());
+
+        assertThat(jdbc.queryForObject("select status from billing_period where id = ?", String.class, p11))
+                .isEqualTo("OPEN");
+        assertThat(data.count("select version from billing_period where id = ?", p11)).isZero();
+        assertThat(data.count("select count(*) from receivable where kind = 'PERIOD' and contract_id = ?", first))
+                .isZero();
+        assertThat(data.count("select count(*) from receivable where kind = 'PERIOD'")).isEqualTo(1);
+        assertThat(jdbc.queryForList("select contract_id::text || '|' || fees_charged_through "
+                + "from contract_billing_state", String.class)).containsExactly(first + "|2026-10");
+        assertThat(data.count("select count(*) from outbox_event")).isZero();
     }
 }

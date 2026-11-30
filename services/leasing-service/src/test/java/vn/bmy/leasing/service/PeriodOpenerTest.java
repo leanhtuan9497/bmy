@@ -86,6 +86,21 @@ class PeriodOpenerTest extends IntegrationTestBase {
         assertThat(periodEvents()).isEqualTo(2);
     }
 
+    @Test void opensForPropertyWhoseOnlyContractHasGivenNotice() throws Exception {
+        // Q-10, Q-23: hợp đồng đã báo trả vẫn được đọc đồng hồ và chốt kỳ (ra sau ngày phát hành thì còn hóa đơn kỳ).
+        UUID villa = data.property("Villa", true);
+        UUID contract = data.activeContract(data.unit(villa, "VILLA"), tenantId, "2026-09-01");
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/v1/contracts/" + contract + "/notice").with(TestJwt.withRoles("STAFF"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"moveOutDate\":\"2027-01-31\",\"version\":" + version + "}"))
+           .andExpect(status().isOk());
+
+        assertThat(opener.runOnce(LocalDate.of(2026, 11, 25))).isEqualTo(2);
+        assertThat(periods(villa)).isEqualTo(1);
+    }
+
     @Test void doesNotOpenBeforeReadingDay() {
         assertThat(opener.runOnce(LocalDate.of(2026, 11, 24))).isZero();
         assertThat(periods(withContract)).isZero();

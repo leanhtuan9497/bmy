@@ -62,6 +62,7 @@ Quy tắc này chủ dự án duyệt ngày 29/11 (Q-23). Với hợp đồng "�
 - Kỳ N **bỏ qua** hợp đồng khi T ≥ X (tiền thuê đã tính đến ngày ra), hoặc khi X trước ngày phát hành của hóa đơn kỳ N. Mọi khoản còn lại (điện nước, phí của kỳ đó) dồn vào quyết toán và trừ vào cọc.
 - Ngược lại, kỳ lập hóa đơn bình thường, tiền thuê không vượt X.
 - Phòng vẫn phải có chỉ số của kỳ thì kỳ mới chốt được, dù hợp đồng không có hóa đơn kỳ (Q-22).
+- Báo trả (hay sửa ngày ra) sau khi kỳ đã chốt mà hóa đơn kỳ **chưa phát hành**: hóa đơn đó tự tính lại, tiền thuê cắt về X (dòng nằm hẳn sau X bị bỏ, dòng chứa X chia theo ngày), phí tháng chia đến X; điện nước giữ. Hóa đơn đã phát hành không bị đổi, chỉ được đánh dấu "cần tính lại"; tiền thuê đã thu cho những ngày không ở xử lý ở quyết toán (Q-24). Hóa đơn đầu không bị cắt (Q-28). Hủy báo trả thì hóa đơn chưa phát hành tự tính lại và có lại các tháng đã cắt (phán quyết R2 của nhóm xây, kế hoạch 2d việc 2, vòng sửa 1).
 
 Ví dụ: P.201 ra 30/11, T = 30/11, nên không có hóa đơn kỳ 11. Nếu P.201 ra 10/12: hóa đơn kỳ 11 thu 01/12–10/12 = 6.000.000 × 10 ÷ 31 = 1.935.484 ₫, cộng điện nước kỳ 11 và phí tháng 11. Hợp đồng trả sau ra 30/11: ngày ra sau ngày phát hành 26/11 và T = 31/10 < X, nên kỳ 11 thu tiền thuê tháng 11; quyết toán còn điện nước 26/11–30/11.
 

@@ -15,7 +15,7 @@ import vn.bmy.leasing.repository.PropertyCopyRepository;
 
 /**
  * Mỗi ngày mở kỳ của các cơ sở tới ngày đọc (Q-10, 8.2 bước 1): cơ sở đang dùng có ít nhất một hợp đồng
- * {@code ACTIVE}, hôm nay không trước ngày đọc của tháng, kỳ tháng này chưa có, và kỳ tháng trước đã có (hoặc cơ sở
+ * {@code ACTIVE} hoặc {@code NOTICE_GIVEN}, hôm nay không trước ngày đọc của tháng, kỳ tháng này chưa có, và kỳ tháng trước đã có (hoặc cơ sở
  * chưa có kỳ nào). Mỗi cơ sở một giao dịch ({@link BillingPeriodService#openIfDue}); một cơ sở lỗi không chặn các cơ
  * sở sau.
  */

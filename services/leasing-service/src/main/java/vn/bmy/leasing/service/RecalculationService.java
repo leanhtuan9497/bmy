@@ -1,5 +1,6 @@
 package vn.bmy.leasing.service;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -262,7 +263,8 @@ public class RecalculationService {
 
     /**
      * Các dòng mà bản tính sẽ có nếu tính lại bây giờ (Q-12, Q-30: khoảng ngày tiền thuê đã lưu giữ nguyên, chỉ tính
-     * lại số tiền; bản tính kỳ còn nối thêm tháng tiền thuê mới thu được từ T + 1, phán quyết R6). Chỉ gọi với loại
+     * lại số tiền; bản tính kỳ còn nối thêm tháng tiền thuê mới thu được từ T + 1, phán quyết R6; hợp đồng đã báo trả
+     * thì dòng tiền thuê của bản tính kỳ cắt về ngày ra, {@link #clampToMoveOut}). Chỉ gọi với loại
      * {@link #supported}.
      */
     private List<ReceivableLine.Value> compute(Contract contract, Receivable receivable) {
@@ -277,7 +279,7 @@ public class RecalculationService {
         }
         BillingPeriod period = periods.findById(receivable.getPeriodId()).orElseThrow(
                 () -> new IllegalStateException("Bản tính trỏ tới kỳ không tồn tại: " + receivable.getId()));
-        lines.addAll(storedRent(contract, receivable));
+        lines.addAll(clampToMoveOut(contract, receivable, storedRent(contract, receivable)));
         // Phán quyết R6 (Q-25, Q-30): bộ tính chạy với T hiện tại của hợp đồng, lịch đã lưu và kỳ của bản tính. Dòng
         // tiền thuê nó trả ra là các tháng mới thu được (sau gia hạn) có kỳ được gán không sau kỳ này, từ T + 1: nối sau
         // các khoảng đã lưu, không chồng được bản tính nào. Bản tính không phải mới nhất thì T đã qua các tháng của kỳ
@@ -301,6 +303,32 @@ public class RecalculationService {
                 .map(v -> value(FirstInvoiceCalculator.rentLine(calendar.monthContaining(v.periodFrom()),
                         v.periodFrom(), v.periodTo(), contract::rentAt)))
                 .toList();
+    }
+
+    /**
+     * Bản tính kỳ của hợp đồng đã báo trả (có ngày ra X; kế hoạch 2d việc 2, vòng sửa 1, phán quyết R2; Q-23: hóa đơn
+     * kỳ không mang tiền thuê sau ngày ra): dòng {@code RENT} đã lưu nằm hẳn sau X bị bỏ; dòng chứa X bị cắt đến X, chia
+     * ngày theo tháng tiền thuê chứa ngày đầu dòng của lịch đã lưu (cùng quy tắc chia và diễn giải). Hóa đơn đầu không
+     * đi qua đây (Q-28). Hủy báo trả rồi thì lần tính lại sau nối lại các tháng từ T hiện tại (phán quyết R6 của 2c).
+     */
+    private static List<ReceivableLine.Value> clampToMoveOut(Contract contract, Receivable receivable,
+            List<ReceivableLine.Value> rent) {
+        LocalDate moveOut = contract.getMoveOutDate();
+        if (moveOut == null) {
+            return rent;
+        }
+        RentCalendar calendar = new RentCalendar(receivable.getSchedule(), contract.getStartDate());
+        List<ReceivableLine.Value> clamped = new ArrayList<>();
+        for (ReceivableLine.Value v : rent) {
+            if (v.periodFrom().isAfter(moveOut)) {
+                continue;
+            }
+            clamped.add(v.periodTo().isAfter(moveOut)
+                    ? value(FirstInvoiceCalculator.rentLine(calendar.monthContaining(v.periodFrom()), v.periodFrom(),
+                            moveOut, contract::rentAt))
+                    : v);
+        }
+        return clamped;
     }
 
     private static ReceivableLine.Value value(FirstInvoice.Line l) {

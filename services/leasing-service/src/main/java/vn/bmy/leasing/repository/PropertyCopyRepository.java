@@ -39,11 +39,15 @@ public class PropertyCopyRepository {
                 Boolean.class, id));
     }
 
-    /** Cơ sở đang dùng có ít nhất một hợp đồng {@code ACTIVE}, theo mã (việc mở kỳ, Q-10). */
+    /**
+     * Cơ sở đang dùng có ít nhất một hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN} (đã báo trả vẫn được đọc đồng
+     * hồ và chốt kỳ, Q-22, Q-23), theo mã (việc mở kỳ, Q-10).
+     */
     public List<UUID> findActiveWithActiveContracts() {
         return jdbc.queryForList("""
                 select p.id from property_copy p
-                where p.active and exists (select 1 from contract c where c.property_id = p.id and c.status = 'ACTIVE')
+                where p.active and exists (select 1 from contract c where c.property_id = p.id
+                                             and c.status in ('ACTIVE', 'NOTICE_GIVEN'))
                 order by p.id""", UUID.class);
     }
 

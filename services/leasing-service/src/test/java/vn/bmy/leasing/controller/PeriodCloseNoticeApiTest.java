@@ -93,11 +93,34 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
         return jdbc.queryForObject("select version from contract where id = ?", Long.class, id);
     }
 
-    private void notice(UUID contract, String moveOut) throws Exception {
-        mvc.perform(post("/v1/contracts/" + contract + "/notice").with(TestJwt.withRoles("STAFF"))
+    /** Báo trả qua API; trả thân phản hồi (hợp đồng và {@code affectedReceivables}). */
+    private String notice(UUID contract, String moveOut) throws Exception {
+        return mvc.perform(post("/v1/contracts/" + contract + "/notice").with(TestJwt.withRoles("STAFF"))
                 .contentType(APPLICATION_JSON)
                 .content("{\"moveOutDate\":\"" + moveOut + "\",\"version\":" + contractVersion(contract) + "}"))
-           .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NOTICE_GIVEN"));
+           .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NOTICE_GIVEN"))
+           .andReturn().getResponse().getContentAsString();
+    }
+
+    private void cancelNotice(UUID contract) throws Exception {
+        mvc.perform(post("/v1/contracts/" + contract + "/notice/cancel").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":" + contractVersion(contract) + "}"))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    /** Số {@code ReceivableCalculated} của bản tính {@code receivableId} trong bảng chờ gửi. */
+    private long calculatedEvents(UUID receivableId) {
+        return data.count("select count(*) from outbox_event where routing_key = 'leasing.receivable.calculated.v1'"
+                + " and payload -> 'payload' ->> 'receivableId' = ?", receivableId.toString());
+    }
+
+    /** P.201 đến 28/02/2027, kỳ 11 đã chốt (tháng 12, điện nước kỳ 11, phí tháng 11 trọn), bản tính chưa phát hành. */
+    private UUID closedPeriod11(P201 p201, UUID propertyId) throws Exception {
+        UUID p11 = data.openPeriod(propertyId, "2026-11");
+        enterPeriod11(p11, p201);
+        data.close(p11, 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables[0].totalVnd")
+                .value(6_000_000 + 540_000 + 204_000 + 300_000));
+        return p11;
     }
 
     private void enterPeriod11(UUID period, P201 p201) throws Exception {
@@ -301,22 +324,89 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
     }
 
     @Test void noticeAfterCloseRecalculatesUnissuedWithMoveOutAsEnd() throws Exception {
-        // Ngày kết thúc hiệu dụng cũng áp khi tính lại (Q-30): kỳ 11 đã chốt (tháng 12, phí tháng 11 trọn), chưa phát
-        // hành; báo trả ra 20/11: bản tính tự tính lại, giữ khoảng tiền thuê đã lưu (Q-12, Q-24: không tự hoàn), phí
-        // tháng 11 chia đến ngày ra 300.000 × 20 ÷ 30 = 200.000. Quy tắc bỏ qua của Q-23 chỉ quyết lúc chốt.
+        // Ngày kết thúc hiệu dụng cũng áp khi tính lại (Q-30; phán quyết R2 của việc 2, vòng sửa 1): kỳ 11 đã chốt
+        // (tháng 12, phí tháng 11 trọn), chưa phát hành; báo trả ra 20/11: bản tính tự tính lại, dòng tiền thuê tháng
+        // 12 (hoàn toàn sau ngày ra) bị bỏ (Q-23: hóa đơn kỳ không mang tiền thuê sau ngày ra), điện nước giữ, phí
+        // tháng 11 chia đến ngày ra 300.000 × 20 ÷ 30 = 200.000; calcNo 2, một sự kiện.
         UUID propertyId = apartment();
         P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
-        UUID p11 = data.openPeriod(propertyId, "2026-11");
-        enterPeriod11(p11, p201);
-        data.close(p11, 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables[0].totalVnd")
-                .value(6_000_000 + 540_000 + 204_000 + 300_000));
+        UUID p11 = closedPeriod11(p201, propertyId);
+        UUID receivable = data.periodReceivableOf(p201.contract(), p11);
+        jdbc.update("delete from outbox_event");
 
         notice(p201.contract(), "2026-11-20");
-        UUID receivable = data.periodReceivableOf(p201.contract(), p11);
         assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(2);
+        assertThat(calculatedEvents(receivable)).isEqualTo(1);
         List<Map<String, Object>> lines = lines(p201.contract(), p11);
-        assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–31/12/2026");
+        assertThat(lines).extracting(l -> l.get("type")).doesNotContain("RENT");
         assertThat(lines.get(lines.size() - 1).get("description")).isEqualTo("Phí dịch vụ tháng 11/2026 (20/30 ngày)");
-        assertThat(amounts(lines)).containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 200_000L);
+        assertThat(amounts(lines)).containsExactly(200_000L, 250_000L, 90_000L, 204_000L, 200_000L);
+        // T lùi về 30/11 (dòng tháng 11 của kỳ 10 đã phát hành, không bị đụng).
+        assertThat(rentThrough(p201.contract())).isEqualTo("2026-11-30");
+
+        // Hủy báo trả (Q-27): tính lại nối lại tháng 12 từ T hiện tại (phán quyết R6 của 2c), phí tháng 11 trọn.
+        cancelNotice(p201.contract());
+        lines = lines(p201.contract(), p11);
+        assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–31/12/2026");
+        assertThat(amounts(lines)).containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
+        assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(3);
+        assertThat(rentThrough(p201.contract())).isEqualTo("2026-12-31");
+    }
+
+    @Test void noticeAfterCloseOnlyFlagsIssuedPeriodReceivable() throws Exception {
+        // Cùng ca nhưng bản tính kỳ 11 đã phát hành: không bị đụng, chỉ đánh dấu cần tính lại và nêu trong
+        // affectedReceivables (Q-30).
+        UUID propertyId = apartment();
+        P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
+        UUID p11 = closedPeriod11(p201, propertyId);
+        UUID receivable = data.periodReceivableOf(p201.contract(), p11);
+        data.markIssued(receivable);
+        jdbc.update("delete from outbox_event");
+
+        String json = notice(p201.contract(), "2026-11-20");
+        List<String> affected = JsonPath.read(json, "$.affectedReceivables[*].receivableId");
+        assertThat(affected).contains(receivable.toString());
+        assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select needs_recalc from receivable where id = ?", Boolean.class, receivable))
+                .isTrue();
+        assertThat(calculatedEvents(receivable)).isZero();
+        assertThat(amounts(lines(p201.contract(), p11)))
+                .containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
+    }
+
+    @Test void storedRentSpanningMoveOutIsTruncatedAndProrated() throws Exception {
+        // Báo trả ra 10/12 sau khi kỳ 11 đã chốt: dòng 01/12–31/12 thành 01/12–10/12, chia theo tháng tiền thuê của
+        // lịch đã lưu: 6.000.000 × 10 ÷ 31 = 1.935.483,87 → 1.935.484. Phí tháng 11 trọn. Tổng 2.979.484, đúng bằng
+        // bản tính kỳ 11 nếu báo trả trước khi chốt.
+        UUID propertyId = apartment();
+        P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
+        UUID p11 = closedPeriod11(p201, propertyId);
+        UUID receivable = data.periodReceivableOf(p201.contract(), p11);
+
+        notice(p201.contract(), "2026-12-10");
+        List<Map<String, Object>> lines = lines(p201.contract(), p11);
+        assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–10/12/2026 (10/31 ngày)");
+        assertThat(lines.get(0).get("period_to").toString()).isEqualTo("2026-12-10");
+        assertThat(amounts(lines)).containsExactly(1_935_484L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
+        assertThat(data.count("select total_vnd from receivable where id = ?", receivable)).isEqualTo(2_979_484L);
+        assertThat(rentThrough(p201.contract())).isEqualTo("2026-12-10");
+    }
+
+    @Test void firstInvoiceIsNotClampedByMoveOut() throws Exception {
+        // Q-28: hủy hợp đồng khi khách chưa vào đi qua báo trả với ngày ra = ngày bắt đầu; hóa đơn đầu không bị cắt
+        // (quyết toán và Tài chính xử lý).
+        UUID propertyId = apartment();
+        UUID unit = data.unit(propertyId, "P.401");
+        UUID tenant = data.tenant("Mai Khánh Linh", "0903000401");
+        UUID contract = data.draft(unit, tenant, "2026-12-10", "2027-12-09", 7_000_000);
+        data.activate(contract);
+        UUID first = data.firstReceivableOf(contract);
+        long total = data.count("select total_vnd from receivable where id = ?", first);
+        assertThat(total).isEqualTo(7_000_000L + 4_967_742L);
+
+        notice(contract, "2026-12-10");
+        assertThat(data.count("select calc_no from receivable where id = ?", first)).isEqualTo(1);
+        assertThat(data.count("select total_vnd from receivable where id = ?", first)).isEqualTo(total);
+        assertThat(rentThrough(contract)).isEqualTo("2026-12-31");
     }
 }

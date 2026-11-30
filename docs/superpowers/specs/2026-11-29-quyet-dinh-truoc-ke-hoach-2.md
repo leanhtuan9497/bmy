@@ -630,6 +630,47 @@ Chủ dự án đã duyệt cả mười dòng của bảng này ngày 2026-11-2
 - **Quyết định (quyết định 29/11):** trạng thái tạm trú (chưa / đã đăng ký, ngày đăng ký) là trường của hợp đồng, nhân viên đánh dấu được, đi theo `ContractUpserted`. Không có sự kiện riêng.
 - **Đổi sau:** thấp.
 
+### J. Bổ sung sau khi xây kế hoạch 2b (2026-11-30)
+
+Các mục dưới đây đến từ rà soát toàn nhánh của kế hoạch 2b (xem `docs/nhat-ky-xay-dung.md`, "Kế hoạch 2b, còn treo"). Nhóm xây đề xuất; **chủ dự án đã duyệt cả năm mục Q-51…Q-55 ngày 2026-11-30** (cùng lúc duyệt kế hoạch 2c). Kế hoạch 2c xây theo.
+
+<a id="q-51"></a>
+#### Q-51. Bản tính không có dòng nào
+
+- **Câu hỏi:** hợp đồng trả sau, cọc 0, kích hoạt đúng hạn cho ra hóa đơn đầu không có dòng; một kỳ cũng có thể không có khoản nào cho một hợp đồng.
+- **Quyết định (quyết định 30/11):** Cho thuê **không tạo và không phát** bản tính rỗng ở lần tính đầu. Kích hoạt như vậy trả `firstReceivable: null`. Số bản tính trong sự kiện kỳ chỉ đếm bản tính có dòng. Riêng khi **tính lại** làm một bản tính đã phát thành rỗng thì vẫn phát với cờ "hủy" như Q-30.
+- **Lý do:** Tài chính không phải nhận rồi bỏ một hóa đơn 0 đồng; khách không nhận hóa đơn trống.
+- **Đổi sau:** thấp.
+
+<a id="q-52"></a>
+#### Q-52. Khách của hợp đồng đang chạy phải còn cách liên hệ
+
+- **Quyết định (quyết định 30/11):** sửa khách thuê đang đứng tên một hợp đồng "có hiệu lực" hoặc "đã báo kết thúc" mà xóa cả điện thoại lẫn email thì bị từ chối (409 `TENANT_CONTACT_REQUIRED`). Cùng điều kiện với lúc kích hoạt.
+- **Đổi sau:** thấp.
+
+<a id="q-53"></a>
+#### Q-53. Ai xóa được tệp
+
+- **Quyết định (quyết định 30/11):** nhân viên xóa được ảnh giấy tờ, ảnh đồng hồ, và tệp đính kèm của hợp đồng còn **nháp**. Tệp đính kèm của hợp đồng đã kích hoạt chỉ quản trị xóa được. Mỗi lần xóa ghi một dòng log `INFO` gồm mã tệp, loại, mã chủ thể và người xóa (không có tên tệp hay dữ liệu cá nhân).
+- **Lý do:** hợp đồng đã ký là chứng cứ; chưa có nhật ký thao tác (6.6) nên ít nhất phải còn dấu trong log.
+- **Đổi sau:** thấp.
+
+<a id="q-54"></a>
+#### Q-54. Tệp tải dở không khóa việc tải ảnh
+
+- **Quyết định (quyết định 30/11):** giới hạn số ảnh mỗi chủ thể chỉ đếm tệp đã gắn và tệp chờ còn trong hạn đường tải lên (15 phút). Tệp chờ quá hạn không còn tải lên được nên không tính; nó vẫn bị dọn sau 24 giờ.
+- **Đổi sau:** thấp.
+
+<a id="q-55"></a>
+#### Q-55. Chỉ số đầu của hợp đồng và mốc tính điện nước
+
+- **Câu hỏi:** kỳ đầu tiên của một hợp đồng tính điện nước từ chỉ số nào khi biên bản nhận phòng (2d) chưa có.
+- **Quyết định (quyết định 30/11):** mỗi hợp đồng trên phòng có đồng hồ có một **lần đọc nhận phòng** cho từng đồng hồ (chỉ số, ngày, ảnh tùy chọn), nhập trên hợp đồng đã kích hoạt; biên bản nhận phòng của 2d ghi vào đúng chỗ này. Kỳ đầu của hợp đồng tính từ lần đọc nhận phòng; các kỳ sau tính từ lần đọc của kỳ trước. Thiếu lần đọc nhận phòng thì chốt kỳ bị chặn, nêu tên phòng (đúng Q-22).
+- **Ví dụ:** P.304 nhận phòng 16/11 điện 2.740; đọc 25/11 là 2.770; kỳ 11 tính 30 kWh = 60.000. Khớp dữ liệu mẫu.
+- **Đổi sau:** thấp.
+
+**Chưa quyết, để chủ dự án:** hợp đồng đang chạy giữ chủ nhà chép lúc kích hoạt khi cơ sở đổi chủ (gắn với điểm mở 10#2); khoản phí đã đặt ngày ngừng ở tương lai chưa bỏ ngừng được; hợp đồng hết hạn mà không gia hạn được sẽ chặn phòng tới khi có báo trả và quyết toán (2d).
+
 ### Các điểm mở không thuộc Cho thuê
 
 Để kế hoạch của dịch vụ tương ứng chốt, không quyết ở đây: 03#12, toàn bộ 04, 06#6, 06#8, 06#10, 07 (trừ 07#4, 07#9, 07#10 đã trả lời ở Q-04, Q-05, Q-34), 08 (trừ 08#6: Cho thuê không nhận sự kiện tự động từ Bảo trì; khoản phát sinh mang mã sự cố tùy chọn, Q-21), 09, 10#2, 10#3, 10#7, 11#7, 11#8, 11#12 (Cho thuê lưu cờ "hợp đồng đã sửa riêng lịch hoặc phí" để giao diện hiện "theo mặc định của cơ sở"; chưa có thao tác áp hàng loạt), 12#3, 12#4, 12#7, 12#8, 12#10.

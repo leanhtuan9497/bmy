@@ -74,8 +74,50 @@ class LeasingEventsJsonTest {
         assertThat(back.payload().lines().get(1).readingTo()).isEqualTo(1120L);
     }
 
+    private static Set<String> keys(JsonNode node) {
+        Set<String> keys = new TreeSet<>();
+        node.propertyNames().forEach(keys::add);
+        return keys;
+    }
+
+    @Test
+    void contractNestedObjectsHaveExactlyTheAgreedKeys() throws Exception {
+        JsonNode node = EventJson.mapper().valueToTree(contract(null));
+        assertThat(keys(node.get("tenant"))).containsExactlyInAnyOrder("tenantId", "fullName", "phone", "email");
+        assertThat(keys(node.get("residence"))).containsExactlyInAnyOrder("status", "registeredOn");
+    }
+
+    @Test
+    void receivableLineHasExactlyTheAgreedKeys() throws Exception {
+        JsonNode node = EventJson.mapper().valueToTree(receivable().lines().get(1));
+        assertThat(keys(node)).containsExactlyInAnyOrder("type", "description", "quantity", "unitPriceVnd",
+                "amountVnd", "periodFrom", "periodTo", "meterId", "readingFrom", "readingTo");
+    }
+
+    @Test
+    void billingPeriodRoundTripsAndKeepsNullReceivableCount() throws Exception {
+        var open = new BillingPeriodUpserted(UUID.randomUUID(), UUID.randomUUID(), "2026-11",
+                LocalDate.parse("2026-12-01"), "OPEN", null, null);
+        var env = envelope(RoutingKeys.BILLING_PERIOD_UPSERTED, open.periodId(), open);
+        String json = EventJson.mapper().writeValueAsString(env);
+        var back = EventJson.mapper().readValue(json,
+                new TypeReference<EventEnvelope<BillingPeriodUpserted>>() {});
+        assertThat(back).isEqualTo(env);
+        assertThat(back.payload().receivableCount()).isNull();
+        assertThat(back.payload().closedAt()).isNull();
+
+        var closed = new BillingPeriodUpserted(open.periodId(), open.propertyId(), "2026-11",
+                LocalDate.parse("2026-12-01"), "CLOSED", Instant.parse("2026-12-02T03:00:00Z"), 12);
+        var env2 = envelope(RoutingKeys.BILLING_PERIOD_UPSERTED, closed.periodId(), closed);
+        var back2 = EventJson.mapper().readValue(EventJson.mapper().writeValueAsString(env2),
+                new TypeReference<EventEnvelope<BillingPeriodUpserted>>() {});
+        assertThat(back2).isEqualTo(env2);
+        assertThat(back2.payload().receivableCount()).isEqualTo(12);
+    }
+
     @Test
     void routingKeysAreAsAgreed() {
+        assertThat(RoutingKeys.BILLING_PERIOD_UPSERTED).isEqualTo("leasing.billing-period.upserted.v1");
         assertThat(RoutingKeys.CONTRACT_UPSERTED).isEqualTo("leasing.contract.upserted.v1");
         assertThat(RoutingKeys.RECEIVABLE_CALCULATED).isEqualTo("leasing.receivable.calculated.v1");
     }

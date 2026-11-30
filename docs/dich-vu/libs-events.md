@@ -34,7 +34,18 @@ Thư viện thuần (artifact `vn.bmy:bmy-events`): không Spring, không phụ 
 | `ContractUpserted` | `leasing.contract.upserted.v1` | `contractId` | `contractId, unitId, propertyId, ownerId, status (DRAFT/ACTIVE/NOTICE_GIVEN/DEPOSIT_PENDING/ENDED/CANCELLED), startDate, endDate, moveOutDate, tenant{tenantId, fullName, phone, email}, occupantCount, residence{status (NOT_REGISTERED/REGISTERED), registeredOn}` |
 | `ReceivableCalculated` | `leasing.receivable.calculated.v1` | `receivableId` | `receivableId, contractId, unitId, propertyId, ownerId, kind (FIRST/PERIOD/SETTLEMENT), periodId, periodMonth ("2026-11", null với FIRST và SETTLEMENT), calcNo, issueDate, dueDate, issueImmediately, voided, tenantName, unitName, reason, lines[{type, description, quantity, unitPriceVnd, amountVnd, periodFrom, periodTo, meterId, readingFrom, readingTo}]` |
 
-Loại dòng (`type`): RENT, DEPOSIT, DEPOSIT_TOPUP, ELECTRICITY, WATER, FIXED_FEE, PER_HEAD_FEE, ONE_OFF, DAMAGE, REFUND, PENALTY, ADJUSTMENT. Ngày là `LocalDate` (chuỗi `2026-12-10`), có thể `null`. `ContractUpserted` chỉ mang đúng tập khóa trên; test `LeasingEventsJsonTest` chặn việc thêm trường cá nhân (giấy tờ, ngày sinh...) về sau. Từ kế hoạch 2b việc 7, leasing-service phát `ContractUpserted` (qua `ContractEvents`) khi tạo, sửa, hủy hợp đồng nháp; `aggregateVersion` = `contract.version` sau khi lưu (nháp mới là 0), `occupantCount` = 1 + số người ở cùng (xem `leasing-service.md`, mục "Hợp đồng nháp").
+| `BillingPeriodUpserted` | `leasing.billing-period.upserted.v1` | `periodId` | `periodId, propertyId, periodMonth ("2026-11"), readingDate, status (OPEN/CLOSED), closedAt, receivableCount` (`closedAt`, `receivableCount` là `null` khi còn mở) |
+
+Loại dòng (`type`): RENT, DEPOSIT, DEPOSIT_TOPUP, ELECTRICITY, WATER, FIXED_FEE, PER_HEAD_FEE, ONE_OFF, DAMAGE, REFUND, PENALTY, ADJUSTMENT. Ngày là `LocalDate` (chuỗi `2026-12-10`), có thể `null`. `ContractUpserted` chỉ mang đúng tập khóa trên; test `LeasingEventsJsonTest` chặn việc thêm trường cá nhân (giấy tờ, ngày sinh...) về sau, kiểm cả khóa của `tenant`, `residence` và của `ReceivableCalculated.Line`. Từ kế hoạch 2b việc 7, leasing-service phát `ContractUpserted` (qua `ContractEvents`) khi tạo, sửa, hủy hợp đồng nháp; `aggregateVersion` = `contract.version` sau khi lưu (nháp mới là 0), `occupantCount` = 1 + số người ở cùng (xem `leasing-service.md`, mục "Hợp đồng nháp").
+
+## Sự kiện của finance-service (gói `vn.bmy.events.finance`)
+
+Khai báo trước khi dịch vụ Tài chính ra đời (Q-35) để Cho thuê nghe được. Tài chính sẽ thêm trường ở kế hoạch 3; Cho thuê chỉ đọc các trường dưới đây và bỏ qua trường lạ (`EventJson.mapper()` đã tắt `FAIL_ON_UNKNOWN_PROPERTIES`, có test `InvoiceUpsertedToleratesFieldsAddedLater`).
+
+| Bản ghi | Routing key | aggregateId | Trường |
+|---|---|---|---|
+| `InvoiceUpserted` | `finance.invoice.upserted.v1` | `invoiceId` | `invoiceId, receivableId, calcNo, status (DRAFT/ISSUED/VOIDED)` |
+| `DepositSettled` | `finance.deposit.settled.v1` | `contractId` | `contractId, settledOn` |
 
 `RoutingKeys.EXCHANGE = "bmy.events"`, `RoutingKeys.DEAD_LETTER_EXCHANGE = "bmy.events.dlx"`. Tiền tính bằng đồng (`long`).
 

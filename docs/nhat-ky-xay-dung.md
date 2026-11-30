@@ -703,7 +703,6 @@ Gom từ các vòng rà soát của từng việc và vòng rà soát toàn nhá
 ## Kế hoạch 2b, còn treo (2026-11-29)
 Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c. Các mục "nên sửa" đã sửa ở mục "Kế hoạch 2b, đợt sửa sau rà soát toàn nhánh" (ở dưới) và đã bỏ khỏi danh sách này; mục M6 và các điểm cần chủ dự án quyết ở cuối danh sách đến từ rà soát toàn nhánh.
 - **Việc 1:** `ConstraintLogRedactionTest` chỉ kiểm `Exception.class`.
-- **Việc 2:** kiểm đúng tập khóa còn nên phủ `tenant{tenantId, fullName, phone, email}` và `residence{status, registeredOn}` (chốt chặn dữ liệu cá nhân); chưa có test tập khóa cho `ReceivableCalculated.Line`.
 - **Việc 3:** mở rộng phép quét `everyDayBelongsToExactlyOneRentMonth` để kiểm ngày phát hành và `periodMonthFor` tiến đúng một tháng mỗi tháng tiền thuê (đúng hiện nay chỉ vì `issueDay <= 28`); chú thích các nhánh dự phòng không bao giờ chạy trong `RentCalendar` (`FIXED_DAY`); `RentMonth.days` phụ thuộc `Proration`. Nhắc việc sau: ngày đóng của `START_DAY` lấy từ ngày bắt đầu hợp đồng, nên mọi nơi dựng `RentCalendar` phải truyền ngày bắt đầu của hợp đồng (Q-08).
 - **Việc 4:** chú thích ở `TenantApiTest` (khoảng dòng 888) nhắc một ràng buộc yêu cầu không hề gọi; sắp xếp theo `search_text` thay vì `fullName` (collation); bỏ dấu phân cách trong `q` khi tìm điện thoại; danh sách khách trả dạng `PagedModel` (đã ghi). Cần kiểm ở rà soát cuối: lỗi `@Version` lúc flush của leasing có ra 409 qua trình xử lý chung của `libs/common` không (dự kiến có).
 - **Việc 5:** `stat()` nằm trong giao dịch (nay còn giữ khóa dòng tệp trong lúc gọi kho); `expiresAt` tải xuống tính sau khi ký; thiếu test "kho lỗi khi xóa/dọn thì giữ bản ghi"; `FILE_LIMIT_REACHED` không khóa dòng.
@@ -742,4 +741,14 @@ Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c
 **Cách chạy và kiểm:** test viết trước, đỏ trên mã cũ: `postpaidZeroDepositActivationCreatesNoReceivable` (`$.firstReceivable` không phải null), `activationResponseIsBuiltInsideTheTransaction` (view chạy trong giao dịch `ContractService.view`), `removingBothContactsOfTenantWithActiveContractIs409` (200 thay vì 409), `staffCannotDeleteAttachmentOfActiveContract` (204 thay vì 403), `deleteIsLoggedWithoutPersonalData`, `expiredPendingUploadsDoNotCountTowardLimit` (409 thay vì 201). Sau khi sửa: `./mvnw -B -pl services/leasing-service -am clean verify` xanh: libs/events 6, libs/common 136, leasing-service 213.
 **Quyết định:** cờ vai trò đi từ controller vào service để service dễ kiểm; hợp đồng "còn hiệu lực" của Q-52 là `ACTIVE` và `NOTICE_GIVEN`, đúng điều kiện kích hoạt. M2 không có test riêng (đua giữa hai giao dịch); `TenantService.update` ghi dòng khách nên tự xếp hàng sau khóa chia sẻ.
 **Khác với kế hoạch:** thêm `@AfterEach` dọn hợp đồng ở `TenantApiTest` và dọn `receivable`, `occupancy`, `contract` trước mỗi test (các test mới tạo hợp đồng). `ReceivableRepository.findByContractIdAndKindAndPeriodIdIsNull` không còn nơi dùng, giữ lại. Một lần chạy đầu của cả module có `OwnerPropertyCopyTest.sameVersionOverwrites` hết giờ (chập chờn đã ghi ở "Kế hoạch 2b, còn treo", việc 13); chạy lại xanh.
+**Còn treo:** không thêm.
+
+## Kế hoạch 2c, việc 2: sự kiện kỳ tính phí và hai sự kiện của Tài chính (2026-11-30)
+**Đã làm:**
+- `libs/events`: bản ghi `leasing.BillingPeriodUpserted` (`leasing.billing-period.upserted.v1`), `finance.InvoiceUpserted` (`finance.invoice.upserted.v1`) và `finance.DepositSettled` (`finance.deposit.settled.v1`), thêm ba hằng số vào `RoutingKeys` (Q-34, Q-35). Hai sự kiện Tài chính khai báo trước khi dịch vụ Tài chính ra đời.
+- Test: `FinanceEventsJsonTest` (khứ hồi, đọc được `InvoiceUpserted` có trường lạ `totalVnd`, khóa định tuyến); `LeasingEventsJsonTest` thêm khứ hồi `BillingPeriodUpserted` (`receivableCount` và `closedAt` null giữ null) và kiểm đúng tập khóa của `tenant`, `residence`, `ReceivableCalculated.Line` (trả nợ "Việc 2" của 2b).
+- Tài liệu: `docs/dich-vu/libs-events.md` (bảng mới, mục sự kiện của Tài chính); bỏ dòng "Việc 2" khỏi "Kế hoạch 2b, còn treo".
+**Cách chạy và kiểm:** test viết trước, đỏ: lỗi biên dịch "cannot find symbol" (chưa có `InvoiceUpserted`, `DepositSettled`, `BillingPeriodUpserted`, `RoutingKeys.*`). Sau khi viết: `./mvnw -B -pl libs/events clean verify` xanh, 13 test.
+**Quyết định:** `EventJson.mapper()` đã tắt `FAIL_ON_UNKNOWN_PROPERTIES` từ trước (test chứng minh), nên không đổi cấu hình mapper và không phải chạy lại các dịch vụ khác.
+**Khác với kế hoạch:** không.
 **Còn treo:** không thêm.

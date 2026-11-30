@@ -27,8 +27,10 @@ import vn.bmy.leasing.dto.PeriodMeterResponse;
 import vn.bmy.leasing.dto.PeriodOpenRequest;
 import vn.bmy.leasing.dto.PeriodReadingRequest;
 import vn.bmy.leasing.dto.PeriodResponse;
+import vn.bmy.leasing.dto.PeriodSummaryResponse;
 import vn.bmy.leasing.service.BillingPeriodService;
 import vn.bmy.leasing.service.PeriodCloseService;
+import vn.bmy.leasing.service.PeriodSummaryService;
 import vn.bmy.leasing.service.ReadingService;
 
 @RestController
@@ -38,11 +40,14 @@ public class BillingPeriodController {
     private final BillingPeriodService periods;
     private final ReadingService readings;
     private final PeriodCloseService closer;
+    private final PeriodSummaryService summaries;
 
-    public BillingPeriodController(BillingPeriodService periods, ReadingService readings, PeriodCloseService closer) {
+    public BillingPeriodController(BillingPeriodService periods, ReadingService readings, PeriodCloseService closer,
+            PeriodSummaryService summaries) {
         this.periods = periods;
         this.readings = readings;
         this.closer = closer;
+        this.summaries = summaries;
     }
 
     @GetMapping("/v1/properties/{propertyId}/periods")
@@ -61,6 +66,11 @@ public class BillingPeriodController {
     @GetMapping("/v1/periods/{periodId}")
     public PeriodDetailResponse get(@PathVariable UUID periodId) {
         return periods.detail(periodId);
+    }
+
+    @GetMapping("/v1/periods/{periodId}/summary")
+    public PeriodSummaryResponse summary(@PathVariable UUID periodId) {
+        return summaries.summarize(periodId);
     }
 
     @PostMapping("/v1/periods/{periodId}/close")

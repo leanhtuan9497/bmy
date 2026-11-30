@@ -74,6 +74,7 @@ class RepublishApiTest extends IntegrationTestBase {
         jdbc.update("delete from receivable");
         jdbc.update("delete from occupancy");
         jdbc.update("delete from contract");
+        jdbc.update("delete from billing_period");
     }
 
     private UUID insertUnit(String code) {
@@ -112,11 +113,54 @@ class RepublishApiTest extends IntegrationTestBase {
         return jdbc.queryForList("select id, calc_no, updated_at, updated_by from receivable order by id");
     }
 
-    private void republish() throws Exception {
+    private void republish(int periods) throws Exception {
         mvc.perform(post("/v1/admin/republish").with(TestJwt.withRoles("ADMIN")))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.contracts").value(3))
+                .andExpect(jsonPath("$.periods").value(periods))
                 .andExpect(jsonPath("$.receivables").value(1));
+    }
+
+    private void republish() throws Exception {
+        republish(0);
+    }
+
+    @Test void republishIncludesPeriodsBeforeReceivables() throws Exception {
+        UUID closed = insertPeriod("2026-10", "CLOSED", 7, 1);
+        UUID open = insertPeriod("2026-11", "OPEN", null, 0);
+        jdbc.update("update billing_period set version = 5 where id = ?", closed);
+        jdbc.update("delete from outbox_event");
+
+        republish(2);
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "select seq, routing_key, payload from outbox_event order by seq");
+        assertThat(rows).extracting(r -> r.get("routing_key")).containsExactly(
+                RoutingKeys.CONTRACT_UPSERTED, RoutingKeys.CONTRACT_UPSERTED, RoutingKeys.CONTRACT_UPSERTED,
+                RoutingKeys.BILLING_PERIOD_UPSERTED, RoutingKeys.BILLING_PERIOD_UPSERTED,
+                RoutingKeys.RECEIVABLE_CALCULATED);
+        List<JsonNode> periodEvents = drain().stream()
+                .filter(e -> e.get("type").asString().equals(RoutingKeys.BILLING_PERIOD_UPSERTED)).toList();
+        assertThat(periodEvents).extracting(e -> e.get("aggregateId").asString())
+                .containsExactlyInAnyOrder(closed.toString(), open.toString());
+        for (JsonNode e : periodEvents) {
+            boolean isClosed = e.get("aggregateId").asString().equals(closed.toString());
+            assertThat(e.get("aggregateVersion").asLong()).isEqualTo(isClosed ? 5 : 0);
+            assertThat(e.at("/payload/status").asString()).isEqualTo(isClosed ? "CLOSED" : "OPEN");
+            assertThat(e.at("/payload/propertyId").asString()).isEqualTo(propertyId.toString());
+        }
+        assertThat(jdbc.queryForObject("select version from billing_period where id = ?", Long.class, closed))
+                .isEqualTo(5L);
+    }
+
+    private UUID insertPeriod(String month, String status, Integer receivableCount, long version) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into billing_period (id, property_id, period_month, reading_date, status, closed_at,
+                                            receivable_count, version, created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, cast(? as date), ?, case when ? = 'CLOSED' then now() end, ?, ?, now(), 't', now(), 't')""",
+                id, propertyId, month, month + "-25", status, status, receivableCount, version);
+        return id;
     }
 
     @Test void republishEmitsEveryContractAndCurrentReceivable() throws Exception {

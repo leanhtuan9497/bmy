@@ -47,6 +47,12 @@ Số liệu mẫu: `du-lieu-mau.md` mục 5. Trên màn phác, tiền điện v�
 
 Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp sau khi đã chốt. API đã có (kế hoạch 2c, việc 8; `docs/dich-vu/leasing-service.md`, mục "Chốt kỳ"): `POST /api/leasing/v1/periods/{id}/close` với `version` của kỳ đang xem, ADMIN và STAFF. Kết quả có ngay danh sách bản tính đã tạo (phòng, khách, ngày phát hành, hạn đóng, tổng) và các hợp đồng không có bản tính kèm lý do (`EXPIRED_UNHANDLED`: đã qua ngày kết thúc chưa xử lý; `NOTHING_TO_CHARGE`: không có khoản nào), đủ để màn hiện "đã tính N hợp đồng" trước khi hóa đơn nháp của Tài chính về.
 
+Tóm tắt kỳ (kế hoạch 2c, việc 11; `docs/dich-vu/leasing-service.md`, mục "Tóm tắt kỳ"): `GET /api/leasing/v1/periods/{id}/summary` cấp số cho các phần sau của màn, chỉ đọc, ADMIN và STAFF.
+- Dòng "Đối chiếu": vế "đã tính" là `receivables.count`; vế hóa đơn nháp là của Tài chính. `receivables.issued` cho số "đã phát hành", `receivables.needsRecalc` cho nhãn "cần tính lại" trên dòng đối chiếu.
+- Các cột của bảng (tiền thuê, điện, nước, phí dịch vụ, phát sinh) và dòng tổng: `byType` (`RENT`, `ELECTRICITY`, `WATER`, `FIXED_FEE` cộng `PER_HEAD_FEE`, `ONE_OFF`) và `receivables.totalVnd`. Số từng phòng vẫn lấy từ `GET /v1/periods/{id}/receivables` và hóa đơn nháp của Tài chính.
+- Bước 1 "đọc đồng hồ" và cảnh báo bất thường: `readingProgress` (`entered` trên `required`, `anomaliesUnconfirmed`). Kỳ đã chốt: tính từ các lần đọc đã lưu.
+- `skipped` luôn rỗng ở API này: danh sách hợp đồng không có bản tính chỉ có trong phản hồi của lần chốt, nên màn tải lại sau đó không còn thấy nó. Dòng "không có hóa đơn kỳ" lấy từ chỗ khác (hợp đồng đã báo kết thúc).
+
 Tính lại (kế hoạch 2c, việc 10; `docs/dich-vu/leasing-service.md`, mục "Tính lại"): `GET /api/leasing/v1/periods/{id}/receivables` trả các bản tính của kỳ kèm `calcNo`, `issued`, `needsRecalc` (nên hiện nhãn "cần tính lại"), `voided`; `POST /api/leasing/v1/receivables/{id}/recalculate` `{reason}` tính lại một bản (đã phát hành: chỉ ADMIN, bắt buộc lý do; STAFF 403). Sửa chỉ số (`PUT /v1/periods/{id}/readings/{meterId}`) hay sửa, xóa khoản phát sinh của kỳ đã chốt tự tính lại bản tính của hợp đồng đó; sửa chỉ số kỳ N đánh dấu "cần tính lại" bản tính kỳ sau của phòng đó.
 
 ## Quy tắc và kiểm tra

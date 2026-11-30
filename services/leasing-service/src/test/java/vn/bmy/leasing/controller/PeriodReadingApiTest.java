@@ -390,4 +390,72 @@ class PeriodReadingApiTest extends IntegrationTestBase {
         assertThat(jdbc.queryForObject("select usage from meter_reading where period_id = ?", Long.class, period))
                 .isNull();
     }
+
+    @Test void editingReadingRecomputesLaterOpenPeriod() throws Exception {
+        UUID[] p203 = p203WithHistory();
+        UUID november = data.openPeriod(propertyId, "2026-11");
+        enter(november, p203[1], value(4327, "2026-11-25", null)).andExpect(status().isOk());
+        // Kỳ 12 mở cùng lúc (mở kỳ không đòi kỳ trước đã chốt); lần đọc 25/12 chèn thẳng: 4.500 − 4.327 = 173.
+        UUID december = data.openPeriod(propertyId, "2026-12");
+        UUID decReading = data.periodReading(december, p203[1], p203[0], 4500, 173L, "2026-12-04");
+
+        // Sửa kỳ 11 thành 4.337: kỳ 12 tính lại 163; lịch sử của kỳ 12 (155, 135; tb 145) → không bất thường.
+        enter(november, p203[1], value(4337, "2026-11-25", 0L))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.reading.usage").value(155));
+        assertThat(data.count("select usage from meter_reading where id = ?", decReading)).isEqualTo(163);
+        assertThat(jdbc.queryForObject("select anomaly from meter_reading where id = ?", Boolean.class, decReading))
+                .isFalse();
+
+        // Sửa kỳ 11 thành 4.480: kỳ 12 dùng 20 so với tb (298 + 135) / 2 = 216,5 → bất thường (lệch xuống).
+        enter(november, p203[1], value(4480, "2026-11-25", 1L)).andExpect(status().isOk());
+        assertThat(data.count("select usage from meter_reading where id = ?", decReading)).isEqualTo(20);
+        assertThat(jdbc.queryForObject("select anomaly from meter_reading where id = ?", Boolean.class, decReading))
+                .isTrue();
+
+        // Kỳ 12 sẽ âm: từ chối, không đổi gì.
+        enter(november, p203[1], value(4501, "2026-11-25", 2L))
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("READING_DECREASED"));
+        assertThat(data.count("select value from meter_reading where period_id = ?", november)).isEqualTo(4480);
+        assertThat(data.count("select version from meter_reading where period_id = ?", november)).isEqualTo(2);
+        assertThat(data.count("select usage from meter_reading where id = ?", decReading)).isEqualTo(20);
+    }
+
+    @Test void dateOnlyEditKeepsAnomalyConfirmation() throws Exception {
+        p203WithHistory();
+        UUID meter = p305WithHistory();
+        UUID period = data.openPeriod(propertyId, "2026-11");
+        String readingId = id(enter(period, meter, value(6380, "2026-11-25", null)));
+        confirm(readingId, 0).andExpect(status().isOk());
+
+        enter(period, meter, value(6380, "2026-11-24", 1L))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.reading.readingDate").value("2026-11-24"))
+           .andExpect(jsonPath("$.reading.anomaly").value(true))
+           .andExpect(jsonPath("$.reading.anomalyConfirmed").value(true))
+           .andExpect(jsonPath("$.reading.version").value(2));
+        assertThat(jdbc.queryForObject("select anomaly_confirmed_by from meter_reading where id = ?", String.class,
+                UUID.fromString(readingId))).isEqualTo(TestJwt.TEST_USER);
+    }
+
+    @Test void moveInEditWhoseFirstPeriodIsClosedIs409() throws Exception {
+        UUID unit = data.unit(propertyId, "P.304");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.activeContract(unit, tenantId, "2026-11-16");
+        data.moveIn(contract, meter, 2740, "2026-11-16");
+        UUID period = data.openPeriod(propertyId, "2026-11");
+        enter(period, meter, value(2770, "2026-11-25", null)).andExpect(status().isOk());
+        // Kỳ đã chốt nhưng chưa có bản tính PERIOD (đúng cửa sổ đua giữa sửa nhận phòng và chốt kỳ).
+        jdbc.update("update billing_period set status = 'CLOSED', closed_at = now() where id = ?", period);
+
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[{\"meterId\":\"" + meter + "\",\"value\":2750,\"readingDate\":\"2026-11-16\"}],"
+                        + "\"version\":" + version + "}"))
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
+        assertThat(data.count("select value from meter_reading where kind = 'MOVE_IN' and contract_id = ?",
+                contract)).isEqualTo(2740);
+        assertThat(data.count("select usage from meter_reading where period_id = ?", period)).isEqualTo(30);
+        assertThat(data.count("select version from meter_reading where period_id = ?", period)).isZero();
+    }
 }

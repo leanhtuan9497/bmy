@@ -42,13 +42,15 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
     List<Long> findEarlierUsages(@Param("contractId") UUID contractId, @Param("meterId") UUID meterId,
             @Param("periodMonth") String periodMonth, Limit limit);
 
-    /** Lần đọc của hợp đồng trong các kỳ còn mở, theo kỳ (cũ trước) rồi theo đồng hồ. */
+    /**
+     * Lần đọc kỳ của hợp đồng ở mọi kỳ, theo kỳ (cũ trước) rồi theo đồng hồ. Đọc thường, không khóa: người gọi khóa
+     * từng kỳ ({@link BillingPeriodRepository#findForShare}) theo đúng thứ tự này rồi mới xét trạng thái kỳ.
+     */
     @Query("""
             select r from MeterReading r, BillingPeriod p
             where p.id = r.periodId and r.contractId = :contractId
-              and p.status = vn.bmy.leasing.entity.PeriodStatus.OPEN
             order by p.periodMonth, r.meterId""")
-    List<MeterReading> findInOpenPeriods(@Param("contractId") UUID contractId);
+    List<MeterReading> findPeriodReadingsOfContract(@Param("contractId") UUID contractId);
 
     /** Tải và khóa dòng lần đọc ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -3,7 +3,6 @@ package vn.bmy.leasing.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -188,7 +188,7 @@ public class ReadingService {
                 }
                 throw e;
             }
-            refreshLater(period, reading);
+            refreshLater(reading);
         }
         return view(meter, assessment.baseline(), reading);
     }
@@ -217,36 +217,61 @@ public class ReadingService {
     }
 
     /**
-     * Tính lại lượng dùng và cờ của mọi lần đọc của hợp đồng trong các kỳ còn mở, theo thứ tự kỳ. Gọi trong giao dịch
-     * đã đổi lần đọc nhận phòng (phán quyết R3): mốc của kỳ đầu đổi theo. Mốc mới làm chỉ số kỳ giảm: 400
-     * {@code READING_DECREASED}, cả giao dịch hủy.
+     * Tính lại lượng dùng và cờ của mọi lần đọc kỳ của hợp đồng, theo kỳ tăng dần, mỗi kỳ dưới khóa chia sẻ. Gọi trong
+     * giao dịch đã đổi lần đọc nhận phòng (phán quyết R3; thứ tự khóa: dòng hợp đồng rồi các kỳ): mốc của kỳ đầu đổi
+     * theo. Mốc mới làm chỉ số kỳ còn mở giảm: 400 {@code READING_DECREASED}; làm đổi lần đọc của kỳ đã chốt: 409
+     * {@code PERIOD_CLOSED}; cả giao dịch hủy.
      */
     public void refreshOpenReadings(UUID contractId) {
-        for (MeterReading reading : readings.findInOpenPeriods(contractId)) {
-            BillingPeriod period = periods.findById(reading.getPeriodId()).orElseThrow();
-            Assessment assessment = assess(period, reading, "Chỉ số đã nhập ở kỳ "
-                    + period.getPeriodMonth().format(MONTH) + " nhỏ hơn mốc mới. Sửa chỉ số của kỳ đó trước.");
-            reading.assess(assessment.usage(), assessment.anomaly());
+        for (MeterReading reading : readings.findPeriodReadingsOfContract(contractId)) {
+            recompute(reading, " nhỏ hơn mốc mới. Sửa chỉ số của kỳ đó trước.");
         }
         readings.flush();
     }
 
-    /** Lần đọc của cùng hợp đồng, cùng đồng hồ ở các kỳ còn mở sau kỳ vừa sửa: mốc và lịch sử của chúng đổi theo. */
-    private void refreshLater(BillingPeriod changed, MeterReading changedReading) {
-        YearMonth month = changed.getPeriodMonth();
-        for (MeterReading reading : readings.findInOpenPeriods(changedReading.getContractId())) {
-            if (!reading.getMeterId().equals(changedReading.getMeterId()) || reading.getId().equals(
-                    changedReading.getId())) {
-                continue;
-            }
-            BillingPeriod period = periods.findById(reading.getPeriodId()).orElseThrow();
-            if (period.getPeriodMonth().isAfter(month)) {
-                Assessment assessment = assess(period, reading, "Chỉ số đã nhập ở kỳ "
-                        + period.getPeriodMonth().format(MONTH) + " sẽ nhỏ hơn chỉ số này. Sửa chỉ số của kỳ đó trước.");
-                reading.assess(assessment.usage(), assessment.anomaly());
+    /** Lần đọc của cùng hợp đồng, cùng đồng hồ ở các kỳ sau kỳ vừa sửa: mốc và lịch sử của chúng đổi theo. */
+    private void refreshLater(MeterReading changedReading) {
+        // Danh sách theo kỳ tăng dần, mỗi đồng hồ một lần đọc mỗi kỳ: các lần đọc cùng đồng hồ đứng sau lần đọc vừa sửa
+        // là của các kỳ sau. Khóa kỳ lấy theo period_month tăng dần, sau khóa của kỳ vừa sửa; không tải kỳ nào trước
+        // khi khóa (để trạng thái đọc được là trạng thái dưới khóa).
+        boolean after = false;
+        for (MeterReading reading : readings.findPeriodReadingsOfContract(changedReading.getContractId())) {
+            if (reading.getId().equals(changedReading.getId())) {
+                after = true;
+            } else if (after && reading.getMeterId().equals(changedReading.getMeterId())) {
+                recompute(reading, " sẽ nhỏ hơn chỉ số này. Sửa chỉ số của kỳ đó trước.");
             }
         }
         readings.flush();
+    }
+
+    /**
+     * Tính lại lượng dùng và cờ của một lần đọc kỳ khi mốc hay lịch sử của nó đổi. Giữ khóa chia sẻ trên dòng kỳ của nó
+     * (như {@link #enter}) rồi mới xét trạng thái, để chốt kỳ (ghi dòng kỳ) không lọt vào giữa: kỳ đã chốt thì lần
+     * đọc không được đổi, và nếu phép tính làm nó đổi (kể cả thành âm) thì 409 {@code PERIOD_CLOSED}, cả giao dịch
+     * hủy. Lần đọc không đổi thì để yên, kỳ chốt hay mở đều được. Gọi theo kỳ tăng dần (thứ tự khóa cố định).
+     */
+    private void recompute(MeterReading reading, String decreasedSuffix) {
+        BillingPeriod period = periods.findForShare(reading.getPeriodId()).orElseThrow();
+        String month = period.getPeriodMonth().format(MONTH);
+        boolean closed = period.getStatus() != PeriodStatus.OPEN;
+        Assessment assessment;
+        try {
+            assessment = assess(period, reading, "Chỉ số đã nhập ở kỳ " + month + decreasedSuffix);
+        } catch (DomainException e) {
+            throw closed ? periodClosed(month) : e;
+        }
+        boolean changes = !Objects.equals(reading.getUsage(), assessment.usage())
+                || reading.isAnomaly() != assessment.anomaly();
+        if (changes && closed) {
+            throw periodClosed(month);
+        }
+        reading.assess(assessment.usage(), assessment.anomaly());
+    }
+
+    private static DomainException periodClosed(String month) {
+        return new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED", "Kỳ " + month
+                + " đã chốt; thay đổi này làm đổi lượng dùng của kỳ đó. Tính lại kỳ đã chốt là thao tác riêng.");
     }
 
     /**

@@ -85,6 +85,8 @@ class OwnerPropertyCopyTest extends IntegrationTestBase {
     void sameVersionOverwrites() {
         UUID id = UUID.randomUUID();
         sender.send(owner(id, 1, "B"));
+        // Chờ bản đầu được ghi rồi mới gửi bản sau: không dựa vào thứ tự giao của hai tin cùng phiên bản.
+        await().atMost(Duration.ofSeconds(10)).until(() -> "B".equals(ownerName(id)));
         sender.send(owner(id, 1, "B2"));
         await().atMost(Duration.ofSeconds(10)).until(() -> "B2".equals(ownerName(id)));
         assertThat(ownerVersion(id)).isEqualTo(1);

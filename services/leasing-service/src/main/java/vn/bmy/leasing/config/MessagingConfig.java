@@ -22,4 +22,12 @@ public class MessagingConfig {
         return ConsumerQueues.declare(PROPERTY_COPY_QUEUE, RoutingKeys.OWNER_UPSERTED, RoutingKeys.PROPERTY_UPSERTED,
                 RoutingKeys.UNIT_UPSERTED, RoutingKeys.UNIT_ITEMS_REPLACED);
     }
+
+    /** Trạng thái hóa đơn từ Tài chính (Q-35, Q-37); khóa gắn ở đây phải có nhánh trong {@code FinanceInvoiceListener}. */
+    public static final String FINANCE_INVOICE_QUEUE = "leasing.finance-invoice";
+
+    @Bean
+    Declarables financeInvoiceQueues() {
+        return ConsumerQueues.declare(FINANCE_INVOICE_QUEUE, RoutingKeys.INVOICE_UPSERTED);
+    }
 }

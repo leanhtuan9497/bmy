@@ -70,6 +70,14 @@ public class Receivable extends Auditable {
     @Column(name = "fees_through_before", updatable = false)
     private String feesThroughBefore;
 
+    /** Trạng thái hóa đơn Tài chính báo (DRAFT, ISSUED, VOIDED); chỉ bên nghe sự kiện ghi, JPA không ghi. */
+    @Column(name = "invoice_status", insertable = false, updatable = false)
+    private String invoiceStatus;
+
+    /** {@code calc_no} của lần tính mà hóa đơn nói tới; chỉ bên nghe sự kiện ghi, JPA không ghi. */
+    @Column(name = "issued_calc_no", insertable = false, updatable = false)
+    private Integer issuedCalcNo;
+
     @OneToMany(mappedBy = "receivable", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position")
     private List<ReceivableLine> lines = new ArrayList<>();
@@ -125,6 +133,14 @@ public class Receivable extends Auditable {
     public PaymentSchedule getSchedule() { return schedule.toSchedule(); }
     public long getTotalVnd() { return totalVnd; }
     public List<ReceivableLine> getLines() { return List.copyOf(lines); }
+    public String getInvoiceStatus() { return invoiceStatus; }
+    public Integer getIssuedCalcNo() { return issuedCalcNo; }
+
+    /** Lần tính hiện hành đã có hóa đơn phát hành (Q-35): hóa đơn {@code ISSUED} của đúng {@code calcNo} này. */
+    public boolean isIssued() {
+        return "ISSUED".equals(invoiceStatus) && issuedCalcNo != null && issuedCalcNo == calcNo;
+    }
+
     public LocalDate getRentThroughBefore() { return rentThroughBefore; }
     public YearMonth getFeesThroughBefore() { return feesThroughBefore == null ? null : YearMonth.parse(feesThroughBefore); }
 }

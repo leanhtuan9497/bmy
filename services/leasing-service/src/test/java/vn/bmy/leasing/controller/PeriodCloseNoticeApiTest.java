@@ -324,10 +324,11 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
     }
 
     @Test void noticeAfterCloseRecalculatesUnissuedWithMoveOutAsEnd() throws Exception {
-        // Ngày kết thúc hiệu dụng cũng áp khi tính lại (Q-30; phán quyết R2 của việc 2, vòng sửa 1): kỳ 11 đã chốt
+        // Ngày kết thúc hiệu dụng cũng áp khi tính lại (Q-30; phán quyết R3 của việc 2, vòng sửa 2): kỳ 11 đã chốt
         // (tháng 12, phí tháng 11 trọn), chưa phát hành; báo trả ra 20/11: bản tính tự tính lại, dòng tiền thuê tháng
-        // 12 (hoàn toàn sau ngày ra) bị bỏ (Q-23: hóa đơn kỳ không mang tiền thuê sau ngày ra), điện nước giữ, phí
-        // tháng 11 chia đến ngày ra 300.000 × 20 ÷ 30 = 200.000; calcNo 2, một sự kiện.
+        // 12 đã lưu GIỮ NGUYÊN (tiền thuê đã tính không bao giờ bị thu hẹp; quyết toán hiện gợi ý hoàn, Q-24), điện nước
+        // giữ, phí tháng 11 chia đến ngày ra 300.000 × 20 ÷ 30 = 200.000; calcNo 2, một sự kiện. Hủy báo trả: phí trọn
+        // trở lại, calcNo 3, thêm một sự kiện. T luôn là 31/12.
         UUID propertyId = apartment();
         P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
         UUID p11 = closedPeriod11(p201, propertyId);
@@ -338,18 +339,18 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
         assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(2);
         assertThat(calculatedEvents(receivable)).isEqualTo(1);
         List<Map<String, Object>> lines = lines(p201.contract(), p11);
-        assertThat(lines).extracting(l -> l.get("type")).doesNotContain("RENT");
+        assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–31/12/2026");
         assertThat(lines.get(lines.size() - 1).get("description")).isEqualTo("Phí dịch vụ tháng 11/2026 (20/30 ngày)");
-        assertThat(amounts(lines)).containsExactly(200_000L, 250_000L, 90_000L, 204_000L, 200_000L);
-        // T lùi về 30/11 (dòng tháng 11 của kỳ 10 đã phát hành, không bị đụng).
-        assertThat(rentThrough(p201.contract())).isEqualTo("2026-11-30");
+        assertThat(amounts(lines)).containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 200_000L);
+        assertThat(rentThrough(p201.contract())).isEqualTo("2026-12-31");
 
-        // Hủy báo trả (Q-27): tính lại nối lại tháng 12 từ T hiện tại (phán quyết R6 của 2c), phí tháng 11 trọn.
+        // Hủy báo trả (Q-27): phí tháng 11 trọn trở lại.
         cancelNotice(p201.contract());
         lines = lines(p201.contract(), p11);
         assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–31/12/2026");
         assertThat(amounts(lines)).containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
         assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(3);
+        assertThat(calculatedEvents(receivable)).isEqualTo(2);
         assertThat(rentThrough(p201.contract())).isEqualTo("2026-12-31");
     }
 
@@ -374,10 +375,9 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
                 .containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
     }
 
-    @Test void storedRentSpanningMoveOutIsTruncatedAndProrated() throws Exception {
-        // Báo trả ra 10/12 sau khi kỳ 11 đã chốt: dòng 01/12–31/12 thành 01/12–10/12, chia theo tháng tiền thuê của
-        // lịch đã lưu: 6.000.000 × 10 ÷ 31 = 1.935.483,87 → 1.935.484. Phí tháng 11 trọn. Tổng 2.979.484, đúng bằng
-        // bản tính kỳ 11 nếu báo trả trước khi chốt.
+    @Test void storedRentSpanningMoveOutIsNotTruncated() throws Exception {
+        // Phán quyết R3: báo trả ra 10/12 sau khi kỳ 11 đã chốt: dòng 01/12–31/12 đã lưu giữ nguyên trọn giá (quyết
+        // toán hiện gợi ý hoàn 21 ngày, Q-24). Phí tháng 11 vẫn trọn (ngày ra sau tháng 11): bản tính không đổi.
         UUID propertyId = apartment();
         P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
         UUID p11 = closedPeriod11(p201, propertyId);
@@ -385,11 +385,51 @@ class PeriodCloseNoticeApiTest extends IntegrationTestBase {
 
         notice(p201.contract(), "2026-12-10");
         List<Map<String, Object>> lines = lines(p201.contract(), p11);
-        assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–10/12/2026 (10/31 ngày)");
-        assertThat(lines.get(0).get("period_to").toString()).isEqualTo("2026-12-10");
-        assertThat(amounts(lines)).containsExactly(1_935_484L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
-        assertThat(data.count("select total_vnd from receivable where id = ?", receivable)).isEqualTo(2_979_484L);
-        assertThat(rentThrough(p201.contract())).isEqualTo("2026-12-10");
+        assertThat(lines.get(0).get("description")).isEqualTo("Tiền thuê 01/12/2026–31/12/2026");
+        assertThat(lines.get(0).get("period_to").toString()).isEqualTo("2026-12-31");
+        assertThat(amounts(lines)).containsExactly(6_000_000L, 200_000L, 250_000L, 90_000L, 204_000L, 300_000L);
+        assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(1);
+        assertThat(rentThrough(p201.contract())).isEqualTo("2026-12-31");
+    }
+
+    /** Dòng tiền thuê của hợp đồng từ {@code from}, theo ngày: mỗi dòng {@code [period_from, period_to]}. */
+    private List<Map<String, Object>> rentRanges(UUID contract, String from) {
+        return jdbc.queryForList("""
+                select period_from, period_to from receivable_line
+                where contract_id = ? and type = 'RENT' and period_from >= cast(? as date)
+                order by period_from""", contract, from);
+    }
+
+    /** Các dòng tiền thuê từ 01/11 nối liền, không chồng, không hở, đến {@code through}. */
+    private void assertRentContiguousFromNovemberTo(UUID contract, String through) {
+        LocalDate expected = LocalDate.parse("2026-11-01");
+        for (Map<String, Object> r : rentRanges(contract, "2026-11-01")) {
+            assertThat(r.get("period_from").toString()).isEqualTo(expected.toString());
+            expected = LocalDate.parse(r.get("period_to").toString()).plusDays(1);
+        }
+        assertThat(expected.minusDays(1).toString()).isEqualTo(through);
+        assertThat(rentThrough(contract)).isEqualTo(through);
+    }
+
+    @Test void cancelNoticeLeavesNoRentGapWhenLaterReceivableIsIssued() throws Exception {
+        // Hồi quy (rà soát vòng sửa 1): bản tính kỳ 11 (tháng 12) chưa phát hành, bản tính kỳ 12 (tháng 1) đã phát hành;
+        // báo trả ra 20/12 rồi hủy: mọi ngày từ 01/11 (lịch sử của fixture) đến 31/01 vẫn nằm trong đúng một dòng tiền
+        // thuê, T = 31/01 ở mỗi bước. Với phép cắt của R2, 21/12–31/12 mất hẳn.
+        UUID propertyId = apartment();
+        P201 p201 = p201(propertyId, "2027-02-28", null, "2026-11-01", "2026-11-30");
+        closedPeriod11(p201, propertyId);
+        UUID p12 = data.openPeriod(propertyId, "2026-12");
+        data.periodReading(p12, p201.electricity(), p201.contract(), 5_475, 35L, "2026-12-25");
+        data.periodReading(p12, p201.water(), p201.contract(), 416, 2L, "2026-12-25");
+        data.close(p12, 0).andExpect(status().isOk()).andExpect(jsonPath("$.receivables.length()").value(1));
+        data.markIssued(data.periodReceivableOf(p201.contract(), p12));
+        assertRentContiguousFromNovemberTo(p201.contract(), "2027-01-31");
+
+        notice(p201.contract(), "2026-12-20");
+        assertRentContiguousFromNovemberTo(p201.contract(), "2027-01-31");
+
+        cancelNotice(p201.contract());
+        assertRentContiguousFromNovemberTo(p201.contract(), "2027-01-31");
     }
 
     @Test void firstInvoiceIsNotClampedByMoveOut() throws Exception {

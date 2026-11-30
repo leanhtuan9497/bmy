@@ -1251,3 +1251,137 @@ Rà soát `b75769c`: hai Important và vài minor. Phán quyết kèm theo: dòn
 **Còn treo:**
 - Đổi giá hay ngừng khoản phí của cơ sở (`FeeService`) và ghi đè phí không đánh dấu quyết toán đã chốt. 2c cũng chưa đánh dấu bản tính kỳ ở các đường này.
 - Quy tắc đánh dấu, cổng quyền và R8 là đề xuất của nhóm xây; chủ dự án chưa duyệt.
+
+## Kế hoạch 2d, việc 9: `smoke.sh` qua báo trả, biên bản, quyết toán, kết thúc hợp đồng; tài liệu tổng (2026-11-30)
+
+**Đã làm:**
+- `infra/smoke.sh` bước 24 đến 28 trên hợp đồng `P.102` của bước 20 đến 23, ngày ra X = hôm nay (giờ Việt Nam):
+  - 24: báo trả (`NOTICE_GIVEN`, `moveOutDate`, `noticeGivenOn`). Tin `ContractUpserted` mang `moveOutDate`. Bản tính kỳ chưa phát hành tự tính lại: phí tháng này chia đến X, tiền thuê tháng sau giữ nguyên (R3). Nó có `calcNo` 3 và một `ReceivableCalculated`; riêng ngày cuối tháng thì phí không đổi, `calcNo` giữ 2 và không có tin.
+  - 25: biên bản trả phòng. Chỉ số thấp hơn chỉ số kỳ bị từ chối 400 `READING_DECREASED`. Rồi điện 1.250, nước 514, khóa với ghi chú "Khách không ký".
+  - 26: xem trước có đúng một điều kiện chặn `PERIOD_RECEIVABLE_NOT_ISSUED`, và phòng chưa trống từ X + 1. Gửi `finance.invoice.upserted.v1` `ISSUED` rồi chờ hết chặn. Tổng 211.000 (điện đoạn cuối 160.000, nước 51.000), không có dòng tiền thuê hay phí. Gợi ý hoàn đến cuối tháng sau, số ngày và số tiền do kịch bản tự tính theo từng dòng tiền thuê đã lưu.
+  - 27: dòng `DAMAGE` "Rèm cửa rách" 350.000; chốt ra `DEPOSIT_PENDING`, tổng 561.000, phát hành và đến hạn hôm nay. Đúng hai tin (`DEPOSIT_PENDING`, `ReceivableCalculated` `kind SETTLEMENT`). Phòng trống từ X + 1, ngày X còn bận.
+  - 28: gửi `finance.deposit.settled.v1` rồi chờ `ENDED` có hạn. Quá hạn thì in số tin của `leasing.finance-invoice.dlq` và các dòng log liên quan của leasing-service. Sau đó `endedOn`, một `ContractUpserted` `ENDED`, và ngừng dùng `P.102` ở property-service được (200).
+- Tin của Tài chính gửi qua API quản trị của RabbitMQ:
+  - Phong bì `EventEnvelope` đầy đủ, `eventId` mới mỗi lần sinh bằng `od` (không cần `uuidgen`), `message_id` = `eventId`.
+  - Kịch bản đòi `"routed":true`.
+  - Tài khoản đọc qua `env_value` có sẵn; kịch bản không in mật khẩu nào.
+- Mã (test trước): `MoveOutService.endAfterDepositSettled` ghi `WARN` (chỉ có mã) khi `settledOn` trước ngày ra, sau hôm nay, hoặc khi bản tính quyết toán còn `needs_recalc`; vẫn kết thúc như thường. Bản tính quyết toán đọc không khóa, không thêm khóa nào. `DepositSettledListenerTest.brokenMessageGoesToDlq` kết thúc bằng một tin chốt được áp (hàng đợi vẫn chạy). Không đụng chốt quyết toán, tính lại, khóa hay các bộ tính.
+- Tài liệu:
+  - `leasing-service.md`: đoạn đầu, trạng thái hợp đồng, 19 migration, danh sách test và tổng 529, thứ tự khóa đầy đủ, cảnh báo khi kết thúc; số test cũ lệch ở vài mục được sửa.
+  - `nghiep-vu/06`: dòng test "cọc đã xử lý xong đến sớm" viết lại theo R9, thêm quy tắc cảnh báo.
+  - Bản thiết kế: 8.2 sửa sai (R3), 8.5 bước 3 (R3, R5, gợi ý hoàn), 8.5 bước 6 (chỉ từ `DEPOSIT_PENDING`, tin lạ bỏ qua kèm cảnh báo, lưu `ended_on`, yêu cầu cho kế hoạch 3), đều ghi là mặc định của nhóm xây, chủ dự án chưa duyệt.
+  - `ha-tang.md`, `ci.md`, `README.md`, `CLAUDE.md`.
+
+**Cách chạy và kiểm:**
+- Test viết trước. Đỏ (`-Dtest=DepositSettledListenerTest`): `settledBeforeMoveOutDateEndsWithWarn`, `settledInTheFutureEndsWithWarn`, `settledWhileSettlementNeedsRecalcEndsWithWarn` hết hạn chờ dòng `WARN` (`ConditionTimeoutException`). `brokenMessageGoesToDlq` (thêm bước chứng minh hàng đợi còn chạy) và `settledOnMoveOutDateOrTodayHasNoDateWarn` xanh ngay, đúng như mong đợi. Xanh sau khi sửa: 12/12.
+- `./mvnw -B clean verify` toàn kho, xanh: `libs/events` 13, `libs/common` 136, property-service 91, leasing-service 529 (525 + 4), gateway 37.
+- `smoke.sh` in `OK` năm lần:
+  - hai lần liên tiếp trên cụm vừa dựng (dự án riêng `-p bmy2d`, rồi `down -v`);
+  - hai lần trên cụm `bmy` đã có dữ liệu;
+  - một lần nữa với bản cuối của kịch bản (sau khi sửa chú thích đầu tệp và hàm `dlq_depth`) trên cụm `bmy2d` dựng lại từ đầu, rồi `down -v`.
+- Hai bản sao tạm của kịch bản trong thư mục tạm, chỉ đổi X, đều in `OK`:
+  - X = hôm qua: phí chia lại, `calcNo` 3, phần hoàn của dòng hóa đơn đầu khác 0, phòng trống từ hôm nay;
+  - X = ngày bắt đầu 20/11: trường hợp của ngày chạy 1 đến 20, khi hợp đồng bắt đầu hôm nay.
+- Cố ý làm hỏng ba chỗ, mỗi lần chỉ dựng lại leasing-service rồi hoàn lại bằng `git checkout`:
+  - bỏ điều kiện chặn "bản tính kỳ chưa phát hành": bước 26 đỏ ("mong điều kiện chặn PERIOD_RECEIVABLE_NOT_ISSUED", `blockers: []`);
+  - bỏ `occupancy.cover` khi chốt: bước 27 đỏ (`available: false`, dòng lịch `to: null`);
+  - tắt nhánh `DepositSettled` của bên nghe: bước 28 đỏ sau 30 giây, in hàng đợi lỗi 0 tin và dòng log "Bỏ qua cọc đã xử lý xong ...".
+- Sau đó ảnh leasing-service của dự án `bmy` được dựng lại từ mã sạch.
+
+**Quyết định:**
+1. **Bước 0 đến 23 chạy được mọi ngày trong tháng; không sửa.**
+   - Ngày đọc = hôm nay tối đa 20, nên luôn không sau hôm nay và trước ngày phát hành 26.
+   - Ngày 1 đến 20 thì hợp đồng `P.102` bắt đầu đúng hôm nay; kích hoạt, lần đọc nhận phòng và chỉ số kỳ cùng ngày đều hợp lệ (cửa sổ "7 ngày trước đến hôm nay").
+   - Lỗi "mốc cùng ngày" của 2c đã sửa ở đợt sửa toàn nhánh 2c.
+   - Bước 24 đến 28 tính mọi số từ X; với ngày chạy 1 đến 20, X trùng ngày bắt đầu (Q-28, hợp lệ), đã chạy qua bằng bản sao tạm.
+   - Giới hạn còn lại: chạy vắt qua nửa đêm giờ Việt Nam thì ngày "hôm nay" của kịch bản và của dịch vụ có thể lệch.
+2. **Nhánh "T trước X" không có trong kịch bản.** Quyết toán thu thêm tiền thuê chỉ khi T trước X, nhưng ở đây T luôn là cuối tháng sau. Nhánh này có test của bộ tính (`SettlementCalculatorTest`) và test API.
+3. **Bước 28 không phân biệt `DEPOSIT_PENDING` với `ENDED` ở property-service.** Property-service chỉ chặn ngừng dùng với `ACTIVE`, `NOTICE_GIVEN` (Q-47; `nghiep-vu/06` ghi "ngừng dùng được khi đã sang chờ xử lý cọc"). Trạng thái `ENDED` vì vậy được kiểm ở leasing-service.
+4. **Cảnh báo ngày không có giá trị ngày.** Theo yêu cầu "chỉ có mã", dòng log không ghi ngày; người vận hành tra ngày trên hợp đồng.
+
+**Khác brief:** brief ghi "`CLAUDE.md`: 2d xong"; theo lời người điều phối, `CLAUDE.md` chỉ ghi 2d đã xây trên nhánh `ke-hoach-2d` và chờ rà soát cuối, gộp.
+
+## Kế hoạch 2d, còn treo (2026-11-30)
+
+Gom từ sổ theo dõi của người điều phối (từng việc, phán quyết R1 đến R9, các lượt rà soát) và mục "Còn treo" của từng việc. Không mục nào được chủ dự án duyệt; chỉ ghi sự thật.
+
+### Phán quyết của người điều phối (mặc định của nhóm xây, chủ dự án chưa duyệt)
+- **R1:** khóa biên bản ở việc 3 chỉ nhận ghi chú; việc 4 thêm "có chữ ký" làm cách thứ hai.
+- **R2** (đã bị R3 thay): tính lại cắt dòng tiền thuê về ngày ra.
+- **R3:** tính lại không bao giờ thu hẹp dòng tiền thuê đã lưu vì ngày ra.
+  - Quyết toán hiện gợi ý hoàn; người vận hành quyết (Q-24).
+  - Phí tháng chưa phát hành vẫn chia đến ngày ra.
+  - Nếu chủ dự án muốn tự cắt nháp, làm một bản cắt phần đuôi về sau.
+- **R4:** lần đọc nhận phòng ghi được trên hợp đồng `ACTIVE` và `NOTICE_GIVEN`.
+- **R5:** bộ tính quyết toán có các phần sau:
+  - gợi ý hoàn theo giá ghi trên từng dòng tiền thuê đã lưu;
+  - kiểm chuỗi đoạn điện nước;
+  - dòng nhập tay kiểm ở dịch vụ, có ràng buộc dấu trong database.
+- **R6:** dữ liệu chỉ số không tính được là điều kiện chặn khi xem trước và 409 khi chốt, không bao giờ 500 (`READING_CHAIN_BROKEN`, `READING_ORDER_INVALID`, `RATE_MISSING_AT_MOVE_OUT`).
+- **R7:** hủy báo trả xóa mọi dòng nhập tay của quyết toán.
+- **R8:** hợp đồng `ENDED` thì quyết toán không tính lại được nữa (409 `SETTLEMENT_CLOSED`).
+- **R9:** tin `DepositSettled` đến sớm hay lạ (hợp đồng không có, hay không ở `DEPOSIT_PENDING`) bị bỏ qua kèm `WARN`, không vào hàng đợi lỗi.
+  - Chủ dự án có thể muốn hàng đợi lỗi cho `NOTICE_GIVEN` hay hợp đồng chưa có.
+  - **Yêu cầu cho kế hoạch 3:** "phát lại toàn bộ" của Tài chính phải phát lại `DepositSettled` cho mọi cọc đã xử lý.
+
+### Câu hỏi cho chủ dự án
+- Các điều kiện chặn thêm ngoài Q-29 là đề xuất của nhóm xây: `MOVE_OUT_READING_MISSING`, `OPEN_PERIOD_HAS_READING` (việc 6), `READING_ORDER_INVALID`, `RATE_MISSING_AT_MOVE_OUT`, `READING_CHAIN_BROKEN` (việc 7).
+- Khoản phát sinh quyết toán đã thu được đánh dấu `settlement_receivable_id` (việc 7) và không sửa, xóa được nữa.
+- Bản tính kỳ bị Tài chính hủy (`VOIDED`) vẫn tính là "chưa phát hành" cho điều kiện `PERIOD_RECEIVABLE_NOT_ISSUED`. Để chủ dự án hoặc kế hoạch 3 quyết.
+- Dòng nhập tay sau khi chốt: theo brief, quản trị sửa được rồi tính lại; nhân viên 403. Tính lại giống hệt thì `calcNo` giữ (Q-30).
+- Ô "lý do" và "ghi chú" của màn Báo trả phòng chưa được lưu (việc 1). Cần quyết trước khi làm giao diện.
+- Hợp đồng `NOTICE_GIVEN` có X ≤ E < hôm nay không còn chặn kích hoạt hợp đồng mới trên phòng trước khi quyết toán (việc 1). Điều này khớp bổ sung của Q-25; chủ dự án nên biết.
+- Cảnh báo khi kết thúc (việc 9): ngày xử lý cọc trước ngày ra hay sau hôm nay, và quyết toán còn cần tính lại, chỉ ghi log; hợp đồng vẫn kết thúc.
+
+### Sự kiện, dữ liệu và kế hoạch sau
+- `ContractUpserted` chưa mang `endedOn`. Cần thêm trước khi có maintenance-service (link báo sự cố hết hạn 30 ngày sau kết thúc).
+- `ended_on` giữ ngày của tin `DepositSettled` đầu tiên. Nếu kế hoạch 3 cho ghi đảo việc xử lý cọc, cần quy tắc cho ngày này.
+- Nhập dữ liệu cũ (2e):
+  - phải ghi `ended_on` cho hợp đồng `ENDED`, vì `contract_ended_on_ck` chặt hai chiều;
+  - phải ghi `notice_given_on` cho hợp đồng có ngày ra (`contract_notice_ck`);
+  - phải gieo T và con trỏ phí.
+- Đổi giá hay ngừng khoản phí của cơ sở và ghi đè phí không đánh dấu quyết toán đã chốt (2c cũng chưa đánh dấu bản tính kỳ ở các đường này).
+- Cửa sổ "nhập chỉ số kỳ mở song song với chốt quyết toán" của việc 7 đã đóng ở vòng sửa 1: chốt khóa các dòng kỳ đang mở.
+
+### Ứng viên sửa (FIX-CANDIDATE) và minor để lại
+- **Việc 1:** `MoveOutService` gọi các hàm gói của `ContractService` qua proxy CGLIB. Cách này chỉ chạy được khi cùng gói và cùng classloader; nên mở `public` hoặc tách một bean cộng tác (FIX-CANDIDATE).
+  - Phép kiểm "có đổi" viết hai nơi.
+- **Việc 2:**
+  - Kỳ đã chốt dựng lại phòng thiếu hay cũ theo hợp đồng hôm nay (chỉ hiển thị).
+  - Lần đọc cũ bị ghi đè còn giữ ảnh của khách trước.
+  - Tên test `effectiveEndIsEarlierOfEndDateAndMoveOut`, `firstInvoiceIsNotClampedByMoveOut` còn nói "kẹp".
+  - Chưa có test tích hợp cho lần đọc đúng ngày X.
+- **Việc 3:**
+  - N+1 khi đọc hạng mục và phụ lục.
+  - Chưa có test sửa biên bản đồng thời.
+  - Giới hạn độ dài trường (khu vực 100, tình trạng và ghi chú 500) chưa ghi ở tài liệu.
+  - Database không đóng băng biên bản `LOCKED` trước SQL trực tiếp.
+- **Việc 4 (FIX-CANDIDATE):**
+  - `linkMeterPhoto` có cửa sổ khóa chéo, trả 500 thay vì 409 (nên ánh xạ `CannotAcquireLockException`/`PessimisticLockingFailureException` sang 409 `CONCURRENT_UPDATE`).
+  - Javadoc mồ côi ở `FileService` (`deleteQuietly`/`lockForRemoval`).
+  - `ReadingService` không so lần đọc kỳ với lần đọc trả phòng đã có.
+  - Phần lệch ghi của "PUT nhận phòng" với "PUT chỉ số trả phòng" đã sửa ở việc 7.
+- **Việc 4, minor khác:**
+  - Ngày đọc của biên bản không theo khi đổi `performed_on`.
+  - Chỉ số nhận phòng vẫn sửa được qua `PUT` của hợp đồng sau khi biên bản nhận phòng đã khóa.
+  - Thiếu test cổng "đã phát hành" qua đường biên bản.
+  - `findById` thừa trong `requireAllMoveOutReadings`.
+  - Test `signatureReplaceRacingWithDeleteOfPreviousNeverDeadlocks` không bắt được lỗi cũ, chỉ giữ như phép kiểm bất biến.
+- **Việc 5:** `PeriodCalculator.rentLine` trùng `FirstInvoiceCalculator.rentLine`; `totalVnd` cộng thường thay vì `addExact` ở `PeriodCalculator`.
+- **Việc 6:**
+  - Sửa hạng mục biên bản thay toàn bộ mã hạng mục, nên dòng `DAMAGE` mất liên kết.
+  - Mẫu số của gợi ý hoàn dùng `RentCalendar` hiện tại.
+  - Dòng `FIRST` có `unit_price_vnd` null có thể gây 500 (chưa kiểm). `FirstInvoiceCalculator.rentLine` hiện luôn ghi đơn giá. Bản sao tạm của `smoke.sh` với X = hôm qua đã đi qua gợi ý hoàn từ một dòng `FIRST`.
+- **Việc 7:**
+  - Thêm khoản phát sinh đọc hợp đồng `ACTIVE` không khóa.
+  - Đổi phí, đơn giá sau khi chốt không đánh dấu quyết toán.
+  - `SettlementService` có 17 phụ thuộc (nên tách `SettlementCloseService`).
+  - Phòng của test đua không có đồng hồ.
+- **Việc 8:**
+  - Tin `DepositSettled` không so `aggregateVersion` (vì `ENDED` là trạng thái cuối).
+  - `contract_ended_on_ck` chặt hai chiều; nới một chiều nếu cần.
+
+### Để lại có chủ ý (theo kế hoạch 2d)
+- 2e: nhập hợp đồng và chỉ số mở đầu.
+- Kế hoạch 3: phiếu xử lý cọc, hoàn cọc, ghi đảo hóa đơn đầu khi hủy trước khi vào ở, tên sự kiện của Tài chính.
+- Kế hoạch 4: việc cần chú ý.

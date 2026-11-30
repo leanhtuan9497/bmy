@@ -305,10 +305,62 @@ class DepositSettledListenerTest extends IntegrationTestBase {
         assertThat(output.getAll()).contains("Bỏ qua cọc đã xử lý xong: không có hợp đồng " + unknown);
     }
 
-    @Test void brokenMessageGoesToDlq() {
+    /**
+     * Ngày xử lý cọc trước ngày ra (30/11) hay sau hôm nay (04/12): vẫn kết thúc hợp đồng (Tài chính giữ sự thật về
+     * cọc), nhưng ghi một dòng {@code WARN} chỉ có mã hợp đồng để người vận hành đối chiếu (kế hoạch 2d, việc 9).
+     */
+    @Test void settledBeforeMoveOutDateEndsWithWarn(CapturedOutput output) throws Exception {
+        UUID contract = depositPending(data.unit(property, "P.209"));
+        sender.send(settled(contract, "2026-11-20"));
+        await().atMost(WAIT).until(() -> "ENDED".equals(contractStatus(contract)));
+
+        assertThat(endedOn(contract)).isEqualTo("2026-11-20");
+        await().atMost(WAIT).untilAsserted(() -> assertThat(output.getAll())
+                .contains("Cọc của hợp đồng " + contract + " đã xử lý xong với ngày trước ngày ra"));
+    }
+
+    @Test void settledInTheFutureEndsWithWarn(CapturedOutput output) throws Exception {
+        UUID contract = depositPending(data.unit(property, "P.210"));
+        sender.send(settled(contract, "2026-12-05"));
+        await().atMost(WAIT).until(() -> "ENDED".equals(contractStatus(contract)));
+
+        assertThat(endedOn(contract)).isEqualTo("2026-12-05");
+        await().atMost(WAIT).untilAsserted(() -> assertThat(output.getAll())
+                .contains("Cọc của hợp đồng " + contract + " đã xử lý xong với ngày sau hôm nay"));
+    }
+
+    @Test void settledOnMoveOutDateOrTodayHasNoDateWarn(CapturedOutput output) throws Exception {
+        UUID contract = depositPending(data.unit(property, "P.211"));
+        sender.send(settled(contract, "2026-12-04"));
+        await().atMost(WAIT).until(() -> "ENDED".equals(contractStatus(contract)));
+
+        assertThat(output.getAll()).doesNotContain("Cọc của hợp đồng " + contract + " đã xử lý xong với ngày");
+    }
+
+    /**
+     * Quyết toán còn đánh dấu cần tính lại ({@code needs_recalc}, phán quyết R8: sau {@code ENDED} không tính lại được
+     * nữa): vẫn kết thúc, kèm {@code WARN} có mã hợp đồng và mã bản tính quyết toán.
+     */
+    @Test void settledWhileSettlementNeedsRecalcEndsWithWarn(CapturedOutput output) throws Exception {
+        UUID contract = depositPending(data.unit(property, "P.212"));
+        UUID settlement = jdbc.queryForObject(
+                "select id from receivable where contract_id = ? and kind = 'SETTLEMENT'", UUID.class, contract);
+        jdbc.update("update receivable set needs_recalc = true where id = ?", settlement);
+
+        sender.send(settled(contract, "2026-12-04"));
+        await().atMost(WAIT).until(() -> "ENDED".equals(contractStatus(contract)));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(output.getAll())
+                .contains("Hợp đồng " + contract + " kết thúc khi quyết toán " + settlement
+                        + " còn đánh dấu cần tính lại"));
+    }
+
+    @Test void brokenMessageGoesToDlq() throws Exception {
         sender.sendRaw(RoutingKeys.DEPOSIT_SETTLED, "đây không phải JSON {");
         await().atMost(WAIT).until(() -> messageCount(DLQ) == 1);
         assertThat(messageCount(QUEUE)).isZero();
+        // Hàng đợi vẫn chạy sau tin hỏng: tin chốt gửi sau được áp.
+        awaitDrainedOn(active(data.unit(property, "P.213")));
     }
 
     @Test void settledWithoutDateGoesToDlqAndLeavesContract() throws Exception {

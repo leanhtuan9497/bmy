@@ -3,8 +3,11 @@
 #   Keycloak -> gateway (8080) -> property-service -> bảng chờ gửi -> RabbitMQ -> leasing-service (bản sao);
 #   rồi khách thuê, ảnh giấy tờ (MinIO), hợp đồng nháp, hóa đơn đầu, kích hoạt, và property-service chặn ngừng dùng
 #   phòng đang có hợp đồng (bước 14 đến 18); rồi vòng tính tiền hằng tháng: khoản phí và đồng hồ, lần đọc nhận phòng,
-#   mở kỳ và nhập chỉ số, chốt kỳ (tin và tổng), sửa chỉ số kỳ đã chốt (bước 19 đến 23).
-# Chạy: bash infra/smoke.sh   (từ thư mục gốc kho mã hay bất kỳ đâu; cần bash và curl, không cần jq).
+#   mở kỳ và nhập chỉ số, chốt kỳ (tin và tổng), sửa chỉ số kỳ đã chốt (bước 19 đến 23); rồi trả phòng: báo trả, biên bản
+#   trả phòng, xem trước và chốt quyết toán, Tài chính (tin gửi tay qua API quản trị RabbitMQ) báo hóa đơn đã phát hành
+#   và cọc đã xử lý xong, hợp đồng kết thúc, ngừng dùng phòng được (bước 24 đến 28).
+# Chạy: bash infra/smoke.sh   (từ thư mục gốc kho mã hay bất kỳ đâu; cần bash, curl và od, không cần jq).
+# Ngày lấy từ ngày chạy (giờ Việt Nam), không gắn cứng: chạy ngày nào trong tháng cũng được.
 # In "OK" và thoát mã 0 khi mọi bước đạt; bước nào sai thì in lý do và thoát mã khác 0.
 # Bước 12, 13 dừng và bật lại leasing-service qua $BMY_COMPOSE (mặc định: docker compose -f infra/docker-compose.yml);
 # cụm chạy với tên dự án khác thì đặt BMY_COMPOSE cho khớp.
@@ -610,5 +613,191 @@ grep -qE '\\"calcNo\\": *2' "$TMP/payloads" || fail "bước 23: tin ReceivableC
 http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/summary" "$ADMIN_TOKEN"
 expect_status 200 "bước 23 (tóm tắt kỳ)"
 [ "$(json_number totalVnd)" = "$EXPECT_TOTAL2" ] || fail "bước 23: tóm tắt mong tổng $EXPECT_TOTAL2: $(body)"
+
+# ---------------------------------------------------------------------------------------------------
+# Bước 24 đến 28: trả phòng (kế hoạch 2d) trên hợp đồng P.102 của bước 20 đến 23: báo trả với ngày ra X = hôm nay, biên bản
+# trả phòng, xem trước và chốt quyết toán, Tài chính (giả lập bằng tin gửi tay) báo cọc đã xử lý xong, hợp đồng kết thúc.
+# Số tiền do kịch bản tự tính, chạy ngày nào cũng ra cùng kết luận:
+#  - Tiền thuê đã tính đến T = cuối tháng sau (bản tính kỳ của bước 22), luôn sau X: quyết toán không có dòng tiền thuê mà có
+#    gợi ý hoàn (Q-24) cho các ngày X + 1…T, tính theo từng dòng tiền thuê đã lưu (dòng của hóa đơn đầu, nếu X chưa phải cuối
+#    tháng, và dòng tháng sau). Nhánh "T trước X" (quyết toán thu thêm tiền thuê) không xảy ra trong kịch bản này.
+#  - Phí dịch vụ đã tính đến tháng này, cũng là tháng chứa X: quyết toán không có dòng phí. Báo trả tự tính lại bản tính kỳ chưa
+#    phát hành: phí tháng này chia đến X (khác số cũ trừ khi hôm nay là ngày cuối tháng), tiền thuê đã tính giữ nguyên (R3).
+#  - Điện nước: đoạn cuối từ chỉ số kỳ (điện 1.170 sau khi sửa ở bước 23, nước 511) đến chỉ số trả phòng, bậc thang tính riêng.
+# Tài chính chưa có (kế hoạch 3): tin "hóa đơn đã phát hành" và "cọc đã xử lý xong" được gửi tay lên exchange bmy.events qua
+# API quản trị của RabbitMQ, với phong bì đầy đủ (EventEnvelope) và eventId mới mỗi lần chạy.
+
+# Ngày ra X = hôm nay (giờ Việt Nam). Các phép tính dưới đây chỉ dựa vào X, nên đặt X là một ngày khác trong tháng này
+# (không trước ngày đọc) cũng đúng; ngày lập biên bản, ngày chốt và ngày xử lý cọc vẫn là hôm nay.
+MOVE_OUT="$TODAY"; MOVE_OUT_DAY=$((10#${MOVE_OUT##*-}))
+AFTER_MOVE_OUT="$(date -u -d "$MOVE_OUT +1 day" +%Y-%m-%d)"   # ngày đầu phòng trống sau khi chốt
+NEXT_YEAR="$YEAR"; NEXT_MONTH="$MONTH"            # tháng sau (tính ở trên, trước bước 14)
+DIM_NEXT="$(days_in_month "$NEXT_YEAR" "$NEXT_MONTH")"
+ELEC_OUT=1250; WATER_OUT=514; DAMAGE=350000
+prorate() { echo $(( ($1 * $2 * 2 + $3) / (2 * $3) )); }   # chia ngày, làm tròn nửa lên (Q-11)
+
+# UUID ngẫu nhiên (dạng phiên bản 4) chỉ bằng od, có sẵn trên Linux lẫn Git Bash (không cần uuidgen).
+new_uuid() {
+    local h
+    h="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+    printf '%s-%s-4%s-%x%s-%s' "${h:0:8}" "${h:8:4}" "${h:13:3}" $(( (16#${h:16:1} & 3) | 8 )) "${h:17:3}" "${h:20:12}"
+}
+# Gửi một sự kiện như Tài chính sẽ gửi: phong bì EventEnvelope đầy đủ lên exchange bmy.events, routing key = type,
+# messageId = eventId; đòi RabbitMQ trả "routed":true (có hàng đợi nhận). $1 type, $2 aggregateId, $3 thân payload (JSON).
+publish_event() {
+    local type="$1" aggregate="$2" payload="$3" event_id envelope escaped code
+    event_id="$(new_uuid)"
+    envelope="{\"eventId\":\"$event_id\",\"type\":\"$type\",\"version\":1,\"occurredAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"aggregateId\":\"$aggregate\",\"aggregateVersion\":1,\"payload\":$payload}"
+    escaped="$(printf '%s' "$envelope" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    code="$(rabbit POST "/exchanges/%2F/bmy.events/publish" "{\"properties\":{\"content_type\":\"application/json\",\"content_encoding\":\"UTF-8\",\"message_id\":\"$event_id\",\"delivery_mode\":2},\"routing_key\":\"$type\",\"payload\":\"$escaped\",\"payload_encoding\":\"string\"}")"
+    [ "$code" = 200 ] || fail "gửi tin $type: HTTP $code $(cat "$TMP/rabbit")"
+    grep -q '"routed" *: *true' "$TMP/rabbit" || fail "gửi tin $type: không hàng đợi nào nhận (leasing-service chưa gắn khóa này?): $(cat "$TMP/rabbit")"
+}
+# Số tin đang nằm ở hàng đợi lỗi $1 (để in khi một bước chờ tin bị quá hạn).
+dlq_depth() {
+    local code
+    code="$(rabbit GET "/queues/%2F/$1")"
+    if [ "$code" = 200 ]; then
+        { grep -o '"messages" *: *[0-9]*' "$TMP/rabbit" || true; } | head -n 1 | sed 's/.*: *//'
+    else
+        echo "không đọc được (HTTP $code)"
+    fi
+}
+contract_status() {
+    http GET "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID" "$ADMIN_TOKEN"
+    expect_status 200 "$1 (đọc lại hợp đồng P.102)"
+}
+
+step "24. Báo trả phòng P.102, ngày ra $MOVE_OUT (hôm nay): NOTICE_GIVEN, sự kiện mang moveOutDate, bản tính kỳ tự tính lại"
+contract_status "bước 24"
+CONTRACT3_VERSION="$(json_last_number version)"
+http POST "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/notice" "$ADMIN_TOKEN" \
+    "{\"moveOutDate\":\"$MOVE_OUT\",\"version\":$CONTRACT3_VERSION}"
+expect_status 200 "bước 24 (báo trả)"
+[ "$(json_string status)" = NOTICE_GIVEN ] || fail "bước 24: mong status NOTICE_GIVEN: $(body)"
+[ "$(json_string moveOutDate)" = "$MOVE_OUT" ] && [ "$(json_string noticeGivenOn)" = "$TODAY" ] \
+    || fail "bước 24: mong moveOutDate $MOVE_OUT và noticeGivenOn $TODAY: $(body)"
+CONTRACT3_VERSION="$(json_last_number version)"
+# Phí tháng này của bản tính kỳ (chưa phát hành) chia lại đến X; tiền thuê tháng sau đã tính giữ nguyên (phán quyết R3).
+FEE_X=$(prorate "$FEE_PRICE" $((MOVE_OUT_DAY - READING_DAY + 1)) "$DIM_CUR")
+EXPECT_TOTAL3=$((EXPECT_TOTAL2 - EXPECT_FEE + FEE_X))
+if [ "$FEE_X" = "$EXPECT_FEE" ]; then EXPECT_CALC_NO=2; RECALC_EVENTS=0; else EXPECT_CALC_NO=3; RECALC_EVENTS=1; fi
+expect_messages $((1 + RECALC_EVENTS)) "bước 24 (sự kiện báo trả)" \
+    leasing.contract.upserted.v1=1 leasing.receivable.calculated.v1="$RECALC_EVENTS"
+grep -qE '\\"status\\": *\\"NOTICE_GIVEN\\"' "$TMP/payloads" || fail "bước 24: không có ContractUpserted mang status NOTICE_GIVEN: $(head -c 800 "$TMP/payloads")"
+grep -qE "\\\\\"moveOutDate\\\\\": *\\\\\"$MOVE_OUT\\\\\"" "$TMP/payloads" || fail "bước 24: ContractUpserted không mang moveOutDate $MOVE_OUT: $(head -c 800 "$TMP/payloads")"
+http GET "$GATEWAY/api/leasing/v1/periods/$PERIOD_ID/receivables" "$ADMIN_TOKEN"
+expect_status 200 "bước 24 (bản tính kỳ sau khi báo trả)"
+[ "$(json_number calcNo)" = "$EXPECT_CALC_NO" ] || fail "bước 24: mong calcNo $EXPECT_CALC_NO (phí chia đến ngày ra $FEE_X, trước $EXPECT_FEE): $(body)"
+[ "$(json_number totalVnd)" = "$EXPECT_TOTAL3" ] || fail "bước 24: mong totalVnd $EXPECT_TOTAL3 (phí $FEE_X = $FEE_PRICE×$((MOVE_OUT_DAY - READING_DAY + 1))/$DIM_CUR ngày): $(body)"
+[ "$(count_type RENT)" = 1 ] && [ "$(sum_type RENT)" = "$RENT2" ] || fail "bước 24: tiền thuê tháng sau đã tính phải giữ nguyên $RENT2: $(body)"
+PERIOD_RECEIVABLE_ID="$(json_string receivableId)"; PERIOD_CALC_NO="$(json_number calcNo)"
+[ -n "$PERIOD_RECEIVABLE_ID" ] || fail "bước 24: thiếu receivableId của bản tính kỳ: $(body)"
+
+step "25. Biên bản trả phòng: chỉ số thấp hơn chỉ số kỳ bị từ chối, rồi điện $ELEC_OUT, nước $WATER_OUT; khóa với ghi chú \"Khách không ký\""
+http POST "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/handovers" "$ADMIN_TOKEN" '{"kind":"CHECK_OUT"}'
+expect_status 201 "bước 25 (lập biên bản trả phòng)"
+HANDOVER_ID="$(json_string id)"; HANDOVER_VERSION="$(json_number version)"
+[ -n "$HANDOVER_ID" ] && [ -n "$HANDOVER_VERSION" ] || fail "bước 25: thiếu id hay version của biên bản: $(body)"
+[ "$(json_string status)" = DRAFT ] && [ "$(json_string performedOn)" = "$TODAY" ] || fail "bước 25: mong biên bản DRAFT lập ngày $TODAY: $(body)"
+http PUT "$GATEWAY/api/leasing/v1/handovers/$HANDOVER_ID/readings" "$ADMIN_TOKEN" \
+    "{\"readings\":[{\"meterId\":\"$ELEC_METER_ID\",\"value\":$((ELEC_FIXED - 1))},{\"meterId\":\"$WATER_METER_ID\",\"value\":$WATER_OUT}],\"version\":$HANDOVER_VERSION}"
+expect_status 400 "bước 25 (chỉ số điện trả phòng thấp hơn chỉ số kỳ $ELEC_FIXED)"
+[ "$(json_string code)" = READING_DECREASED ] || fail "bước 25: mong code READING_DECREASED: $(body)"
+http PUT "$GATEWAY/api/leasing/v1/handovers/$HANDOVER_ID/readings" "$ADMIN_TOKEN" \
+    "{\"readings\":[{\"meterId\":\"$ELEC_METER_ID\",\"value\":$ELEC_OUT},{\"meterId\":\"$WATER_METER_ID\",\"value\":$WATER_OUT}],\"version\":$HANDOVER_VERSION}"
+expect_status 200 "bước 25 (chỉ số trả phòng)"
+[ "$(grep -o '"readingDate" *: *"'"$TODAY"'"' "$TMP/body" | wc -l | tr -d ' ')" = 2 ] || fail "bước 25: mong 2 lần đọc trả phòng ngày $TODAY: $(body)"
+HANDOVER_VERSION="$(json_number version)"
+http POST "$GATEWAY/api/leasing/v1/handovers/$HANDOVER_ID/lock" "$ADMIN_TOKEN" \
+    "{\"lockNote\":\"Khách không ký\",\"version\":$HANDOVER_VERSION}"
+expect_status 200 "bước 25 (khóa biên bản)"
+[ "$(json_string status)" = LOCKED ] || fail "bước 25: mong biên bản LOCKED: $(body)"
+[ "$(json_string lockNote)" = "Khách không ký" ] || fail "bước 25: ghi chú khóa không về nguyên dấu: $(body)"
+
+step "26. Xem trước quyết toán: chặn vì bản tính kỳ chưa phát hành; Tài chính báo ISSUED; hết chặn, tổng và gợi ý hoàn đúng số"
+http GET "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/settlement" "$ADMIN_TOKEN"
+expect_status 200 "bước 26 (xem trước khi bản tính kỳ chưa phát hành)"
+grep -q '"code" *: *"PERIOD_RECEIVABLE_NOT_ISSUED"' "$TMP/body" || fail "bước 26: mong điều kiện chặn PERIOD_RECEIVABLE_NOT_ISSUED: $(body)"
+[ "$(grep -o '"code"' "$TMP/body" | wc -l | tr -d ' ')" = 1 ] || fail "bước 26: mong đúng một điều kiện chặn (biên bản đã khóa, đủ chỉ số): $(body)"
+# Trước khi chốt, hợp đồng không thời hạn còn giữ phòng: từ ngày sau ngày ra phòng chưa trống.
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT3_ID/availability?from=$AFTER_MOVE_OUT" "$ADMIN_TOKEN"
+expect_status 200 "bước 26 (tình trạng trống từ $AFTER_MOVE_OUT, trước khi chốt)"
+body | tr -d ' ' | grep -qF '"available":false' || fail "bước 26: trước khi chốt phòng chưa được trống từ $AFTER_MOVE_OUT: $(body)"
+publish_event finance.invoice.upserted.v1 "$(new_uuid)" \
+    "{\"invoiceId\":\"$(new_uuid)\",\"receivableId\":\"$PERIOD_RECEIVABLE_ID\",\"calcNo\":$PERIOD_CALC_NO,\"status\":\"ISSUED\"}"
+deadline=$((SECONDS + WAIT_SECONDS))
+while :; do
+    http GET "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/settlement" "$ADMIN_TOKEN"
+    expect_status 200 "bước 26 (xem trước sau khi Tài chính báo ISSUED)"
+    body | tr -d ' ' | grep -qF '"blockers":[]' && break
+    [ "$SECONDS" -ge "$deadline" ] && fail "bước 26: sau ${WAIT_SECONDS}s vẫn còn điều kiện chặn (leasing-service không nhận tin ISSUED? hàng đợi lỗi leasing.finance-invoice.dlq: $(dlq_depth leasing.finance-invoice.dlq) tin): $(body)"
+    sleep 0.5
+done
+EXPECT_SETTLE_ELEC="$(electricity_cost $((ELEC_OUT - ELEC_FIXED)))"
+EXPECT_SETTLE_WATER=$(( (WATER_OUT - WATER_READ) * 17000 ))
+EXPECT_SETTLE=$((EXPECT_SETTLE_ELEC + EXPECT_SETTLE_WATER))
+[ "$(json_number totalVnd)" = "$EXPECT_SETTLE" ] || fail "bước 26: mong totalVnd $EXPECT_SETTLE (điện $EXPECT_SETTLE_ELEC + nước $EXPECT_SETTLE_WATER), nhận: $(body)"
+[ "$(sum_type ELECTRICITY)" = "$EXPECT_SETTLE_ELEC" ] && [ "$(sum_type WATER)" = "$EXPECT_SETTLE_WATER" ] \
+    || fail "bước 26: mong điện $EXPECT_SETTLE_ELEC, nước $EXPECT_SETTLE_WATER: $(body)"
+[ "$(count_type RENT)" = 0 ] && [ "$(count_type FIXED_FEE)" = 0 ] || fail "bước 26: tiền thuê đã tính qua ngày ra và phí đã tính đến tháng này: không được có dòng tiền thuê hay phí: $(body)"
+[ "$(json_number depositVnd)" = "$RENT2" ] || fail "bước 26: mong depositVnd $RENT2: $(body)"
+# Gợi ý hoàn: dòng hóa đơn đầu (đến cuối tháng này) có DIM_CUR - MOVE_OUT_DAY ngày sau X, dòng tháng sau trọn tháng.
+EXPECT_UNUSED=$((DIM_CUR - MOVE_OUT_DAY + DIM_NEXT))
+EXPECT_REFUND=$(( $(prorate "$RENT2" $((DIM_CUR - MOVE_OUT_DAY)) "$DIM_CUR") + RENT2 ))
+EXPECT_PAID_THROUGH="$(printf '%04d-%02d-%02d' "$NEXT_YEAR" "$NEXT_MONTH" "$DIM_NEXT")"
+[ "$(json_string paidThrough)" = "$EXPECT_PAID_THROUGH" ] && [ "$(json_number unusedDays)" = "$EXPECT_UNUSED" ] \
+    && [ "$(json_number suggestedRefundVnd)" = "$EXPECT_REFUND" ] \
+    || fail "bước 26: mong gợi ý hoàn đến $EXPECT_PAID_THROUGH, $EXPECT_UNUSED ngày, $EXPECT_REFUND: $(body)"
+
+step "27. Thêm dòng bồi thường $DAMAGE, chốt quyết toán: DEPOSIT_PENDING, tin ReceivableCalculated SETTLEMENT, phòng trống từ $AFTER_MOVE_OUT"
+http POST "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/settlement/lines" "$ADMIN_TOKEN" \
+    "{\"type\":\"DAMAGE\",\"description\":\"Rèm cửa rách\",\"amountVnd\":$DAMAGE}"
+expect_status 201 "bước 27 (dòng bồi thường)"
+[ "$(json_string description)" = "Rèm cửa rách" ] || fail "bước 27: diễn giải không về nguyên dấu: $(body)"
+http POST "$GATEWAY/api/leasing/v1/contracts/$CONTRACT3_ID/settlement/close" "$ADMIN_TOKEN" "{\"version\":$CONTRACT3_VERSION}"
+expect_status 200 "bước 27 (chốt quyết toán)"
+[ "$(json_string status)" = DEPOSIT_PENDING ] || fail "bước 27: mong status DEPOSIT_PENDING: $(body)"
+[ "$(json_number totalVnd)" = "$((EXPECT_SETTLE + DAMAGE))" ] || fail "bước 27: mong quyết toán totalVnd $((EXPECT_SETTLE + DAMAGE)) (điện nước $EXPECT_SETTLE + bồi thường $DAMAGE): $(body)"
+[ "$(json_string issueDate)" = "$TODAY" ] && [ "$(json_string dueDate)" = "$TODAY" ] || fail "bước 27: quyết toán phát hành và đến hạn ngày chốt $TODAY: $(body)"
+grep -qF '"Rèm cửa rách"' "$TMP/body" || fail "bước 27: quyết toán thiếu dòng \"Rèm cửa rách\": $(body)"
+expect_messages 2 "bước 27 (sự kiện chốt quyết toán)" leasing.contract.upserted.v1=1 leasing.receivable.calculated.v1=1
+grep -qE '\\"status\\": *\\"DEPOSIT_PENDING\\"' "$TMP/payloads" || fail "bước 27: không có ContractUpserted mang status DEPOSIT_PENDING: $(head -c 800 "$TMP/payloads")"
+grep -qE '\\"kind\\": *\\"SETTLEMENT\\"' "$TMP/payloads" || fail "bước 27: không có ReceivableCalculated mang kind SETTLEMENT: $(head -c 800 "$TMP/payloads")"
+# Dòng lịch thu ngắn về [ngày bắt đầu, X]: ngày ra còn bận, từ ngày sau đó trống.
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT3_ID/availability?from=$AFTER_MOVE_OUT" "$ADMIN_TOKEN"
+expect_status 200 "bước 27 (tình trạng trống từ $AFTER_MOVE_OUT)"
+body | tr -d ' ' | grep -qF '"available":true' || fail "bước 27: sau khi chốt phòng phải trống từ $AFTER_MOVE_OUT: $(body)"
+http GET "$GATEWAY/api/leasing/v1/units/$UNIT3_ID/availability?from=$MOVE_OUT" "$ADMIN_TOKEN"
+expect_status 200 "bước 27 (tình trạng trống từ $MOVE_OUT)"
+body | tr -d ' ' | grep -qF '"available":false' || fail "bước 27: ngày ra $MOVE_OUT vẫn thuộc hợp đồng, phòng chưa trống: $(body)"
+
+step "28. Tài chính báo cọc đã xử lý xong: hợp đồng ENDED (chờ tối đa ${WAIT_SECONDS}s); ngừng dùng phòng P.102 ở property-service được"
+publish_event finance.deposit.settled.v1 "$CONTRACT3_ID" "{\"contractId\":\"$CONTRACT3_ID\",\"settledOn\":\"$TODAY\"}"
+deadline=$((SECONDS + WAIT_SECONDS))
+while :; do
+    contract_status "bước 28"
+    [ "$(json_string status)" = ENDED ] && break
+    if [ "$SECONDS" -ge "$deadline" ]; then
+        echo "   hàng đợi lỗi leasing.finance-invoice.dlq: $(dlq_depth leasing.finance-invoice.dlq) tin" >&2
+        echo "   log của leasing-service về tin của Tài chính:" >&2
+        compose logs --no-color --tail 300 leasing-service 2>&1 | { grep -E "cọc|finance-invoice|$CONTRACT3_ID" || true; } | tail -n 20 >&2
+        fail "bước 28: sau ${WAIT_SECONDS}s hợp đồng vẫn $(json_string status), mong ENDED"
+    fi
+    sleep 0.5
+done
+[ "$(json_string endedOn)" = "$TODAY" ] || fail "bước 28: mong endedOn $TODAY: $(body)"
+expect_messages 1 "bước 28 (sự kiện kết thúc)" leasing.contract.upserted.v1=1
+grep -qE '\\"status\\": *\\"ENDED\\"' "$TMP/payloads" || fail "bước 28: không có ContractUpserted mang status ENDED: $(head -c 800 "$TMP/payloads")"
+# Bản sao hợp đồng ở property-service đến bất đồng bộ: còn 409 HAS_ACTIVE_CONTRACT thì thử lại tới hạn chờ.
+deadline=$((SECONDS + WAIT_SECONDS))
+while :; do
+    http POST "$GATEWAY/api/property/v1/units/$UNIT3_ID/deactivate" "$ADMIN_TOKEN"
+    [ "$STATUS" = 409 ] && [ "$(json_string code)" = HAS_ACTIVE_CONTRACT ] || break
+    [ "$SECONDS" -ge "$deadline" ] && fail "bước 28: sau ${WAIT_SECONDS}s property-service vẫn chặn ngừng dùng P.102 (HAS_ACTIVE_CONTRACT)"
+    sleep 1
+done
+expect_status 200 "bước 28 (ngừng dùng phòng P.102 sau khi hợp đồng kết thúc)"
+body | tr -d ' ' | grep -qF '"active":false' || fail "bước 28: phòng P.102 phải ngừng dùng: $(body)"
 
 echo "OK"

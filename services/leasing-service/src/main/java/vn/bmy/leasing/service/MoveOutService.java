@@ -6,6 +6,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.Occupancy;
+import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
@@ -37,6 +40,7 @@ import vn.bmy.leasing.service.ContractService.Change;
 @Service
 public class MoveOutService {
 
+    private static final Logger log = LoggerFactory.getLogger(MoveOutService.class);
     static final String CONTRACT_NOT_NOTICE_GIVEN = "CONTRACT_NOT_NOTICE_GIVEN";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -60,7 +64,8 @@ public class MoveOutService {
      * {@code IdempotentConsumer.runOnce}. Khóa dòng hợp đồng ({@code findForUpdate}, lần nạp đầu; không khóa gì khác).
      * {@code DEPOSIT_PENDING} → {@code ENDED}, {@code ended_on} = {@code settledOn}, phiên bản + 1, một
      * {@code ContractUpserted}. Dòng lịch giữ nguyên ({@code [start, X]} từ lúc chốt quyết toán). Trạng thái khác (kể
-     * cả {@code ENDED}): không ghi gì.
+     * cả {@code ENDED}): không ghi gì. Ngày lạ hay quyết toán còn cần tính lại: vẫn kết thúc, kèm {@code WARN}
+     * ({@link #warnIfSuspicious}).
      *
      * @return trạng thái của hợp đồng trước tin (để bên nghe ghi log); rỗng nếu không có hợp đồng
      */
@@ -73,10 +78,32 @@ public class MoveOutService {
         Contract contract = found.get();
         ContractStatus before = contract.getStatus();
         if (before == ContractStatus.DEPOSIT_PENDING) {
+            warnIfSuspicious(contract, settledOn);
             contract.end(settledOn);
             contracts.commit(contract, true);
         }
         return Optional.of(before);
+    }
+
+    /**
+     * Vẫn kết thúc (Tài chính giữ sự thật về cọc), nhưng ghi {@code WARN} chỉ có mã (Q-44) cho người vận hành đối chiếu
+     * (kế hoạch 2d, việc 9): ngày xử lý cọc trước ngày ra hay sau hôm nay; quyết toán còn đánh dấu cần tính lại (sau
+     * {@code ENDED} không tính lại được nữa, phán quyết R8, nên Tài chính đã xử lý cọc theo số có thể đã cũ).
+     */
+    private void warnIfSuspicious(Contract contract, LocalDate settledOn) {
+        if (contract.getMoveOutDate() != null && settledOn.isBefore(contract.getMoveOutDate())) {
+            log.warn("Cọc của hợp đồng {} đã xử lý xong với ngày trước ngày ra; vẫn kết thúc hợp đồng",
+                    contract.getId());
+        }
+        if (settledOn.isAfter(LocalDate.now(clock))) {
+            log.warn("Cọc của hợp đồng {} đã xử lý xong với ngày sau hôm nay; vẫn kết thúc hợp đồng",
+                    contract.getId());
+        }
+        receivables.findByContractIdAndKindAndPeriodIdIsNull(contract.getId(), ReceivableKind.SETTLEMENT)
+                .filter(Receivable::isNeedsRecalc)
+                .ifPresent(settlement -> log.warn(
+                        "Hợp đồng {} kết thúc khi quyết toán {} còn đánh dấu cần tính lại; đối chiếu với Tài chính",
+                        contract.getId(), settlement.getId()));
     }
 
     /**

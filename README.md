@@ -1,6 +1,6 @@
 # BMY: hệ thống quản lý cho thuê lưu trú
 
-Hệ thống tự xây để vận hành nhà cho thuê (apartment cho thuê dài hạn, villa cho thuê nguyên căn). Backend Java, các dịch vụ trao đổi sự kiện qua RabbitMQ; đi vào qua một gateway. Hiện có: thư viện chung, `property-service` (chủ nhà, cơ sở, phòng, đồ đạc), `leasing-service` (bản sao dữ liệu Tài sản, khách thuê và ảnh giấy tờ, cài đặt cơ sở và phí, hợp đồng nháp, hóa đơn đầu, kích hoạt chống chồng lịch, sửa hợp đồng đang chạy, tệp đính kèm, lịch phòng, phát lại, đồng hồ và lần đọc, mở kỳ và nhập chỉ số, khoản phát sinh, chốt kỳ với bản tính hằng tháng, tính lại và tóm tắt kỳ; chưa có báo trả phòng và quyết toán) và `gateway`.
+Hệ thống tự xây để vận hành nhà cho thuê (apartment cho thuê dài hạn, villa cho thuê nguyên căn). Backend Java, các dịch vụ trao đổi sự kiện qua RabbitMQ; đi vào qua một gateway. Hiện có: thư viện chung, `property-service` (chủ nhà, cơ sở, phòng, đồ đạc), `leasing-service` (bản sao dữ liệu Tài sản, khách thuê và ảnh giấy tờ, cài đặt cơ sở và phí, hợp đồng nháp, hóa đơn đầu, kích hoạt chống chồng lịch, sửa hợp đồng đang chạy, tệp đính kèm, lịch phòng, phát lại, đồng hồ và lần đọc, mở kỳ và nhập chỉ số, khoản phát sinh, chốt kỳ với bản tính hằng tháng, tính lại và tóm tắt kỳ, báo trả phòng, biên bản bàn giao, quyết toán và kết thúc hợp đồng khi cọc đã xử lý xong; chưa có nhập dữ liệu cũ) và `gateway`.
 
 ## Phiên bản
 
@@ -32,14 +32,14 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 - Docker Desktop (hoặc Docker Engine) có Compose 2.20 trở lên. Đã chạy với Docker 29.8, Compose 5.5.
 - Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, ba dịch vụ) có tổng giới hạn 5 GB (5 120 MiB); cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
 - JDK 25 để dựng và chạy test ngoài Docker (`JAVA_HOME` trỏ tới JDK 25). Không cần cài Maven.
-- Bash và curl để chạy `infra/smoke.sh` (trên Windows: Git Bash).
+- Bash, curl và coreutils (`od`, `date`) để chạy `infra/smoke.sh` (trên Windows: Git Bash).
 
 ## Chạy toàn bộ
 
 ```bash
 cp infra/.env.example infra/.env        # rồi thay mọi CHANGE_ME
 docker compose -f infra/docker-compose.yml up -d --build --wait
-bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng, từ tạo chủ nhà đến kích hoạt hợp đồng, mở kỳ, chốt kỳ và sửa chỉ số kỳ đã chốt (dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE; cần cổng MinIO 9000 trên máy)
+bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng, từ tạo chủ nhà đến kích hoạt hợp đồng, mở kỳ, chốt kỳ, sửa chỉ số kỳ đã chốt, rồi báo trả, biên bản trả phòng, chốt quyết toán và kết thúc hợp đồng (bước 28; dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE; cần cổng MinIO 9000 và cổng quản trị RabbitMQ 15672 trên máy)
 docker compose -f infra/docker-compose.yml down       # dừng, giữ dữ liệu
 docker compose -f infra/docker-compose.yml down -v    # dừng và xóa dữ liệu
 ```

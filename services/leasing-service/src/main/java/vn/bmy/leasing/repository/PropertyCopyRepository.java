@@ -1,5 +1,6 @@
 package vn.bmy.leasing.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,6 +37,14 @@ public class PropertyCopyRepository {
     public boolean exists(UUID id) {
         return Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from property_copy where id = ?)",
                 Boolean.class, id));
+    }
+
+    /** Cơ sở đang dùng có ít nhất một hợp đồng {@code ACTIVE}, theo mã (việc mở kỳ, Q-10). */
+    public List<UUID> findActiveWithActiveContracts() {
+        return jdbc.queryForList("""
+                select p.id from property_copy p
+                where p.active and exists (select 1 from contract c where c.property_id = p.id and c.status = 'ACTIVE')
+                order by p.id""", UUID.class);
     }
 
     /** Nối trái bản sao chủ nhà: chủ nhà chưa về thì {@code ownerName} là null. */

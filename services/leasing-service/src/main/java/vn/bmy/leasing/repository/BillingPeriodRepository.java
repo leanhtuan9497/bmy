@@ -1,11 +1,17 @@
 package vn.bmy.leasing.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
 
 import vn.bmy.leasing.entity.BillingPeriod;
 import vn.bmy.leasing.entity.PeriodStatus;
@@ -15,4 +21,20 @@ public interface BillingPeriodRepository extends JpaRepository<BillingPeriod, UU
     /** Mã kỳ (dạng {@code 2026-11}) của các kỳ có trạng thái {@code status} của một cơ sở. */
     @Query("select b.periodMonth from BillingPeriod b where b.propertyId = :propertyId and b.status = :status")
     List<String> findPeriodMonths(@Param("propertyId") UUID propertyId, @Param("status") PeriodStatus status);
+
+    /** Kỳ {@code periodMonth} (dạng {@code 2026-11}) của cơ sở. */
+    Optional<BillingPeriod> findByPropertyIdAndPeriodMonth(UUID propertyId, String periodMonth);
+
+    /** Kỳ mới nhất của cơ sở (mã kỳ dạng {@code yyyy-MM} nên thứ tự chữ là thứ tự tháng). */
+    Optional<BillingPeriod> findFirstByPropertyIdOrderByPeriodMonthDesc(UUID propertyId);
+
+    Page<BillingPeriod> findByPropertyIdOrderByPeriodMonthDesc(UUID propertyId, Pageable pageable);
+
+    /**
+     * Tải kỳ và giữ khóa chia sẻ ({@code for share}) tới hết giao dịch: nhập chỉ số giữ khóa này, nên chốt kỳ (ghi
+     * dòng kỳ) chờ các lần nhập đang chạy xong, và lần nhập đến sau thấy kỳ đã chốt.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select b from BillingPeriod b where b.id = :id")
+    Optional<BillingPeriod> findForShare(@Param("id") UUID id);
 }

@@ -40,8 +40,9 @@ import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
  * Đồng hồ điện, nước của phòng và lần đọc nhận phòng của hợp đồng (7.2, Q-18, Q-55). Lần đọc nhận phòng là mốc tính của
- * kỳ đầu; nhập trên hợp đồng đã kích hoạt, sửa được cho tới khi hợp đồng có bản tính {@code PERIOD} đầu tiên. Không
- * đổi dòng hợp đồng: không tăng phiên bản, không phát sự kiện.
+ * kỳ đầu; nhập trên hợp đồng đã kích hoạt, sửa được cho tới khi hợp đồng có bản tính {@code PERIOD} đầu tiên; sửa
+ * thì lượng dùng của các lần đọc kỳ còn mở được tính lại ({@link ReadingService#refreshOpenReadings}). Không đổi dòng
+ * hợp đồng: không tăng phiên bản, không phát sự kiện.
  */
 @Service
 public class MeterService {
@@ -55,16 +56,19 @@ public class MeterService {
     private final ReceivableRepository receivables;
     private final UnitCopyRepository units;
     private final FileService files;
+    private final ReadingService periodReadings;
     private final Clock clock;
 
     public MeterService(MeterRepository meters, MeterReadingRepository readings, ContractRepository contracts,
-            ReceivableRepository receivables, UnitCopyRepository units, FileService files, Clock clock) {
+            ReceivableRepository receivables, UnitCopyRepository units, FileService files,
+            ReadingService periodReadings, Clock clock) {
         this.meters = meters;
         this.readings = readings;
         this.contracts = contracts;
         this.receivables = receivables;
         this.units = units;
         this.files = files;
+        this.periodReadings = periodReadings;
         this.clock = clock;
     }
 
@@ -166,6 +170,9 @@ public class MeterService {
             }
         }
         readings.flush();
+        // Mốc của kỳ đầu có thể đã đổi: tính lại lượng dùng, cờ của các lần đọc kỳ còn mở (R3); chỉ số kỳ nhỏ hơn mốc
+        // mới thì 400 READING_DECREASED và cả giao dịch hủy.
+        periodReadings.refreshOpenReadings(contractId);
         // Bản ghi lần đọc đã xóa (khóa ngoại ảnh không còn vướng), giờ mới xóa ảnh của nó.
         orphanPhotos.forEach(files::deleteQuietly);
 

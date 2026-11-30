@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +23,32 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
     Optional<MeterReading> findByMeterIdAndContractIdAndKind(UUID meterId, UUID contractId, ReadingKind kind);
 
     List<MeterReading> findByContractIdAndKind(UUID contractId, ReadingKind kind);
+
+    /** Lần đọc của đồng hồ trong một kỳ (tối đa một: {@code meter_reading_period_uq}). */
+    Optional<MeterReading> findByMeterIdAndPeriodId(UUID meterId, UUID periodId);
+
+    List<MeterReading> findByPeriodId(UUID periodId);
+
+    /**
+     * Lượng dùng của các lần đọc kỳ trước kỳ {@code periodMonth} của cùng hợp đồng, cùng đồng hồ, có lượng dùng, kỳ
+     * mới trước (cảnh báo bất thường, Q-19; gọi với {@code Limit.of(3)}).
+     */
+    @Query("""
+            select r.usage from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and r.meterId = :meterId and p.periodMonth < :periodMonth
+              and r.usage is not null
+            order by p.periodMonth desc""")
+    List<Long> findEarlierUsages(@Param("contractId") UUID contractId, @Param("meterId") UUID meterId,
+            @Param("periodMonth") String periodMonth, Limit limit);
+
+    /** Lần đọc của hợp đồng trong các kỳ còn mở, theo kỳ (cũ trước) rồi theo đồng hồ. */
+    @Query("""
+            select r from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.contractId = :contractId
+              and p.status = vn.bmy.leasing.entity.PeriodStatus.OPEN
+            order by p.periodMonth, r.meterId""")
+    List<MeterReading> findInOpenPeriods(@Param("contractId") UUID contractId);
 
     /** Tải và khóa dòng lần đọc ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

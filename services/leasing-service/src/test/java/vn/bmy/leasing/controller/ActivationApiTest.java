@@ -51,11 +51,14 @@ import vn.bmy.leasing.service.ContractService;
 
 @AutoConfigureMockMvc
 @Import(ActivationApiTest.FixedClock.class)
-class ActivationApiTest extends IntegrationTestBase {
+public class ActivationApiTest extends IntegrationTestBase {
 
-    /** Hôm nay là 04/12/2026 10:30 giờ Việt Nam (ngày kích hoạt P.401 trong dữ liệu mẫu). */
+    /**
+     * Hôm nay là 04/12/2026 10:30 giờ Việt Nam (ngày kích hoạt P.401 trong dữ liệu mẫu). Công khai để test ở gói khác
+     * dùng chung (cùng đồng hồ thì cùng Spring context).
+     */
     @TestConfiguration
-    static class FixedClock {
+    public static class FixedClock {
         @Bean @Primary Clock testClock() {
             return Clock.fixed(Instant.parse("2026-12-04T03:30:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
         }

@@ -48,9 +48,12 @@ Số liệu mẫu: `du-lieu-mau.md` mục 5, bảng "Chỉ số dùng trên màn
 ## Quy tắc và kiểm tra
 
 - Mỗi lần đọc ghi: đồng hồ, ngày đọc, chỉ số, ảnh, người đọc (7.2).
-- Chỉ số mới không được nhỏ hơn chỉ số trước, trừ khi ghi rõ là thay đồng hồ (7.2).
+- Chỉ số mới không được nhỏ hơn chỉ số trước, trừ khi ghi rõ là thay đồng hồ (7.2). API (kế hoạch 2c, việc 5): nhỏ hơn thì 400 `READING_DECREASED`. Thay đồng hồ gửi `replaced = true` cùng chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới; lượng dùng = (cuối cũ − trước) + (mới − đầu mới), mỗi vế không âm (Q-18: 5.300 → 5.350 và 0 → 20 là 70).
+- "Chỉ số trước" của một đồng hồ (Q-55): lần đọc kỳ trước của cùng hợp đồng; kỳ đầu của hợp đồng thì lần đọc nhận phòng; chưa có thì trống, vẫn nhập được nhưng chưa có lượng dùng (chốt kỳ sẽ chặn).
+- Chỉ số là số nguyên (Q-18); ngày đọc từ 7 ngày trước ngày đọc của kỳ đến hôm nay.
+- Danh sách phòng của kỳ (Q-22): phòng có đồng hồ đang dùng và có hợp đồng đang hiệu lực bắt đầu không sau ngày đọc (kể cả hợp đồng đã quá hạn chưa xử lý). Tổng của thanh tiến độ là số đồng hồ của các phòng đó; API trả sẵn số đồng hồ còn thiếu (`missingReadings`).
 - Người vận hành nhập chỉ số từng phòng trên điện thoại, kèm ảnh (8.2 bước 1). Bản phác coi ảnh là bắt buộc.
-- Cảnh báo chỉ số bất thường so với các kỳ trước ngay khi nhập (11b mục 4).
+- Cảnh báo chỉ số bất thường so với các kỳ trước ngay khi nhập (11b mục 4). Quy tắc (Q-19): lượng dùng lệch quá 50% (lên hoặc xuống) so với trung bình của tối đa ba kỳ gần nhất của cùng hợp đồng, cùng đồng hồ; chưa có kỳ nào thì không cảnh báo. Cảnh báo không chặn lưu; người vận hành bấm xác nhận (`POST /v1/meter-readings/{id}/confirm-anomaly`), hệ thống lưu người và giờ xác nhận. Sửa chỉ số thì tính lại cờ và bỏ xác nhận cũ.
 - Số đọc từ ảnh chỉ để đối chiếu; số người nhập là số chính thức. Tính năng này làm sau khi phần 1 chạy thật, sau một đợt thử độ chính xác (11b mục 5).
 - Không chốt được kỳ khi còn phòng có hợp đồng mà thiếu chỉ số bắt buộc (8.2 bước 2), nên tiến độ ở đầu màn phải đếm đúng.
 - Màn phải dùng được khi mạng chậm (mục 9).
@@ -66,8 +69,9 @@ Số liệu mẫu: `du-lieu-mau.md` mục 5, bảng "Chỉ số dùng trên màn
 
 ## Điểm còn mở
 
-- Ngưỡng "bất thường" là bao nhiêu phần trăm chưa có trong bản thiết kế. Dữ liệu mẫu có một trường hợp cao hơn 90%.
-- Thao tác "thay đồng hồ" chưa vẽ.
+- Ngưỡng "bất thường" đã chốt ở Q-19 (lệch quá 50%, xem "Quy tắc và kiểm tra"); dữ liệu mẫu P.305 (262 so với 138, +90%) bị đánh dấu. Bản phác chưa có nút "xác nhận" của cảnh báo.
+- Thao tác "thay đồng hồ" chưa vẽ (API đã có: ba ô chỉ số cuối đồng hồ cũ, chỉ số đầu đồng hồ mới, chỉ số mới).
+- API của màn (kế hoạch 2c, việc 5): `GET /v1/periods/{id}` (phòng phải đọc, chỉ số trước, lần đọc đã nhập, số còn thiếu), `PUT /v1/periods/{id}/readings/{meterId}` (nhập hoặc sửa, có `version` khi sửa), ảnh qua `POST /v1/meter-readings/{id}/photo`. Xem `docs/dich-vu/leasing-service.md`, mục "Kỳ và chỉ số". API không bắt buộc ảnh; chặn lưu khi thiếu ảnh là việc của giao diện.
 - Bản thiết kế nói đọc đồng hồ "kèm ảnh" nhưng không nói rõ thiếu ảnh thì có chặn lưu không. Bản phác chặn (đề xuất).
 - Dòng "Số đọc từ ảnh" vẫn nằm trên bản phác dù thuộc phần làm sau; khi xây phần 1 thì ẩn dòng này.
 - Phòng có khách sắp trả (đã báo kết thúc) vẫn được đọc trong ngày đọc chung. Số đó dùng cho quyết toán: kỳ đã đọc mà chưa lên hóa đơn thành một nhóm dòng riêng, bậc thang tính riêng (quyết định Q-16, chủ dự án duyệt 29/11/2026; ví dụ P.201 ở `du-lieu-mau.md`, mục 7). Đã chốt, không còn mở.

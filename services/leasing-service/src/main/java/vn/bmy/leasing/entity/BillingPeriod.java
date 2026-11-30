@@ -16,8 +16,8 @@ import jakarta.persistence.Version;
 import vn.bmy.common.audit.Auditable;
 
 /**
- * Kỳ đọc đồng hồ của một cơ sở (Q-04, Q-10), mã kỳ dạng {@code 2026-11}. Kế hoạch 2c mở và chốt kỳ; ở 2b chỉ có
- * phía đọc: bộ tính hóa đơn đầu hỏi "kỳ nào đã chốt" (Q-13).
+ * Kỳ đọc đồng hồ của một cơ sở (Q-04, Q-10), mã kỳ dạng {@code 2026-11}. Mở bằng {@link #open} (kế hoạch 2c, việc
+ * 5); chốt ở việc 8. Bộ tính hóa đơn đầu hỏi "kỳ nào đã chốt" (Q-13).
  */
 @Entity
 @Table(name = "billing_period")
@@ -50,6 +50,17 @@ public class BillingPeriod extends Auditable {
     private Long version;
 
     protected BillingPeriod() {
+    }
+
+    /** Kỳ mới, trạng thái {@code OPEN} (8.2 bước 1). */
+    public static BillingPeriod open(UUID propertyId, YearMonth month, LocalDate readingDate) {
+        BillingPeriod period = new BillingPeriod();
+        period.id = UUID.randomUUID();
+        period.propertyId = propertyId;
+        period.periodMonth = month.toString();
+        period.readingDate = readingDate;
+        period.status = PeriodStatus.OPEN;
+        return period;
     }
 
     public UUID getId() { return id; }

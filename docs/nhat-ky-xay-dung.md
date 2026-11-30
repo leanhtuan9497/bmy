@@ -777,3 +777,22 @@ Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c
 - `MeterApiTest` kế thừa `LeasingFilesTestBase` cho cả lớp (một Spring context mới: cần cả MinIO lẫn đồng hồ cố định).
 **Khác với kế hoạch:** không. `unit_id` của `meter` không có khóa ngoại (như mọi bảng trỏ bản sao phòng).
 **Còn treo:** `GET` các lần đọc nhận phòng của một hợp đồng chưa có (giao diện đọc qua phản hồi của `PUT`); việc 5 thêm lần đọc theo kỳ và ánh xạ các cột kỳ của `MeterReading`.
+
+## Kế hoạch 2c, việc 5: mở kỳ, nhập chỉ số, cảnh báo bất thường (2026-11-30)
+**Đã làm:**
+- `BillingPeriod.open`; `MeterReading` ánh xạ các cột kỳ (`period_id`, `replaced`, `old_final_value`, `new_start_value`, `usage`, `anomaly`, người và giờ xác nhận) với `period`, `record`, `assess`, `confirmAnomaly`. Không có migration mới.
+- `BillingPeriodService` (danh sách, mở tay, `openIfDue`, xem kỳ), `PeriodOpener` (việc định kỳ, `bmy.leasing.period-open-cron`, mặc định 00:05), `ReadingService` (phòng phải đọc theo Q-22, mốc trước theo Q-55, lượng dùng và thay đồng hồ theo Q-18, cờ bất thường theo Q-19, xác nhận, tính lại kỳ sau), `BillingPeriodEvents` (nơi duy nhất dựng `BillingPeriodUpserted`); `BillingPeriodController` với năm đường; tám DTO; truy vấn mới ở `BillingPeriodRepository`, `MeterReadingRepository`, `ContractRepository`, `MeterRepository`, `PropertyCopyRepository`.
+- `MeterService.replaceMoveIn` gọi `ReadingService.refreshOpenReadings` trong cùng giao dịch (phán quyết R3).
+- Test: `BillingPeriodApiTest` (5), `PeriodReadingApiTest` (13), `PeriodOpenerTest` (4), bộ dựng dữ liệu `PeriodTestData`. `ActivationApiTest` và `FixedClock` thành `public` để `PeriodOpenerTest` (gói `service`) dùng chung đồng hồ, nên cả ba lớp mới cùng Spring context với `OccupancyApiTest`, `RepublishApiTest` (không thêm context). `src/test/resources/application.properties` tắt lịch mở kỳ (`-`).
+- Tài liệu: mục "Kỳ và chỉ số" trong `docs/dich-vu/leasing-service.md` (cùng cấu hình, cấu trúc, số test), `docs/man-hinh/04-meter.md` (quy tắc giảm chỉ số, thay đồng hồ, bất thường, API của màn).
+**Cách chạy và kiểm:** test viết trước. Đỏ (sau khi thêm `PeriodOpener` rỗng để biên dịch được): 21/22 hỏng, các test API nhận 404 ở `POST /v1/properties/{id}/periods`, ba test của `PeriodOpener` không mở kỳ nào. Lần xanh đầu lộ một lỗi thật: sửa chỉ số tăng phiên bản 2 (câu truy vấn của phép tính tự flush thực thể vừa sửa, rồi lượng dùng đổi flush lần nữa); sửa bằng cách tính trước rồi mới đổi thực thể. Sau đó `./mvnw -B -pl services/leasing-service -am clean verify` xanh, 256 test ở leasing-service.
+**Quyết định:**
+- Mốc trước: lần đọc kỳ N−1 của **cùng hợp đồng**, không thì lần đọc nhận phòng, không thì không có mốc (`usage` null, vẫn nhập được). Lịch sử bất thường: tối đa ba lần đọc kỳ trước có lượng dùng của cùng hợp đồng, cùng đồng hồ; so bằng số nguyên, đúng biên 50% không đánh dấu.
+- `PUT` chỉ số là tạo hoặc sửa: không gửi `version` khi tạo, bắt buộc khi sửa; lệch hay thiếu: 409 `CONCURRENT_UPDATE`. Chỉ đổi ngày đọc thì giữ xác nhận bất thường; đổi chỉ số, lượng dùng hay cờ thì bỏ.
+- Nhập chỉ số giữ khóa chia sẻ trên dòng kỳ (`for share`) để chốt kỳ (việc 8) chạy lần lượt với các lần nhập.
+- Sửa chỉ số kỳ N (hay lần đọc nhận phòng) tính lại các lần đọc của cùng hợp đồng, cùng đồng hồ ở các kỳ còn mở sau đó; làm chỉ số kỳ sau thành nhỏ hơn mốc thì 400 `READING_DECREASED` thay vì để lượng dùng âm.
+- Xác nhận bất thường không đòi kỳ còn mở; ghi `CurrentUser.id()` như cột kiểm toán.
+- `READING_NOT_REQUIRED` (400) cho đồng hồ không phải đọc trong kỳ; `READING_NOT_ANOMALOUS` (409) khi xác nhận lần đọc không có cờ (hai mã không có trong brief).
+- Phòng phải đọc chỉ xét hợp đồng `ACTIVE` (brief; `NOTICE_GIVEN` của Q-22 thêm ở 2d).
+**Khác với kế hoạch:** phản hồi lần đọc có thêm `oldFinalValue`, `newStartValue` (giao diện cần để sửa lần đọc thay đồng hồ). `PUT` và xác nhận trả cả dòng đồng hồ `{meterId, type, previous, reading}`.
+**Còn treo:** hai người mở hai tháng khác nhau cùng lúc cho cơ sở chưa có kỳ nào có thể cùng lọt (chỉ ràng buộc trùng tháng chặn); khóa cơ sở của việc 8 dùng lại được. Danh sách phòng phải đọc tính từ dữ liệu hiện tại, kể cả khi xem kỳ đã chốt. `BillingPeriodUpserted` chưa có trong phát lại toàn bộ (việc 11).

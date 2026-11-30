@@ -31,6 +31,10 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     /** Khách đứng tên có hợp đồng trong một trong các trạng thái {@code statuses}. */
     boolean existsByTenantIdAndStatusIn(UUID tenantId, Collection<ContractStatus> statuses);
 
+    /** Hợp đồng của cơ sở ở trạng thái {@code status}, bắt đầu không sau {@code date} (phòng phải đọc của kỳ, Q-22). */
+    List<Contract> findByPropertyIdAndStatusAndStartDateLessThanEqual(UUID propertyId, ContractStatus status,
+            LocalDate date);
+
     /** Có hợp đồng khác {@code exceptId} của phòng ở trạng thái {@code status}, ngày kết thúc trước {@code date}. */
     boolean existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(UUID unitId, ContractStatus status, LocalDate date,
             UUID exceptId);

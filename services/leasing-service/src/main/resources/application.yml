@@ -26,6 +26,9 @@ bmy:
       id-photo:
         content-types: image/jpeg, image/png, image/heic
         max-size: 10MB
+      meter-photo:
+        content-types: image/jpeg, image/png, image/heic
+        max-size: 10MB
       contract-file:
         content-types: application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document
         max-size: 20MB

@@ -17,6 +17,9 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     /** Bản tính loại {@code kind} không có kỳ (hóa đơn đầu, quyết toán) của hợp đồng; tối đa một (Q-06). */
     Optional<Receivable> findByContractIdAndKindAndPeriodIdIsNull(UUID contractId, ReceivableKind kind);
 
+    /** Hợp đồng đã có bản tính loại {@code kind} nào chưa (ví dụ {@code PERIOD}: khóa lần đọc nhận phòng). */
+    boolean existsByContractIdAndKind(UUID contractId, ReceivableKind kind);
+
     /** T của hợp đồng: ngày cuối cùng đã tính tiền thuê ({@code period_to} lớn nhất của dòng {@code RENT}); null nếu chưa có. */
     @Query("select max(l.periodTo) from ReceivableLine l where l.contractId = :contractId and l.type = 'RENT'")
     LocalDate rentCalculatedThrough(@Param("contractId") UUID contractId);

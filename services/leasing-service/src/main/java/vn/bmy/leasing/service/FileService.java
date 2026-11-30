@@ -27,8 +27,10 @@ import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.entity.FileStatus;
+import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.StoredFile;
 import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.MeterReadingRepository;
 import vn.bmy.leasing.repository.StoredFileRepository;
 
 /** Tệp đính kèm: xin đường tải lên, báo xong, tải xuống, xóa. Mọi lời gọi kho đi qua {@link FileStorage}. */
@@ -39,6 +41,7 @@ public class FileService {
 
     public static final String KIND_ID_PHOTO = "id-photo";
     public static final String KIND_CONTRACT_FILE = "contract-file";
+    public static final String KIND_METER_PHOTO = "meter-photo";
 
     /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ còn hạn tải lên (Q-54). */
     static final int MAX_ID_PHOTOS = 6;
@@ -49,12 +52,15 @@ public class FileService {
     private final FilesProperties properties;
     private final TenantService tenants;
     private final ContractRepository contracts;
+    private final MeterReadingRepository meterReadings;
     private final Clock clock;
 
     public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
-            FilesProperties properties, TenantService tenants, ContractRepository contracts, Clock clock) {
+            FilesProperties properties, TenantService tenants, ContractRepository contracts,
+            MeterReadingRepository meterReadings, Clock clock) {
         this.clock = clock;
         this.contracts = contracts;
+        this.meterReadings = meterReadings;
         this.repository = repository;
         this.storage = storage;
         this.policy = policy;
@@ -104,8 +110,30 @@ public class FileService {
                     "Tệp đã tải lên không khớp kích thước hoặc kiểu đã khai, đã xóa tệp. Hãy xin đường tải lên mới.");
         }
         file.attach(Instant.now());
+        if (file.getOwnerType() == FileOwnerType.METER_READING) {
+            linkMeterPhoto(file);
+        }
         repository.flush();
         return file;
+    }
+
+    /**
+     * Ảnh đồng hồ vừa tải xong thành ảnh của lần đọc, thay ảnh cũ (một ảnh mỗi lần đọc): xóa bản ghi và tệp của ảnh
+     * cũ. Khóa dòng lần đọc để hai ảnh báo xong cùng lúc chạy lần lượt (thứ tự khóa: tệp rồi lần đọc). Lần đọc đã
+     * không còn: 404 {@code READING_NOT_FOUND}, tệp vẫn {@code PENDING} cho lượt dọn.
+     */
+    private void linkMeterPhoto(StoredFile file) {
+        MeterReading reading = meterReadings.findForUpdate(file.getOwnerId()).orElseThrow(FileService::readingNotFound);
+        UUID previous = reading.getPhotoFileId();
+        reading.attachPhoto(file.getId());
+        meterReadings.flush();
+        if (previous != null && !previous.equals(file.getId())) {
+            repository.findForUpdate(previous).ifPresent(this::remove);
+        }
+    }
+
+    private static DomainException readingNotFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "READING_NOT_FOUND", "Không tìm thấy lần đọc đồng hồ");
     }
 
     /** Đường tải xuống. Chỉ tệp ATTACHED; PENDING: 409 {@code FILE_NOT_READY}. */
@@ -135,12 +163,26 @@ public class FileService {
             throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
                     "Tệp của hợp đồng đã kích hoạt chỉ quản trị mới xóa được.");
         }
+        remove(file);
+    }
+
+    /** Xóa bản ghi rồi tệp trên kho (kho lỗi thì cả hai quay lại); dòng tệp đã được khóa. */
+    void remove(StoredFile file) {
         repository.delete(file);
         repository.flush();
         storage.delete(file.getObjectKey());
         // Không ghi tên tệp, nhãn, khóa trên kho hay dữ liệu cá nhân (Q-53).
         log.info("Xóa tệp {} loại {} của {} {} bởi {}", file.getId(), file.getKind(), file.getOwnerType(),
                 file.getOwnerId(), CurrentUser.id());
+    }
+
+    /**
+     * Xóa ảnh của một lần đọc sắp bị bỏ (không kiểm quyền: do nghiệp vụ gọi, không phải người dùng chọn tệp). Không có
+     * bản ghi thì không làm gì.
+     */
+    @Transactional
+    public void deleteQuietly(UUID fileId) {
+        repository.findForUpdate(fileId).ifPresent(this::remove);
     }
 
     @Transactional(readOnly = true)
@@ -193,6 +235,11 @@ public class FileService {
                 if (findContractStatus(ownerId) == ContractStatus.CANCELLED) {
                     throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_CANCELLED",
                             "Hợp đồng đã hủy, không đính thêm tệp");
+                }
+            }
+            case METER_READING -> {
+                if (!meterReadings.existsById(ownerId)) {
+                    throw readingNotFound();
                 }
             }
         }

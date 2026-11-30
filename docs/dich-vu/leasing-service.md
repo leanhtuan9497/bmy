@@ -28,11 +28,11 @@ Giống `property-service`, trừ tên, cổng và database; có phần JPA (t�
 | `spring.datasource.username` / `password` | `leasing_db` / biến `LEASING_DB_PASSWORD` |
 | `spring.security.oauth2.resourceserver.jwt.issuer-uri` / `jwk-set-uri` | biến `BMY_ISSUER_URI` / `BMY_JWK_SET_URI` |
 | `server.port` | `8102` |
-| `bmy.files.*` | kho tệp (xem mục "Tệp"): `endpoint`, `public-endpoint`, `access-key`, `secret-key` từ biến `BMY_FILES_*` (bắt buộc), `prefix: leasing`, hai loại `id-photo` và `contract-file` |
+| `bmy.files.*` | kho tệp (xem mục "Tệp"): `endpoint`, `public-endpoint`, `access-key`, `secret-key` từ biến `BMY_FILES_*` (bắt buộc), `prefix: leasing`, ba loại `id-photo`, `contract-file` và `meter-photo` |
 | `bmy.leasing.pending-file-cleanup-cron` | lịch dọn tệp chờ, mặc định `0 15 4 * * *` (04:15 giờ `Asia/Ho_Chi_Minh`) |
 | `management.*` | chỉ mở `/actuator/health`; dấu vết và số đo xuất OTLP khi `BMY_OTLP_ENABLED=true` (`BMY_OTLP_URL`, mặc định `http://localhost:4318`) |
 
-Bảo mật, bảng chờ gửi, bảng `processed_event`, lượt Flyway chung, kiểm tra cấu hình RabbitMQ và số đo hàng đợi lỗi đến từ `bmy-common` (xem `libs-common.md`): mọi đường dẫn bị từ chối với vai trò không phải `ADMIN`/`STAFF`, trừ `/public/**` và `/actuator/health/**`. Khi khởi động, lượt Flyway chung áp 3 migration của `libs/common`; lượt của dịch vụ áp bảy migration `V1__property_copies` đến `V7__occupancy_receivable` (V7 mở đầu bằng `create extension if not exists btree_gist`).
+Bảo mật, bảng chờ gửi, bảng `processed_event`, lượt Flyway chung, kiểm tra cấu hình RabbitMQ và số đo hàng đợi lỗi đến từ `bmy-common` (xem `libs-common.md`): mọi đường dẫn bị từ chối với vai trò không phải `ADMIN`/`STAFF`, trừ `/public/**` và `/actuator/health/**`. Khi khởi động, lượt Flyway chung áp 3 migration của `libs/common`; lượt của dịch vụ áp tám migration `V1__property_copies` đến `V8__meter` (V7 mở đầu bằng `create extension if not exists btree_gist`).
 
 Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 512m`, healthcheck `/actuator/health`, phụ thuộc PostgreSQL, RabbitMQ, Keycloak, MinIO, bộ thu OTLP. Gateway nhận `BMY_LEASING_URL=http://leasing-service:8102`. Ảnh CI: `ghcr.io/<chủ kho>/bmy-leasing-service` (xem `ci.md`).
 
@@ -55,11 +55,11 @@ Chia gói theo tầng, như `property-service`. Chỉ tạo gói khi có lớp.
 | `vn.bmy.leasing` | `LeasingServiceApplication` | |
 | `listener` | `PropertyCopyListener` | bên nhận sự kiện khác (2c trở đi) |
 | `config` | `MessagingConfig`, `ClockConfig` (bean `Clock` giờ Việt Nam; test thay bằng đồng hồ cố định) | |
-| `service` | `PropertyCopyService`, `TenantService`, `FileService`, `PendingFileCleanup`, `PropertySettingsService`, `FeeService`, `ContractService`, `ContractEvents`, `ActivationService`, `ReceivableEvents`, `FirstInvoicePreviewService`, `OccupancyService`, `RepublishService`; Java thuần: `RentCalendar`, `RentMonth`, `Proration`, `FirstInvoiceCalculator`, `FirstInvoice`, `ClosedPeriods` | 2c: kỳ, đồng hồ, tính tiền hằng tháng |
-| `repository` | `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `TenantRepository`, `StoredFileRepository`, `PropertySettingsRepository`, `FeeItemRepository`, `FeeRateRepository`, `ContractRepository`, `BillingPeriodRepository`, `OccupancyRepository`, `OccupancyQueryRepository`, `ReceivableRepository` | |
-| `controller` | `PropertyCopyController`, `TenantController`, `FileController`, `PropertySettingsController`, `FeeController`, `ContractController`, `OccupancyController`, `RepublishController` | |
-| `dto` | bản sao: `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`; khách: `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`; tệp: `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse`, `AttachmentRequest`, `AttachmentResponse`; cài đặt và phí: `PaymentScheduleRequest`, `PaymentScheduleResponse`, `PropertySettingsRequest`, `PropertySettingsResponse`, `FeeCreateRequest`, `FeeUpdateRequest`, `FeeEndRequest`, `FeeRateRequest`, `FeeResponse`, `FeeRateResponse`; hợp đồng: `ContractDraftRequest`, `ScheduleRequest`, `OccupantRequest`, `FeeOverrideRequest`, `ContractCancelRequest`, `ContractResponse`, `ContractFeeResponse`, `ContractSummaryResponse`; kích hoạt: `ContractActivateRequest`, `ContractActivationResponse`, `FirstReceivableResponse`; sửa hợp đồng: `ExtendRequest`, `ShortenRequest`, `RentPeriodRequest`, `RentPeriodAddedResponse`, `ContractScheduleRequest`, `FeeOverridesRequest`, `OccupantsRequest`, `ResidenceRequest`; lịch phòng: `OccupancyEntryResponse`, `UnitOccupancyResponse`, `AvailabilityResponse` | |
-| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType`, `PaymentScheduleColumns` (bốn cột lịch, `@Embeddable` dùng chung), `PropertySettings`, `FeeItem`, `FeeRate`, `FeeTier`, `FeeKind`, `MeterType`, `Contract`, `ContractStatus`, `Occupant`, `RentPeriod`, `ContractFeeOverride`, `FeeOverrideMode`, `ResidenceStatus`, `BillingPeriod`, `PeriodStatus`, `Occupancy`, `Receivable`, `ReceivableLine`, `ReceivableKind` | thực thể (2b trở đi) |
+| `service` | `PropertyCopyService`, `TenantService`, `FileService`, `PendingFileCleanup`, `PropertySettingsService`, `FeeService`, `ContractService`, `ContractEvents`, `ActivationService`, `ReceivableEvents`, `FirstInvoicePreviewService`, `OccupancyService`, `RepublishService`, `MeterService`; Java thuần: `RentCalendar`, `RentMonth`, `Proration`, `FirstInvoiceCalculator`, `FirstInvoice`, `ClosedPeriods` | 2c: kỳ, đồng hồ, tính tiền hằng tháng |
+| `repository` | `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `TenantRepository`, `StoredFileRepository`, `PropertySettingsRepository`, `FeeItemRepository`, `FeeRateRepository`, `ContractRepository`, `BillingPeriodRepository`, `OccupancyRepository`, `OccupancyQueryRepository`, `ReceivableRepository`, `MeterRepository`, `MeterReadingRepository` | |
+| `controller` | `PropertyCopyController`, `TenantController`, `FileController`, `PropertySettingsController`, `FeeController`, `ContractController`, `OccupancyController`, `RepublishController`, `MeterController` | |
+| `dto` | bản sao: `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`; khách: `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`; tệp: `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse`, `AttachmentRequest`, `AttachmentResponse`; cài đặt và phí: `PaymentScheduleRequest`, `PaymentScheduleResponse`, `PropertySettingsRequest`, `PropertySettingsResponse`, `FeeCreateRequest`, `FeeUpdateRequest`, `FeeEndRequest`, `FeeRateRequest`, `FeeResponse`, `FeeRateResponse`; hợp đồng: `ContractDraftRequest`, `ScheduleRequest`, `OccupantRequest`, `FeeOverrideRequest`, `ContractCancelRequest`, `ContractResponse`, `ContractFeeResponse`, `ContractSummaryResponse`; kích hoạt: `ContractActivateRequest`, `ContractActivationResponse`, `FirstReceivableResponse`; sửa hợp đồng: `ExtendRequest`, `ShortenRequest`, `RentPeriodRequest`, `RentPeriodAddedResponse`, `ContractScheduleRequest`, `FeeOverridesRequest`, `OccupantsRequest`, `ResidenceRequest`; lịch phòng: `OccupancyEntryResponse`, `UnitOccupancyResponse`, `AvailabilityResponse`; đồng hồ: `MeterCreateRequest`, `MeterDeactivateRequest`, `MeterResponse`, `MeterReadingResponse`, `MoveInReadingsRequest`, `MoveInReadingsResponse` | |
+| `entity` | `PaymentSchedule`, `ScheduleKind`, `RentTiming`, `Tenant`, `StoredFile`, `FileStatus`, `FileOwnerType`, `PaymentScheduleColumns` (bốn cột lịch, `@Embeddable` dùng chung), `PropertySettings`, `FeeItem`, `FeeRate`, `FeeTier`, `FeeKind`, `MeterType`, `Contract`, `ContractStatus`, `Occupant`, `RentPeriod`, `ContractFeeOverride`, `FeeOverrideMode`, `ResidenceStatus`, `BillingPeriod`, `PeriodStatus`, `Occupancy`, `Receivable`, `ReceivableLine`, `ReceivableKind`, `Meter`, `MeterReading`, `ReadingKind` | thực thể (2b trở đi) |
 | `exception` | `Constraints` (nhận ràng buộc bị vi phạm theo tên), `OccupancyOverlap` (`occupancy_no_overlap` thành 409 `OCCUPANCY_OVERLAP`) | lỗi riêng (2b trở đi) |
 
 Có `spring-boot-starter-data-jpa` (từ 2b việc 4; `ddl-auto: validate` chỉ kiểm các thực thể đã ánh xạ, `open-in-view: false`) và trình điều khiển PostgreSQL ở phạm vi `compile`. Bản sao dữ liệu của Tài sản vẫn dùng `JdbcTemplate`; thực thể mới dùng JPA, kế thừa `Auditable`, khóa lạc quan `@Version`.
@@ -168,7 +168,7 @@ Mã lỗi: `TENANT_NOT_FOUND` (404), `FILE_NOT_FOUND` (404), `FILE_NOT_UPLOADED`
 
 **`PendingFileCleanup`:** `@Scheduled` theo `bmy.leasing.pending-file-cleanup-cron` (mặc định `0 15 4 * * *`, giờ `Asia/Ho_Chi_Minh`) xóa bản ghi `PENDING` có `created_at` quá 24 giờ cùng tệp trên kho. Danh sách đọc đầu lượt chỉ là ứng viên; mỗi tệp được xử lý trong một giao dịch riêng (`TransactionTemplate`): khóa dòng và đọc lại bằng `StoredFileRepository.findStalePendingForUpdate` (`for update`, điều kiện còn `PENDING` và quá hạn), không còn thì bỏ qua; còn thì xóa tệp trên kho rồi xóa bản ghi và xác nhận. Kho lỗi ở tệp nào thì giao dịch đó quay lại, bản ghi còn cho lượt sau, ghi `WARN` qua `SafeExceptions`. `FileService.complete` và `FileService.delete` cũng khóa dòng tệp (`findForUpdate`), nên chạy lần lượt với lượt dọn: tệp vừa được báo xong (`ATTACHED`) thì lượt dọn đọc lại thấy không còn `PENDING` và bỏ qua, nên bản ghi `ATTACHED` không bao giờ bị dọn (`cleanupSkipsFileAttachedAfterItsListWasRead`); tệp đã bị dọn thì báo xong nhận 404 `FILE_NOT_FOUND`. `runOnce(Instant now)` trả số bản ghi đã xóa.
 
-**Điểm mở rộng:** `FileService.requestUpload` nhận `ownerType`, `kind`, `label`; hai chủ thể có đường: `TENANT`/`id-photo` (ở trên) và `CONTRACT`/`contract-file` (mục "Tệp đính kèm của hợp đồng và lịch phòng").
+**Điểm mở rộng:** `FileService.requestUpload` nhận `ownerType`, `kind`, `label`; ba chủ thể có đường: `TENANT`/`id-photo` (ở trên), `CONTRACT`/`contract-file` (mục "Tệp đính kèm của hợp đồng và lịch phòng") và `METER_READING`/`meter-photo` (mục "Đồng hồ và lần đọc"; `complete` gắn ảnh vào lần đọc và thay ảnh cũ).
 
 **Test:** `FileApiTest` (18 test, gồm `expiredPendingUploadsDoNotCountTowardLimit`; MinIO thật qua `LeasingFilesTestBase`: một container tĩnh cho cả JVM, `@DynamicPropertySource` đặt `bmy.files.*`; lớp này có Spring context riêng, không tắt `spring.test.context.cache.pause`).
 
@@ -495,6 +495,48 @@ Chỉ đọc từ bảng `occupancy` (xem mục "Kích hoạt"): chỉ hợp đ�
 - **`freeFrom`** là ngày đầu tiên không nhỏ hơn `from` mà không dòng lịch nào phủ (đi từ `from`, gặp dòng bắt đầu không sau con trỏ thì đẩy con trỏ tới ngày sau ngày cuối dòng đó); `null` khi một dòng không thời hạn phủ tới vô cùng. Ví dụ: bận đến 30/11, hỏi 20/11 đến 20/12 → `available false`, `freeFrom 2026-12-01`. Khi `from` đã trống thì `freeFrom = from`, dù sau đó còn dòng lịch khác (đó là việc của `conflicts`).
 
 **Test:** `ContractAttachmentApiTest` (4, MinIO thật qua `LeasingFilesTestBase`), `OccupancyApiTest` (7, đồng hồ cố định 15/08/2026).
+
+## Đồng hồ và lần đọc (kế hoạch 2c, việc 4)
+
+Bản thiết kế 7.2 ("Đồng hồ và chỉ số"), Q-18, Q-55. Việc này làm đồng hồ và **lần đọc nhận phòng** (`MOVE_IN`): chỉ số từng đồng hồ lúc khách vào ở, mốc mà kỳ tính phí đầu tiên của hợp đồng tính điện nước từ đó (các kỳ sau tính từ lần đọc của kỳ trước). Lần đọc theo kỳ (`PERIOD`), lượng dùng, cảnh báo bất thường và thay đồng hồ là việc 5: các cột và ràng buộc của chúng đã có trong bảng, thực thể `MeterReading` chưa ánh xạ chúng.
+
+### Bảng (`V8__meter.sql`)
+
+- `meter`: `id`, `unit_id` (không có khóa ngoại, như mọi bảng trỏ tới bản sao phòng), `type` (`ELECTRICITY` | `WATER`, enum `MeterType` dùng chung với `FeeItem`), `label`, `active`, `version`, bốn cột kiểm toán. Chỉ mục duy nhất từng phần `meter_unit_type_uq` trên `(unit_id, type) where active`: mỗi phòng một đồng hồ đang dùng mỗi loại; ngừng dùng rồi thì thêm cái mới cùng loại được. Đồng hồ không bao giờ bị xóa.
+- `meter_reading`: `id`, `meter_id` (khóa ngoại), `kind` (`MOVE_IN` | `PERIOD`), `contract_id` (khóa ngoại), `period_id` (khóa ngoại `billing_period`), `reading_date`, `value` (số nguyên `bigint`, không âm; Q-18), `replaced`, `old_final_value`, `new_start_value`, `usage`, `anomaly`, `anomaly_confirmed_by`, `anomaly_confirmed_at`, `photo_file_id` (khóa ngoại `stored_file`, `on delete set null`), `version`, bốn cột kiểm toán. Ràng buộc: `meter_reading_kind_ck` (`MOVE_IN`: có `contract_id`, không có `period_id`, không có `usage`, không thay đồng hồ; `PERIOD`: có `period_id`), `meter_reading_replaced_ck` (`replaced` đúng khi có cả chỉ số cuối đồng hồ cũ và chỉ số đầu đồng hồ mới), `meter_reading_anomaly_ck` (người và giờ xác nhận đi cùng nhau, chỉ khi có cờ bất thường), `meter_reading_period_uq` duy nhất `(meter_id, period_id)`, `meter_reading_move_in_uq` duy nhất `(meter_id, contract_id)` với `kind = 'MOVE_IN'`.
+- `stored_file`: `V8` nới hai ràng buộc kiểm của `V3` cho loại tệp `meter-photo` và chủ thể `METER_READING`.
+
+### API
+
+| Đường | Quyền | Kết quả |
+|---|---|---|
+| `GET /v1/units/{id}/meters` | ADMIN, STAFF | mảng `[{id, unitId, type, label, active, version, latestReading}]`, chỉ đồng hồ đang dùng, theo loại; `latestReading` là `{id, meterId, kind, readingDate, value, photoFileId}` của lần đọc có ngày mới nhất (cùng ngày thì ghi sau cùng) hoặc null. Phòng không có trong bản sao: 404 `UNIT_NOT_FOUND` |
+| `POST /v1/units/{id}/meters` `{type, label}` | ADMIN | 201 đồng hồ; đã có đồng hồ đang dùng cùng loại: 409 `METER_DUPLICATE` (do chỉ mục duy nhất, nên đua giữa hai người cũng đúng); `type` khác điện, nước: 400 |
+| `POST /v1/meters/{id}/deactivate` `{version}` | ADMIN | 200 đồng hồ; phiên bản lệch: 409 `CONCURRENT_UPDATE`; đã ngừng rồi: 200, không đổi gì |
+| `PUT /v1/contracts/{id}/move-in-readings` `{readings:[{meterId, value, readingDate}], version}` | ADMIN, STAFF | 200 `{version, readings:[{id, meterId, kind, readingDate, value, photoFileId}]}` |
+| `POST /v1/meter-readings/{id}/photo` `{contentType, sizeBytes}` | ADMIN, STAFF | 201 `{fileId, url, headers, expiresAt}` như tệp của khách |
+
+**`PUT .../move-in-readings`** (`MeterService.replaceMoveIn`, một giao dịch):
+
+- Thay **cả bộ**: đồng hồ có trong yêu cầu thì thêm hoặc sửa lần đọc, đồng hồ không có thì bỏ lần đọc (cùng ảnh của nó). Gửi lại đúng nội dung đang lưu: 200 và không ghi gì (phiên bản các lần đọc không đổi). Danh sách rỗng là xóa hết.
+- Khóa dòng hợp đồng bằng `ContractRepository.findForUpdate`, nên chạy lần lượt với kích hoạt và mọi thao tác sửa hợp đồng; so `version` của thân với phiên bản hợp đồng (Q-41): lệch thì 409 `CONCURRENT_UPDATE`. **Không đổi dòng hợp đồng**: phiên bản hợp đồng không tăng, không phát `ContractUpserted`, không có sự kiện nào.
+- Thứ tự kiểm: hợp đồng có (404 `CONTRACT_NOT_FOUND`), phiên bản, hợp đồng `ACTIVE` (409 `CONTRACT_NOT_ACTIVE`; nháp, đã báo kết thúc... đều không), chưa có bản tính `PERIOD` (409 `MOVE_IN_READING_LOCKED`; `ReceivableRepository.existsByContractIdAndKind`), rồi từng lần đọc: mỗi đồng hồ một lần (400 `VALIDATION_FAILED`), `readingDate` từ **7 ngày trước ngày bắt đầu hợp đồng đến hôm nay** theo bean `Clock` (400 `VALIDATION_FAILED`), đồng hồ có (404 `METER_NOT_FOUND`), đang dùng và thuộc phòng của hợp đồng (400 `METER_NOT_IN_UNIT`; đồng hồ đã ngừng dùng cũng nhận mã này).
+- `value` là số nguyên không âm tối đa 15 chữ số: âm, có phần lẻ (`12.5`) hoặc quá lớn: 400 `VALIDATION_FAILED` (DTO nhận `BigDecimal` rồi kiểm `@Digits(fraction = 0)`, vì Jackson mặc định cắt phần lẻ của số khi đọc vào `Long`).
+- `MeterService.activeMetersOf(unitId)` và `moveInReading(contractId, meterId)` là hai hàm việc 5 dùng (mốc của kỳ đầu).
+
+### Ảnh đồng hồ (loại tệp `meter-photo`)
+
+Cấu hình `bmy.files.kinds.meter-photo` ở `application.yml`: JPEG, PNG, HEIC, tối đa 10 MB; khóa kho `leasing/meter-photo/<uuid>`. Dùng lại `FileService` và các đường `/v1/files/{id}/complete`, `/download-url`, `DELETE` của mục "Tệp"; chủ thể là `FileOwnerType.METER_READING`, và `FileService.requireOwner` kiểm lần đọc có (404 `READING_NOT_FOUND`).
+
+- **Một ảnh mỗi lần đọc, ảnh mới thay ảnh cũ.** Xin đường (`POST .../photo`) chỉ tạo bản ghi tệp `PENDING`; ảnh chỉ gắn vào lần đọc khi **báo xong** (`FileService.complete`): trong cùng giao dịch với việc đánh dấu `ATTACHED`, `linkMeterPhoto` khóa dòng lần đọc (`MeterReadingRepository.findForUpdate`; thứ tự khóa là tệp rồi lần đọc), đặt `photo_file_id` bằng tệp mới, rồi xóa bản ghi và tệp trên kho của ảnh cũ (`FileService.remove`, ghi log như mọi lần xóa). Lần đọc đã bị bỏ trước lúc báo xong: 404 `READING_NOT_FOUND`, tệp ở lại `PENDING` cho `PendingFileCleanup`. Vì ảnh chưa báo xong chưa gắn vào lần đọc nên `photoFileId` chỉ bao giờ trỏ tới tệp `ATTACHED`; ảnh cũ vẫn dùng được cho tới lúc ảnh mới báo xong.
+- Xóa ảnh bằng `DELETE /v1/files/{id}`: ADMIN và STAFF đều được (Q-53 chỉ hạn chế tệp của hợp đồng đã kích hoạt); khóa ngoại `on delete set null` đưa lần đọc về không ảnh.
+- Bỏ một lần đọc khỏi bộ nhận phòng thì ảnh của nó bị xóa theo (`FileService.deleteQuietly`, sau khi bản ghi lần đọc đã xóa).
+
+### Mã lỗi mới
+
+`METER_NOT_FOUND` (404), `METER_DUPLICATE` (409), `METER_NOT_IN_UNIT` (400), `MOVE_IN_READING_LOCKED` (409), `READING_NOT_FOUND` (404); dùng lại `UNIT_NOT_FOUND`, `CONTRACT_NOT_FOUND`, `CONTRACT_NOT_ACTIVE`, `CONCURRENT_UPDATE`, `VALIDATION_FAILED`, `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`.
+
+**Test:** `MeterApiTest` (11 test; kế thừa `LeasingFilesTestBase` để có MinIO thật, dùng `ActivationApiTest.FixedClock` nên hôm nay là 04/12/2026; một Spring context riêng). Cả lớp dọn `meter_reading`, `meter` trước và sau mỗi test.
 
 ## Phát lại toàn bộ (kế hoạch 2b, việc 12, Q-38)
 

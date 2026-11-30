@@ -762,3 +762,18 @@ Gom từ sổ theo dõi của việc thực hiện; không việc nào chặn 2c
 **Quyết định:** `upTo` là mức cộng dồn; bậc 2 trở đi ghi từ mức trước + 1 (khớp bảng mẫu "101–200"), bậc cuối ghi "trên <mức trước>". Bộ tính tự kiểm dạng bảng bậc như `FeeService`, để lỗi dữ liệu không thành tiền sai.
 **Khác với kế hoạch:** không.
 **Còn treo:** không thêm.
+
+## Kế hoạch 2c, việc 4: đồng hồ và lần đọc nhận phòng (2026-11-30)
+**Đã làm:**
+- `V8__meter.sql`: bảng `meter` (chỉ mục duy nhất từng phần `meter_unit_type_uq` trên `(unit_id, type) where active`) và `meter_reading` với đủ cột và ràng buộc của cả lần đọc nhận phòng lẫn lần đọc theo kỳ (`meter_reading_kind_ck`, `_replaced_ck`, `_anomaly_ck`, `_period_uq`, `_move_in_uq`), để việc 5 không phải đổi bảng; nới hai ràng buộc kiểm của `stored_file` cho loại `meter-photo` và chủ thể `METER_READING`.
+- `Meter`, `MeterReading` (mới ánh xạ phần nhận phòng), `ReadingKind`; `MeterRepository`, `MeterReadingRepository`, `ReceivableRepository.existsByContractIdAndKind`; `MeterService`, `MeterController` và sáu DTO. API: danh sách đồng hồ của phòng kèm lần đọc gần nhất, thêm và ngừng dùng đồng hồ (ADMIN), `PUT /v1/contracts/{id}/move-in-readings` thay cả bộ lần đọc nhận phòng, xin đường tải ảnh của một lần đọc.
+- `FileService`: loại `meter-photo` (`application.yml`: JPEG, PNG, HEIC, 10 MB), chủ thể `METER_READING` (`requireOwner` kiểm lần đọc có), `complete` gắn ảnh vào lần đọc và thay ảnh cũ, `remove` (phần xóa chung của `delete`), `deleteQuietly`.
+- Tài liệu: mục "Đồng hồ và lần đọc" trong `docs/dich-vu/leasing-service.md`, bảng cấu trúc, cấu hình, số migration.
+**Cách chạy và kiểm:** test viết trước, đỏ: cả 11 test lỗi `BadSqlGrammarException ... delete from meter_reading` (chưa có bảng). Sau khi viết: `./mvnw -B -pl services/leasing-service -am clean verify` xanh, 234 test (11 của `MeterApiTest`).
+**Quyết định:**
+- Ảnh gắn vào lần đọc lúc **báo xong**, không lúc xin đường: `photoFileId` chỉ trỏ tới tệp đã `ATTACHED`, ảnh cũ còn dùng được tới khi ảnh mới xong. Thay ảnh làm trong giao dịch của `complete`, khóa dòng lần đọc; khóa ngoại `photo_file_id` là `on delete set null` để xóa ảnh bằng `DELETE /v1/files/{id}` không vướng.
+- `PUT` nhận `BigDecimal` rồi kiểm `@Digits(fraction = 0)`: Jackson mặc định cắt phần lẻ khi đọc số vào `Long`, nên `12.5` sẽ thành 12 mà không báo lỗi.
+- Đồng hồ đã ngừng dùng của đúng phòng đó nhận 400 `METER_NOT_IN_UNIT` (không có mã riêng trong brief). Hợp đồng chỉ `ACTIVE` mới nhập được (không cho `NOTICE_GIVEN`), đúng brief.
+- `MeterApiTest` kế thừa `LeasingFilesTestBase` cho cả lớp (một Spring context mới: cần cả MinIO lẫn đồng hồ cố định).
+**Khác với kế hoạch:** không. `unit_id` của `meter` không có khóa ngoại (như mọi bảng trỏ bản sao phòng).
+**Còn treo:** `GET` các lần đọc nhận phòng của một hợp đồng chưa có (giao diện đọc qua phản hồi của `PUT`); việc 5 thêm lần đọc theo kỳ và ánh xạ các cột kỳ của `MeterReading`.

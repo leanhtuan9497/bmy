@@ -52,7 +52,7 @@ Quy tắc này chủ dự án duyệt ngày 29/11 (Q-25):
 - **Không tính tiền thuê sau ngày kết thúc.** Từ ngày sau ngày kết thúc, hợp đồng bị kỳ bỏ qua (không có hóa đơn kỳ); điện nước và phí tích lại theo con trỏ.
 - Người vận hành phải gia hạn, hoặc báo trả với ngày ra thật. Khi đó các khoản tích lại được thu ở hóa đơn kế tiếp (sau gia hạn) hoặc ở quyết toán (sau báo trả).
 - Việc cần chú ý chuyển từ "sắp hết hạn" sang "đã hết hạn, chưa xử lý" và ở lại cho đến khi xử lý.
-- Ví dụ: P.102 kết thúc 31/12/2026. Nếu đến lúc chốt kỳ 12 (25/12) chưa gia hạn, hóa đơn kỳ 12 không có tiền thuê tháng 1, chỉ có điện nước kỳ 12 và phí tháng 12. Gia hạn trước khi phát hành thì bản nháp tự tính lại, có thêm tháng 1 (Q-30).
+- Ví dụ: P.102 kết thúc 31/12/2026. Nếu đến lúc chốt kỳ 12 (25/12) chưa gia hạn, hóa đơn kỳ 12 không có tiền thuê tháng 1, chỉ có điện nước kỳ 12 và phí tháng 12. Gia hạn trước khi phát hành thì bản nháp tự tính lại, có thêm tháng 1 (Q-30): tính lại giữ các khoảng ngày tiền thuê đã lưu và nối thêm các tháng mới thu được từ ngày sau ngày cuối cùng đã tính tiền thuê, có kỳ được gán không sau kỳ của bản tính (xem `12-sua-sai-va-ghi-dao.md`). Đã phát hành thì hóa đơn kỳ 12 không đổi, chỉ bị đánh dấu "cần tính lại", và hóa đơn kỳ 01 thu tháng 1 cùng tháng 2.
 
 ### Gia hạn, rút ngắn, ngày ra sau ngày kết thúc
 

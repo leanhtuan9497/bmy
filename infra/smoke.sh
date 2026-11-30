@@ -445,9 +445,9 @@ NEXT_PERIOD="$(printf '%04d-%02d' "$YEAR" "$MONTH")"      # YEAR, MONTH: tháng 
 DIM_CUR="$(days_in_month "$CUR_YEAR" "$CUR_MONTH")"
 READING_DAY=$CUR_DAY; [ "$READING_DAY" -le 20 ] || READING_DAY=20
 READ_DATE="$(printf '%s-%02d' "$CUR_PERIOD" "$READING_DAY")"
-# Lần đọc nhận phòng ghi ngày liền trước ngày bắt đầu (cho phép từ 7 ngày trước ngày bắt đầu): lần đọc cùng ngày với lần đọc
-# của kỳ làm dòng điện nước có "từ ngày" (ngày sau mốc) sau "đến ngày" và chốt kỳ lỗi 500 (xem nhật ký, "Kế hoạch 2c, còn treo").
-MOVE_IN_DATE="$(date -u -d "$READ_DATE -1 day" +%Y-%m-%d)"
+# Lần đọc nhận phòng ghi đúng ngày bắt đầu, cũng là ngày đọc của kỳ (luôn trong cửa sổ "7 ngày trước ngày bắt đầu đến hôm
+# nay", vì ngày đọc không sau hôm nay): dòng điện nước của kỳ có khoảng ngày một ngày (từ ngày được kẹp về ngày đọc).
+MOVE_IN_DATE="$READ_DATE"
 RENT2=6000000
 FEE_PRICE=300000
 # Chỉ số: điện nhận phòng 1000, kỳ 1160 (160 kWh, trải hai bậc), nước 500 và 511 (11 m3).

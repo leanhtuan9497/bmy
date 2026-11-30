@@ -43,7 +43,7 @@ Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 5
 ./mvnw -q -pl services/leasing-service -am verify
 ```
 
-Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (13), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), các test API của từng mục bên dưới, chạy trên `IntegrationTestBase` (hoặc `LeasingFilesTestBase` khi cần MinIO): `TenantApiTest` (9), `TenantContractEventsTest` (3), `FileApiTest` (17), `ContractAttachmentApiTest` (4), `PropertySettingsApiTest` (8), `FeeApiTest` (11), `ContractDraftApiTest` (20), `FirstInvoicePreviewApiTest` (9), `ActivationApiTest` (18), `ContractChangeApiTest` (22), `OccupancyApiTest` (7), `RepublishApiTest` (3), `MeterApiTest` (11), `BillingPeriodApiTest` (5), `PeriodReadingApiTest` (16), `OneOffChargeApiTest` (13), `PeriodOpenerTest` (4); cùng `ActivationRaceTest` (1, luồng thật) và `RepublishConsistencyTest` (1, phát lại song song với sửa hợp đồng); và các lớp test đơn vị Java thuần, không cần Docker: `PaymentScheduleTest` (4), `ProrationTest` (6), `RentCalendarTest` (9) (xem "Lịch đóng tiền"), `ContractEventsTest` (3), `ConstraintsTest` (3), `FirstInvoiceCalculatorTest` (16, xem "Hóa đơn đầu"). Tổng 272 test (kiểm ngày 2026-11-30 sau kế hoạch 2c việc 6 lượt sửa 1, `./mvnw -B -pl services/leasing-service -am clean verify`).
+Cần Docker (Testcontainers: PostgreSQL và RabbitMQ thật). Hiện có `ContextLoadsTest` (1), `OwnerPropertyCopyTest` (13), `UnitCopyTest` (9), `PropertyCopyListenerBindingsTest` (1) và `CopyEndToEndTest` (6) (xem "Bản sao"), các test API của từng mục bên dưới, chạy trên `IntegrationTestBase` (hoặc `LeasingFilesTestBase` khi cần MinIO): `TenantApiTest` (9), `TenantContractEventsTest` (3), `FileApiTest` (17), `ContractAttachmentApiTest` (4), `PropertySettingsApiTest` (8), `FeeApiTest` (11), `ContractDraftApiTest` (20), `FirstInvoicePreviewApiTest` (9), `ActivationApiTest` (18), `ContractChangeApiTest` (22), `OccupancyApiTest` (7), `RepublishApiTest` (3), `MeterApiTest` (11), `BillingPeriodApiTest` (5), `PeriodReadingApiTest` (16), `OneOffChargeApiTest` (13), `PeriodOpenerTest` (4); cùng `ActivationRaceTest` (1, luồng thật) và `RepublishConsistencyTest` (1, phát lại song song với sửa hợp đồng); và các lớp test đơn vị Java thuần, không cần Docker: `PaymentScheduleTest` (4), `ProrationTest` (6), `RentCalendarTest` (9) (xem "Lịch đóng tiền"), `ContractEventsTest` (3), `ConstraintsTest` (3), `FirstInvoiceCalculatorTest` (16, xem "Hóa đơn đầu"), `PeriodCalculatorTest` (18, xem "Hóa đơn kỳ"). Tổng 290 test (kiểm ngày 2026-11-30 sau kế hoạch 2c việc 7, `./mvnw -B -pl services/leasing-service -am clean verify`).
 
 `CopyEndToEndTest` kiểm đầu cuối các bảo đảm của bên nhận: sự kiện gửi lại (cùng `eventId`) sau khi dịch vụ khởi động lại chỉ xử lý một lần; sai thứ tự giữ bản mới; phát lại cũ hơn bản sao giữ bản sao; phát lại bằng bản sao vô hại; hàng đợi bị xóa lúc dịch vụ dừng (tin lúc đó mất) được khai lại khi khởi động và dữ liệu về lại nhờ phát lại; tin hỏng sang hàng đợi lỗi, tin sau vẫn được ghi, gauge `bmy.consumer.dlq.depth` = 1. "Khởi động lại" mô hình bằng `RabbitListenerEndpointRegistry.stop()`/`start()` và `RabbitAdmin.initialize()` (việc RabbitAdmin làm khi mở kết nối), không dừng container dùng chung; `@AfterEach` luôn khai lại hàng đợi và chạy lại listener. Viết test mới cần dừng listener hay xóa hàng đợi thì giữ cách dọn đó: ngữ cảnh dùng chung với các lớp test khác. `src/test/resources/application.properties` đặt `bmy.consumer.retry-initial=10ms` để test bên nhận sự kiện (2b) không phải chờ lâu giữa các lần thử lại. Phụ thuộc test gồm `awaitility`.
 
@@ -56,7 +56,7 @@ Chia gói theo tầng, như `property-service`. Chỉ tạo gói khi có lớp.
 | `vn.bmy.leasing` | `LeasingServiceApplication` | |
 | `listener` | `PropertyCopyListener` | bên nhận sự kiện khác (2c trở đi) |
 | `config` | `MessagingConfig`, `ClockConfig` (bean `Clock` giờ Việt Nam; test thay bằng đồng hồ cố định) | |
-| `service` | `PropertyCopyService`, `TenantService`, `FileService`, `PendingFileCleanup`, `PropertySettingsService`, `FeeService`, `ContractService`, `ContractEvents`, `ActivationService`, `ReceivableEvents`, `FirstInvoicePreviewService`, `OccupancyService`, `RepublishService`, `MeterService`, `BillingPeriodService`, `ReadingService`, `BillingPeriodEvents`, `PeriodOpener` (việc định kỳ), `OneOffChargeService`; Java thuần: `RentCalendar`, `RentMonth`, `Proration`, `FirstInvoiceCalculator`, `FirstInvoice`, `ClosedPeriods` | 2c: kỳ, đồng hồ, tính tiền hằng tháng |
+| `service` | `PropertyCopyService`, `TenantService`, `FileService`, `PendingFileCleanup`, `PropertySettingsService`, `FeeService`, `ContractService`, `ContractEvents`, `ActivationService`, `ReceivableEvents`, `FirstInvoicePreviewService`, `OccupancyService`, `RepublishService`, `MeterService`, `BillingPeriodService`, `ReadingService`, `BillingPeriodEvents`, `PeriodOpener` (việc định kỳ), `OneOffChargeService`; Java thuần: `RentCalendar`, `RentMonth`, `Proration`, `FirstInvoiceCalculator`, `FirstInvoice`, `ClosedPeriods`, `PeriodCalculator`, `PeriodInput`, `PeriodResult` | 2c: kỳ, đồng hồ, tính tiền hằng tháng |
 | `repository` | `OwnerCopyRepository`, `PropertyCopyRepository`, `UnitCopyRepository`, `UnitItemsCopyRepository`, `TenantRepository`, `StoredFileRepository`, `PropertySettingsRepository`, `FeeItemRepository`, `FeeRateRepository`, `ContractRepository`, `BillingPeriodRepository`, `OccupancyRepository`, `OccupancyQueryRepository`, `ReceivableRepository`, `MeterRepository`, `MeterReadingRepository`, `OneOffChargeRepository` | |
 | `controller` | `PropertyCopyController`, `TenantController`, `FileController`, `PropertySettingsController`, `FeeController`, `ContractController`, `OccupancyController`, `RepublishController`, `MeterController`, `BillingPeriodController`, `OneOffChargeController` | |
 | `dto` | bản sao: `OwnerCopyResponse`, `PropertyCopyResponse`, `UnitCopyResponse`; khách: `TenantRequest`, `TenantResponse`, `TenantSummaryResponse`; tệp: `UploadRequest`, `UploadTicketResponse`, `DownloadUrlResponse`, `FileResponse`, `AttachmentRequest`, `AttachmentResponse`; cài đặt và phí: `PaymentScheduleRequest`, `PaymentScheduleResponse`, `PropertySettingsRequest`, `PropertySettingsResponse`, `FeeCreateRequest`, `FeeUpdateRequest`, `FeeEndRequest`, `FeeRateRequest`, `FeeResponse`, `FeeRateResponse`; hợp đồng: `ContractDraftRequest`, `ScheduleRequest`, `OccupantRequest`, `FeeOverrideRequest`, `ContractCancelRequest`, `ContractResponse`, `ContractFeeResponse`, `ContractSummaryResponse`; kích hoạt: `ContractActivateRequest`, `ContractActivationResponse`, `FirstReceivableResponse`; sửa hợp đồng: `ExtendRequest`, `ShortenRequest`, `RentPeriodRequest`, `RentPeriodAddedResponse`, `ContractScheduleRequest`, `FeeOverridesRequest`, `OccupantsRequest`, `ResidenceRequest`; lịch phòng: `OccupancyEntryResponse`, `UnitOccupancyResponse`, `AvailabilityResponse`; đồng hồ: `MeterCreateRequest`, `MeterDeactivateRequest`, `MeterResponse`, `MeterReadingResponse`, `MoveInReadingsRequest`, `MoveInReadingsResponse`; kỳ và chỉ số: `PeriodOpenRequest`, `PeriodResponse`, `PeriodDetailResponse`, `PeriodUnitResponse`, `PeriodMeterResponse`, `PeriodReadingRequest`, `PeriodReadingResponse`, `AnomalyConfirmRequest`; khoản phát sinh: `OneOffChargeRequest`, `OneOffChargeResponse` | |
@@ -625,6 +625,65 @@ Q-21, Q-34. Khoản thu hay giảm trừ thêm vào một hợp đồng trong m�
 `ONE_OFF_NOT_FOUND` (404), `NO_OPEN_PERIOD` (409); dùng lại `CONTRACT_NOT_FOUND`, `CONTRACT_NOT_ACTIVE`, `PERIOD_NOT_FOUND`, `PERIOD_CLOSED`, `CONCURRENT_UPDATE`, `VALIDATION_FAILED`.
 
 **Test:** `OneOffChargeApiTest` (13, gồm test đua: một kết nối giữ khóa ghi dòng kỳ, luồng thêm khoản chờ khóa chia sẻ, kết nối kia chốt kỳ rồi nhả; cùng Spring context với `PeriodReadingApiTest`: `IntegrationTestBase` và `ActivationApiTest.FixedClock`). `PeriodTestData.cleanUp` xóa thêm `one_off_charge`.
+
+## Hóa đơn kỳ (kế hoạch 2c, việc 7)
+
+Bộ tính bản tính kỳ N của **một** hợp đồng: Q-04, Q-11, Q-12, Q-14, Q-15, Q-16, Q-17, Q-25; bản thiết kế 7.2b, 8.2. Lớp Java thuần (gói `service`), không Spring, không database: bên gọi (chốt kỳ, việc 8; tính lại, việc 10) đọc dữ liệu, chọn sẵn đơn giá điện nước của từng kỳ, rồi ghi kết quả và hai con trỏ. Chỉ xét hợp đồng `ACTIVE`; Q-23 (đã báo trả) để 2d.
+
+```java
+PeriodResult PeriodCalculator.calculate(PeriodInput in)
+
+record PeriodInput(YearMonth periodMonth, LocalDate readingDate, int readingDay, PaymentSchedule schedule,
+        LocalDate startDate, LocalDate endDate /* null: không thời hạn */,
+        LocalDate rentCalculatedThrough /* T; null: chưa tính tiền thuê nào */,
+        YearMonth feesChargedThrough /* null: chưa tính phí tháng nào */,
+        ToLongFunction<LocalDate> rentAt, int heads /* khách đứng tên + người ở cùng */,
+        List<MeterUsage> utilities /* mọi kỳ chưa lên hóa đơn, cũ trước, trong kỳ điện trước nước */,
+        List<FeeCharge> monthlyFees /* FIXED, PER_HEAD đang áp dụng */, List<OneOff> oneOffs)
+record MeterUsage(YearMonth periodMonth, UUID meterId, MeterType type, String feeName, FeeKind kind,
+        long readingFrom, long readingTo, long usage, Long unitPriceVnd, List<FeeTier> tiers, LocalDate from, LocalDate to)
+record FeeCharge(String feeName, FeeKind kind, int quantity, Function<LocalDate, Long> rateAt) // null: chưa có giá, đã ngừng
+record OneOff(String type, String description, long amountVnd)
+record PeriodResult(LocalDate issueDate, LocalDate dueDate, List<ReceivableLine.Value> lines, long totalVnd,
+        LocalDate rentCalculatedThrough, YearMonth feesChargedThrough) // isEmpty(): không dòng nào (Q-51)
+```
+
+### Quy tắc
+
+1. **Ngày phát hành, hạn đóng:** `issueDate` = ngày đầu tiên không trước `readingDate` mang số `issueDay`. `dueDate` = hạn đóng đầu tiên của lịch không trước `issueDate`: ngày cố định thì ngày `dueDay` (0 = cuối tháng) của tháng đó hoặc tháng sau; theo ngày bắt đầu thì ngày đầu một tháng tiền thuê theo `RentCalendar` (Q-03: ngày bắt đầu 31 cho ra 28/02, 30/04...). Mặc định, kỳ 11: 26/11 và 05/12.
+2. **Quá ngày kết thúc chưa xử lý (Q-25):** `endDate` trước `readingDate` thì kết quả rỗng, hai con trỏ trả lại nguyên (điện nước, phí, phát sinh tích lại cho lần sau); hai ngày vẫn tính. Bên gọi vẫn đòi chỉ số (Q-22).
+3. **Tiền thuê (Q-04, Q-12):** từ T + 1 (chưa có T: `startDate`), lần lượt từng tháng tiền thuê: dừng khi ngày đầu dòng vượt `endDate`, hoặc khi kỳ được gán của tháng (`dueDateFor` → `issueDateFor` → `periodMonthFor`) sau kỳ N. Mỗi tháng còn lại một dòng `RENT` [max(đầu tháng, T + 1), min(cuối tháng, `endDate`)], giá `rentAt(ngày đầu dòng)`, chia ngày theo số ngày của tháng tiền thuê khi không trọn (Q-11). Diễn giải như hóa đơn đầu: `Tiền thuê dd/MM/yyyy–dd/MM/yyyy`, thêm ` (N/M ngày)` khi chia. Kỳ bị bỏ thì kỳ sau thu bù, mỗi tháng một dòng. Trả sau dùng đúng `dueDateFor` (hạn đầu tiên sau cuối tháng), không xử lý riêng.
+4. **Điện nước (Q-16, Q-17):** mỗi `MeterUsage` một nhóm dòng, theo thứ tự đưa vào; `METERED_TIERED` qua `TariffCalculator.tiered` (ngưỡng đầy đủ cho từng kỳ), `METERED_FLAT` qua `flat`. Nhãn `"<tên khoản> kỳ MM/yyyy"`, ví dụ `Điện kỳ 11/2026 bậc 1 (0–100)`, `Nước kỳ 11/2026`. Loại dòng `ELECTRICITY` hoặc `WATER` theo `MeterType`; mọi dòng mang `meterId`, `readingFrom`, `readingTo`, `periodFrom` = `from`, `periodTo` = `to` của kỳ đó. Lượng dùng 0 thì không có dòng.
+5. **Phí tháng (Q-14, Q-15, Q-17):** mỗi tháng dương lịch từ sau `feesChargedThrough` (chưa có: tháng chứa `startDate`) đến `periodMonth`. Số ngày = giao của tháng với [`startDate`, `endDate`]; 0 ngày thì bỏ tháng. Đơn giá `rateAt(readingDate)` cho tháng N, `rateAt(ngày cuối tháng)` cho tháng thu bù; null thì không dòng. `FIXED` → `FIXED_FEE` (đơn giá × `quantity`, số lượng 0 không dòng), `PER_HEAD` → `PER_HEAD_FEE` (đơn giá × `heads`). Nhãn `"<tên khoản> tháng MM/yyyy"`, thêm ` (N/M ngày)` khi chia; `periodFrom`/`periodTo` = phần tháng hợp đồng phủ.
+6. **Phát sinh:** mỗi `OneOff` một dòng loại `type` (`ONE_OFF`, `DEPOSIT_TOPUP`, `ADJUSTMENT`), `quantity` 1, đơn giá = số tiền (được âm), không khoảng ngày.
+7. **Thứ tự và con trỏ:** tiền thuê, điện nước (thứ tự đưa vào), phí (theo tháng, rồi thứ tự đưa vào), phát sinh. `totalVnd` = tổng các dòng đã làm tròn. T mới = `periodTo` lớn nhất của dòng `RENT` (không có thì giữ T cũ); con trỏ phí mới = `periodMonth` (trừ quy tắc 2).
+
+Hệ quả của Q-25 với **trả sau**: hợp đồng ngày cố định ngày 5, kết thúc 14/01/2027: tháng 01–14/01 thuộc kỳ 01/2027 (đọc 25/01, sau ngày kết thúc), nên kỳ đó bỏ qua hợp đồng; phần này để quyết toán (2d) hoặc gia hạn.
+
+Tham số thiếu (`null` ở kỳ, ngày đọc, lịch, ngày bắt đầu, `rentAt`), ngày kết thúc trước ngày bắt đầu, số người âm, khoản đồng hồ đưa vào làm phí tháng hay ngược lại, `METERED_FLAT` thiếu đơn giá: ném ngoại lệ.
+
+### Ví dụ (đọc ngày 25, lịch mặc định, bảng giá mẫu, kỳ 11 trừ khi nêu)
+
+| Ca | T, con trỏ phí vào | Dòng | Tổng | Phát hành, hạn | T, phí ra |
+|---|---|---|---|---|---|
+| P.203 | 30/11, 10/2026 | tháng 12 6.000.000; điện 145 kWh 200.000 + 112.500; nước 11 m³ 187.000; phí T11 300.000 | 6.799.500 | 26/11, 05/12 | 31/12, 11/2026 |
+| P.102 | 30/11, 10/2026 | 5.500.000; điện 96 kWh 192.000; nước 8 m³ 136.000; phí 300.000; thay bản lề 120.000 | 6.248.000 | 26/11, 05/12 | 31/12, 11/2026 |
+| P.304, vào 16/11 | 30/11 (hóa đơn đầu), chưa có | 6.500.000; điện 30 kWh 60.000; nước 2 m³ 34.000; phí T11 (15/30) 150.000 | 6.744.000 | 26/11, 05/12 | 31/12, 11/2026 |
+| P.305 | 30/11, 10/2026 | 5.800.000; điện 262 kWh ba dòng 200.000 + 250.000 + 186.000; nước 170.000; phí 300.000 | 6.906.000 | 26/11, 05/12 | 31/12, 11/2026 |
+| Villa | 30/11, 10/2026, không phí | 45.000.000 | 45.000.000 | 26/11, 05/12 | 31/12, 11/2026 |
+| 7.000.000, vào 28/11, kích hoạt sau chốt kỳ 11; **kỳ 12** | 31/12, chưa có | tháng 1 7.000.000; điện 20 kWh từ lần đọc nhận phòng 40.000; phí T11 (3/30) 30.000; phí T12 300.000 | 7.370.000 | 26/12, 05/01 | 31/01, 12/2026 |
+| P.201 kỳ 11 và 12 chưa lên hóa đơn; **kỳ 12** | | điện kỳ 11 230 kWh 540.000 (ba dòng), kỳ 12 35 kWh 70.000 (không gộp 645.000) | | | |
+| Bỏ kỳ 11; **kỳ 12** | 30/11, 10/2026 | tháng 12, tháng 1 (mỗi tháng một dòng); phí T11, T12 | 12.600.000 | 26/12, 05/01 | 31/01, 12/2026 |
+| Kết thúc 31/10 (Q-25) | 31/10, 10/2026 | không dòng nào | 0 | 26/11, 05/12 | 31/10, 10/2026 |
+| Kết thúc 20/12 | 30/11, 10/2026 | 01/12–20/12 (20/31) 3.870.968; phí T11 300.000 | 4.170.968 | 26/11, 05/12 | 20/12, 11/2026 |
+| Kết thúc 28/12; **kỳ 12** | 28/12, 11/2026 | phí T12 (28/31) 270.968 | 270.968 | 26/12, 05/01 | 28/12, 12/2026 |
+| P.102 kết thúc 31/12 chưa gia hạn; **kỳ 12** | 31/12, 11/2026 | không có tháng 1; điện nước kỳ 12, phí T12 | | 26/12, 05/01 | 31/12, 12/2026 |
+| Theo ngày bắt đầu 16, trả trước, phát hành 7 | 15/12 | 16/12–15/01 trọn tháng | | 07/12, 16/12 | 15/01 |
+| Ngày 5, trả sau | 31/10, 10/2026 | tháng 11 6.000.000; phí T11 300.000 | 6.300.000 | 26/11, 05/12 | 30/11, 11/2026 |
+| Gửi xe 2 xe; phí đã ngừng; rác 2 người × 50.000 | 31/12, 10/2026 | gửi xe 200.000; rác 100.000 | 300.000 | | |
+| Phí 350.000 từ 15/11 (Q-17) | 31/12, 10/2026 | phí T11 350.000 (giá tại ngày đọc) | 350.000 | | |
+
+**Test:** `PeriodCalculatorTest` (18, Java thuần): các ca trên, lượng dùng 0, và một test tính chất chạy 18 kỳ liên tiếp (con trỏ kỳ trước làm đầu vào kỳ sau) cho 4 tổ hợp lịch × ngày bắt đầu 1, 15, 16, 28, 31 × có/không bỏ một kỳ × có/không ngày kết thúc: các dòng `RENT` nối liền từ ngày bắt đầu, không chồng, không hở, không vượt ngày kết thúc; phần cuối chưa thu chỉ được phép khi kỳ được gán của nó có ngày đọc sau ngày kết thúc (Q-25).
 
 ## Phát lại toàn bộ (kế hoạch 2b, việc 12, Q-38)
 

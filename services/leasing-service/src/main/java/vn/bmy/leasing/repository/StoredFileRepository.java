@@ -29,6 +29,10 @@ public interface StoredFileRepository extends JpaRepository<StoredFile, UUID> {
     List<StoredFile> findByOwnerTypeAndOwnerIdAndStatusOrderByAttachedAtAscIdAsc(FileOwnerType ownerType, UUID ownerId,
             FileStatus status);
 
+    /** Tệp ATTACHED loại {@code kind} của các chủ thể, theo lúc gắn rồi mã (ảnh theo khu vực của biên bản). */
+    List<StoredFile> findByOwnerTypeAndOwnerIdInAndKindAndStatusOrderByAttachedAtAscIdAsc(FileOwnerType ownerType,
+            Collection<UUID> ownerIds, String kind, FileStatus status);
+
     List<StoredFile> findByStatusAndCreatedAtBefore(FileStatus status, Instant cutoff);
 
     /** Tải và khóa dòng tệp ({@code select ... for update}) tới hết giao dịch. */

@@ -25,6 +25,18 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
 
     List<MeterReading> findByContractIdAndKind(UUID contractId, ReadingKind kind);
 
+    /**
+     * Lần đọc kỳ gần nhất (kỳ mới nhất) của hợp đồng trên đồng hồ này; gọi với {@code Limit.of(1)}. Mốc thấp nhất của
+     * lần đọc trả phòng (nếu không có thì lần đọc nhận phòng).
+     */
+    @Query("""
+            select r from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and r.meterId = :meterId
+            order by p.periodMonth desc""")
+    List<MeterReading> findLatestPeriodReading(@Param("contractId") UUID contractId, @Param("meterId") UUID meterId,
+            Limit limit);
+
     /** Lần đọc của đồng hồ trong một kỳ (tối đa một: {@code meter_reading_period_uq}). */
     Optional<MeterReading> findByMeterIdAndPeriodId(UUID meterId, UUID periodId);
 

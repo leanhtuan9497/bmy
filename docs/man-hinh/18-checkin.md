@@ -53,9 +53,14 @@ Ghi lại tình trạng phòng lúc giao cho khách: đồ đạc và ảnh theo
 
 - Biên bản lưu phẳng theo **hạng mục** (khu vực, tên, số lượng, tình trạng, ghi chú), không theo "khu vực một dòng gộp": khu vực chỉ là một nhãn của hạng mục, để so sánh được với biên bản trả phòng theo từng hạng mục. Hạng mục chép từ bản sao đồ đạc của phòng lúc lập; khu vực lúc đó trống, người vận hành điền khi sửa.
 - Lập được khi hợp đồng đang có hiệu lực hoặc đã báo trả (không đòi hóa đơn đầu đã thu đủ, Q-13). Mỗi hợp đồng một biên bản nhận phòng chính; lập lần hai bị từ chối.
-- Chưa ký: sửa được cả danh sách. "Khóa": hiện chỉ có đường khóa bằng ghi chú ("khách không ký"); khóa bằng chữ ký đã tải thêm ở việc sau của kế hoạch 2d. Đã khóa thì chỉ đọc; sửa sai bằng **phụ lục** (biên bản nháp mới gắn vào biên bản chính, không chép hạng mục, sửa và khóa như biên bản thường), không mở khóa. Điều này chốt "sửa sai sau khi đã ký" ở mục Điểm còn mở bên dưới theo hướng đề xuất.
+- Chưa ký: sửa được cả danh sách. "Khóa": bằng chữ ký đã tải lên, hoặc bằng ghi chú ("khách không ký"). Đã khóa thì chỉ đọc; sửa sai bằng **phụ lục** (biên bản nháp mới gắn vào biên bản chính, không chép hạng mục, sửa và khóa như biên bản thường), không mở khóa. Điều này chốt "sửa sai sau khi đã ký" ở mục Điểm còn mở bên dưới theo hướng đề xuất.
 - Ngày lập mặc định hôm nay, không được ở tương lai.
-- Ảnh theo khu vực, chữ ký, chỉ số đầu, vật giao khách: chưa có ở API (việc 4 và sau).
+- **Ảnh theo khu vực, chữ ký, chỉ số đầu (việc 4):**
+  - Ảnh: `POST /v1/handovers/{id}/photos` với `area` (ví dụ "Phòng tắm", "Bếp"), tối đa 60 ảnh mỗi biên bản; biên bản trả ảnh gom theo khu vực, mỗi ảnh có `attachedAt` (lúc máy chủ nhận báo tải xong, dùng làm giờ chụp). "Số khu vực đã có ảnh" và nhãn "Thiếu ảnh" tính ở màn từ danh sách khu vực này (khu vực của hạng mục, không phải khu vực của ảnh, nên màn so hai danh sách).
+  - Chữ ký: `POST /v1/handovers/{id}/signature` (PNG, 1 MB; ký lại thì thay). Có chữ ký thì khóa không cần ghi chú; tải chữ ký xong phiên bản biên bản đổi nên màn đọc lại biên bản rồi mới khóa.
+  - Chỉ số đầu: `PUT /v1/handovers/{id}/readings` ghi **lần đọc nhận phòng của hợp đồng** với ngày đọc là ngày lập biên bản, đúng đường và quy tắc của `PUT /v1/contracts/{id}/move-in-readings` (hợp đồng phải đang `ACTIVE`; ngày đọc từ 7 ngày trước ngày bắt đầu hợp đồng; sửa chỉ số làm tính lại điện nước kỳ đầu, và nếu hóa đơn kỳ đó đã phát hành thì chỉ quản trị sửa được). Biên bản nhận phòng không đòi chỉ số khi khóa. Ảnh đồng hồ xin qua `POST /v1/meter-readings/{id}/photo` với `id` của lần đọc trong biên bản.
+  - Đã khóa: không thêm, không xóa ảnh hay chữ ký (kể cả quản trị); bổ sung bằng phụ lục.
+- Vật giao khách (chìa khóa, thẻ từ, điều khiển): chưa có ở API.
 
 ## Trạng thái lỗi và trống
 

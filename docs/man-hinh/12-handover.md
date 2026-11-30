@@ -59,8 +59,12 @@ Vào ngày khách ra, người vận hành đối chiếu từng hạng mục v�
 - Biên bản trả phòng chỉ lập khi hợp đồng đã báo trả phòng (`NOTICE_GIVEN`); mỗi hợp đồng một biên bản trả phòng chính. Hạng mục chép từ biên bản nhận phòng **đã khóa** của hợp đồng (khu vực, tên, số lượng, tình trạng), không có thì từ đồ đạc của phòng; sau đó người vận hành sửa tình trạng lúc trả.
 - Bảng so sánh là `GET /v1/contracts/{id}/handovers/compare`: ghép hạng mục theo (khu vực, tên) không phân biệt hoa thường; mỗi dòng có tình trạng lúc nhận, lúc trả, `changed` và loại hạng mục chỉ có ở một bên. Chỉ có biên bản nhận phòng thì so sánh một phía; hợp đồng không có biên bản nhận phòng (hợp đồng cũ) thì cột "Lúc nhận" trống, chỉ có hạng mục chép từ phòng (khớp "Trạng thái lỗi và trống").
 - Cột "Đánh giá" và "Khấu trừ" của màn phác **chưa có** trong API biên bản; nơi nhập bồi thường vẫn là điểm còn mở bên dưới.
-- Khách không chịu ký: khóa bằng ghi chú "khách không ký" (Q-48) thay cho chữ ký; đó là lối đi cho trường hợp ở mục Điểm còn mở. Sửa sai sau khi khóa bằng phụ lục.
-- Ảnh, chữ ký, chỉ số cuối: chưa có ở API (việc 4).
+- Khách ký: khóa bằng chữ ký đã tải lên (không cần ghi chú). Khách không chịu ký: khóa bằng ghi chú "khách không ký" (Q-48) thay cho chữ ký; đó là lối đi cho trường hợp ở mục Điểm còn mở. Sửa sai sau khi khóa bằng phụ lục.
+- **Ảnh, chữ ký, chỉ số cuối (việc 4):**
+  - Ảnh theo khu vực: `POST /v1/handovers/{id}/photos` với `area` (tên khu vực, 1 đến 100 ký tự, ví dụ "Phòng tắm"), tối đa 60 ảnh mỗi biên bản; `GET` biên bản gom ảnh theo khu vực, mỗi ảnh có `attachedAt` là thời điểm máy chủ nhận báo tải xong, dùng làm giờ chụp (Q-48). Khung ảnh lúc trả của màn phác lấy từ đây.
+  - Chữ ký: `POST /v1/handovers/{id}/signature` (ảnh PNG, 1 MB); ký lại thì chữ ký mới thay chữ ký cũ. Có chữ ký thì khóa biên bản không cần ghi chú. Sau khi tải chữ ký lên, phiên bản biên bản đổi: màn đọc lại biên bản trước khi bấm khóa.
+  - Chỉ số cuối: `PUT /v1/handovers/{id}/readings` ghi lần đọc trả phòng với ngày đọc là ngày lập biên bản, cho **mọi đồng hồ đang dùng** của phòng; khóa biên bản trả phòng mà thiếu đồng hồ nào thì 409 `HANDOVER_INCOMPLETE`, nêu đồng hồ thiếu (nhắc "chưa nhập chỉ số cuối của ..."). Chỉ số nhỏ hơn lần đọc gần nhất của hợp đồng thì 400 `READING_DECREASED`, trừ khi ghi thay đồng hồ (`replaced`, chỉ số cuối đồng hồ cũ, chỉ số đầu đồng hồ mới). Lượng dùng đoạn cuối do quyết toán tính, biên bản chỉ lưu chỉ số. Ảnh đồng hồ xin qua `POST /v1/meter-readings/{id}/photo` với `id` lần đọc trả về trong biên bản.
+  - Biên bản đã khóa: không thêm, không xóa ảnh hay chữ ký, kể cả quản trị; bổ sung bằng phụ lục. Còn nháp thì quản trị và nhân viên xóa được.
 
 ## Trạng thái lỗi và trống
 

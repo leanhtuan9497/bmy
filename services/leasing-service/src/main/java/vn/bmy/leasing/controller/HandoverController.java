@@ -18,8 +18,12 @@ import vn.bmy.leasing.dto.HandoverAppendixRequest;
 import vn.bmy.leasing.dto.HandoverCompareResponse;
 import vn.bmy.leasing.dto.HandoverCreateRequest;
 import vn.bmy.leasing.dto.HandoverLockRequest;
+import vn.bmy.leasing.dto.HandoverPhotoRequest;
+import vn.bmy.leasing.dto.HandoverReadingsRequest;
 import vn.bmy.leasing.dto.HandoverResponse;
 import vn.bmy.leasing.dto.HandoverUpdateRequest;
+import vn.bmy.leasing.dto.UploadRequest;
+import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.service.HandoverService;
 
 /** Biên bản bàn giao nhận phòng và trả phòng (kế hoạch 2d, việc 3). */
@@ -62,6 +66,25 @@ public class HandoverController {
     @PostMapping("/v1/handovers/{id}/lock")
     public HandoverResponse lock(@PathVariable UUID id, @Validated @RequestBody HandoverLockRequest request) {
         return service.lock(id, request);
+    }
+
+    /** Thay cả bộ chỉ số đồng hồ của biên bản nháp (nhận phòng: lần đọc nhận phòng; trả phòng: lần đọc trả phòng). */
+    @PutMapping("/v1/handovers/{id}/readings")
+    public HandoverResponse replaceReadings(@PathVariable UUID id,
+            @Validated @RequestBody HandoverReadingsRequest request) {
+        return service.replaceReadings(id, request);
+    }
+
+    @PostMapping("/v1/handovers/{id}/photos")
+    @ResponseStatus(HttpStatus.CREATED)
+    public UploadTicketResponse requestPhoto(@PathVariable UUID id, @Validated @RequestBody HandoverPhotoRequest request) {
+        return service.requestPhoto(id, request);
+    }
+
+    @PostMapping("/v1/handovers/{id}/signature")
+    @ResponseStatus(HttpStatus.CREATED)
+    public UploadTicketResponse requestSignature(@PathVariable UUID id, @Validated @RequestBody UploadRequest request) {
+        return service.requestSignature(id, request);
     }
 
     @PostMapping("/v1/handovers/{id}/appendices")

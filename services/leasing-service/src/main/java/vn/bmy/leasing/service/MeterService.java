@@ -14,12 +14,15 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
+import vn.bmy.leasing.dto.HandoverReadingResponse;
+import vn.bmy.leasing.dto.HandoverReadingsRequest;
 import vn.bmy.leasing.dto.MeterCreateRequest;
 import vn.bmy.leasing.dto.MeterReadingResponse;
 import vn.bmy.leasing.dto.MeterResponse;
@@ -30,6 +33,7 @@ import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.FileOwnerType;
+import vn.bmy.leasing.entity.HandoverKind;
 import vn.bmy.leasing.entity.Meter;
 import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.ReadingKind;
@@ -161,9 +165,32 @@ public class MeterService {
      */
     @Transactional
     public MoveInReadingsResponse replaceMoveIn(UUID contractId, MoveInReadingsRequest request) {
+        MoveInOutcome outcome = replaceMoveIn(contractId, request, null);
+        return response(outcome.contract());
+    }
+
+    /** Kết quả {@link #replaceMoveIn(UUID, MoveInReadingsRequest, UUID)}: hợp đồng đã khóa và "có ghi gì không". */
+    private record MoveInOutcome(Contract contract, boolean changed) {
+    }
+
+    /**
+     * Bộ lần đọc nhận phòng do biên bản nhận phòng {@code handoverId} ghi (ngày đọc là ngày lập biên bản): đúng đường
+     * và quy tắc của {@link #replaceMoveIn(UUID, MoveInReadingsRequest)} (cùng kiểm hợp đồng {@code ACTIVE}, ngày đọc,
+     * đồng hồ, cổng "đã phát hành", tính lại), chỉ khác là không so phiên bản hợp đồng (phiên bản biên bản đã được
+     * kiểm) và ghi {@code handover_id} lên các lần đọc. Trả {@code true} nếu có ghi gì.
+     */
+    @Transactional
+    public boolean replaceMoveInOfHandover(UUID contractId, UUID handoverId, LocalDate readingDate,
+            List<HandoverReadingsRequest.Item> items) {
+        List<MoveInReadingsRequest.Item> converted = items.stream()
+                .map(i -> new MoveInReadingsRequest.Item(i.meterId(), i.value(), readingDate)).toList();
+        return replaceMoveIn(contractId, new MoveInReadingsRequest(converted, null), handoverId).changed();
+    }
+
+    private MoveInOutcome replaceMoveIn(UUID contractId, MoveInReadingsRequest request, UUID handoverId) {
         Contract contract = contracts.findForUpdate(contractId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
-        if (contract.getVersion() != request.version()) {
+        if (request.version() != null && contract.getVersion() != request.version()) {
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());
         }
@@ -197,7 +224,15 @@ public class MeterService {
             }
         }
         if (touched.isEmpty()) {
-            return response(contract);
+            // Không đổi mốc nào; chỉ ghi nhận biên bản đã nhập các lần đọc này (không ảnh hưởng tiền).
+            boolean linked = false;
+            for (MoveInReadingsRequest.Item item : wanted.values()) {
+                linked |= existing.get(item.meterId()).linkHandover(handoverId);
+            }
+            if (linked) {
+                readings.flush();
+            }
+            return new MoveInOutcome(contract, linked);
         }
         // Mốc đổi chỉ ở các đồng hồ này: bản tính phủ kỳ đầu của chúng đã phát hành thì chỉ quản trị (nhân viên: 403).
         List<YearMonth> firstMonths = readings.firstPeriodMonthsOfMeters(contractId, touched).stream()
@@ -215,9 +250,10 @@ public class MeterService {
             MeterReading reading = existing.get(item.meterId());
             long value = item.value().longValueExact();
             if (reading == null) {
-                readings.save(MeterReading.moveIn(item.meterId(), contractId, value, item.readingDate()));
+                readings.save(MeterReading.moveIn(item.meterId(), contractId, value, item.readingDate(), handoverId));
             } else {
                 reading.change(value, item.readingDate());
+                reading.linkHandover(handoverId);
             }
         }
         readings.flush();
@@ -228,7 +264,7 @@ public class MeterService {
         recalculation.afterPeriodDataChange(contract, firstMonths, List.of());
         // Bản ghi lần đọc đã xóa (khóa ngoại ảnh không còn vướng), giờ mới xóa ảnh của nó.
         orphanPhotos.forEach(files::deleteQuietly);
-        return response(contract);
+        return new MoveInOutcome(contract, true);
     }
 
     private MoveInReadingsResponse response(Contract contract) {
@@ -287,6 +323,125 @@ public class MeterService {
         return new DomainException(HttpStatus.BAD_REQUEST, "METER_NOT_IN_UNIT",
                 "Đồng hồ không thuộc phòng của hợp đồng, hoặc đã ngừng dùng (mốc của đồng hồ đã ngừng chỉ gửi lại đúng như"
                         + " đang lưu, không sửa được)");
+    }
+
+    /** Lần đọc lúc trả phòng của hợp đồng trên đồng hồ này (do biên bản trả phòng ghi); rỗng nếu chưa nhập. */
+    @Transactional(readOnly = true)
+    public Optional<MeterReading> moveOutReading(UUID contractId, UUID meterId) {
+        return readings.findByMeterIdAndContractIdAndKind(meterId, contractId, ReadingKind.MOVE_OUT);
+    }
+
+    /**
+     * Chỉ số của biên bản: lần đọc nhận phòng (biên bản nhận phòng) hoặc trả phòng (biên bản trả phòng) của hợp đồng,
+     * theo loại đồng hồ rồi mã đồng hồ (cả của đồng hồ đã ngừng dùng).
+     */
+    @Transactional(readOnly = true)
+    public List<HandoverReadingResponse> readingsOfHandover(UUID contractId, HandoverKind kind) {
+        List<MeterReading> list = readings.findByContractIdAndKind(contractId,
+                kind == HandoverKind.CHECK_IN ? ReadingKind.MOVE_IN : ReadingKind.MOVE_OUT);
+        Map<UUID, Meter> meterOf = new HashMap<>();
+        meters.findAllById(list.stream().map(MeterReading::getMeterId).toList()).forEach(m -> meterOf.put(m.getId(), m));
+        return list.stream().map(r -> HandoverReadingResponse.of(meterOf.get(r.getMeterId()), r))
+                .sorted(Comparator.comparing(HandoverReadingResponse::type)
+                        .thenComparing(HandoverReadingResponse::meterId)).toList();
+    }
+
+    /** Đồng hồ đang dùng của phòng mà hợp đồng chưa có lần đọc trả phòng; rỗng khi đủ (hoặc phòng không có đồng hồ). */
+    @Transactional(readOnly = true)
+    public List<Meter> metersMissingMoveOut(UUID contractId, UUID unitId) {
+        Set<UUID> done = new HashSet<>();
+        readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_OUT).forEach(r -> done.add(r.getMeterId()));
+        return activeMetersOf(unitId).stream().filter(m -> !done.contains(m.getId())).toList();
+    }
+
+    /**
+     * Thay cả bộ lần đọc trả phòng của hợp đồng bằng bộ do biên bản trả phòng {@code handoverId} gửi (ngày đọc là
+     * ngày lập biên bản). Chỉ đồng hồ <b>đang dùng</b> của phòng (đồng hồ khác hay đã ngừng: 400
+     * {@code METER_NOT_IN_UNIT}); mỗi đồng hồ một lần (400 {@code VALIDATION_FAILED}); đồng hồ đang dùng không có trong
+     * yêu cầu thì bỏ lần đọc (cùng ảnh của nó). Chỉ số không nhỏ hơn lần đọc gần nhất của hợp đồng trên đồng hồ đó (lần
+     * đọc kỳ mới nhất, không có thì lần đọc nhận phòng) trừ khi thay đồng hồ giữa chừng, khi đó áp quy tắc của lần đọc
+     * kỳ (chỉ số cuối đồng hồ cũ không nhỏ hơn mốc, chỉ số mới không nhỏ hơn chỉ số đầu): 400 {@code READING_DECREASED}.
+     * Lượng dùng để trống (quyết toán tính đoạn cuối). Đúng như đang lưu thì không ghi gì. Trả {@code true} nếu có ghi.
+     */
+    @Transactional
+    public boolean replaceMoveOutOfHandover(UUID contractId, UUID handoverId, LocalDate readingDate,
+            List<HandoverReadingsRequest.Item> items) {
+        Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        Map<UUID, HandoverReadingsRequest.Item> wanted = new HashMap<>();
+        for (HandoverReadingsRequest.Item item : items) {
+            if (wanted.put(item.meterId(), item) != null) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                        "Mỗi đồng hồ chỉ được có một lần đọc trả phòng");
+            }
+        }
+        Map<UUID, Meter> found = new HashMap<>();
+        meters.findAllById(wanted.keySet()).forEach(m -> found.put(m.getId(), m));
+        Map<UUID, Long[]> replacement = new HashMap<>();
+        for (HandoverReadingsRequest.Item item : wanted.values()) {
+            Meter meter = found.get(item.meterId());
+            if (meter == null) {
+                throw new DomainException(HttpStatus.NOT_FOUND, "METER_NOT_FOUND", "Không tìm thấy đồng hồ");
+            }
+            if (!meter.getUnitId().equals(contract.getUnitId()) || !meter.isActive()) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, "METER_NOT_IN_UNIT",
+                        "Chỉ nhập chỉ số trả phòng cho đồng hồ đang dùng của phòng trong hợp đồng");
+            }
+            boolean replaced = Boolean.TRUE.equals(item.replaced());
+            if (replaced != (item.oldFinalValue() != null) || replaced != (item.newStartValue() != null)) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                        "Thay đồng hồ phải ghi cả chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới; "
+                                + "không thay thì không gửi hai chỉ số đó");
+            }
+            Long oldFinal = replaced ? item.oldFinalValue().longValueExact() : null;
+            Long newStart = replaced ? item.newStartValue().longValueExact() : null;
+            // Cùng quy tắc "không giảm" của lần đọc kỳ: chỉ kiểm, lượng dùng do quyết toán tính.
+            ReadingService.usage(earlierBaseline(contractId, item.meterId()), item.value().longValueExact(), oldFinal,
+                    newStart);
+            replacement.put(item.meterId(), new Long[] {oldFinal, newStart});
+        }
+
+        Map<UUID, MeterReading> existing = new HashMap<>();
+        readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_OUT).forEach(r -> existing.put(r.getMeterId(), r));
+        Map<UUID, Meter> existingMeters = new HashMap<>();
+        meters.findAllById(existing.keySet()).forEach(m -> existingMeters.put(m.getId(), m));
+        // Bộ này chỉ quản lý đồng hồ đang dùng: lần đọc của đồng hồ đã ngừng không bị xóa ở đây.
+        List<MeterReading> removed = existing.values().stream().filter(r -> !wanted.containsKey(r.getMeterId()))
+                .filter(r -> existingMeters.get(r.getMeterId()).isActive()).toList();
+        boolean changed = !removed.isEmpty();
+        List<UUID> orphanPhotos = new ArrayList<>();
+        for (MeterReading reading : removed) {
+            readings.delete(reading);
+            if (reading.getPhotoFileId() != null) {
+                orphanPhotos.add(reading.getPhotoFileId());
+            }
+        }
+        for (HandoverReadingsRequest.Item item : wanted.values()) {
+            Long[] parts = replacement.get(item.meterId());
+            MeterReading reading = existing.get(item.meterId());
+            if (reading == null) {
+                reading = MeterReading.moveOut(item.meterId(), contractId, handoverId);
+                reading.record(item.value().longValueExact(), readingDate, parts[0], parts[1]);
+                readings.save(reading);
+                changed = true;
+            } else {
+                changed |= reading.record(item.value().longValueExact(), readingDate, parts[0], parts[1]);
+                changed |= reading.linkHandover(handoverId);
+            }
+        }
+        readings.flush();
+        orphanPhotos.forEach(files::deleteQuietly);
+        return changed;
+    }
+
+    /** Lần đọc gần nhất của hợp đồng trên đồng hồ (kỳ mới nhất, không có thì nhận phòng): mốc thấp nhất của trả phòng. */
+    private Optional<ReadingService.Baseline> earlierBaseline(UUID contractId, UUID meterId) {
+        Optional<MeterReading> latest = readings.findLatestPeriodReading(contractId, meterId, Limit.of(1)).stream()
+                .findFirst();
+        if (latest.isEmpty()) {
+            latest = moveInReading(contractId, meterId);
+        }
+        return latest.map(r -> new ReadingService.Baseline(r.getValue(), r.getReadingDate()));
     }
 
     /** Xin đường tải ảnh đồng hồ cho một lần đọc; ảnh báo xong sẽ thay ảnh cũ ({@link FileService}). */

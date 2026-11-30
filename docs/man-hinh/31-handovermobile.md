@@ -55,6 +55,14 @@ Biên bản bàn giao được lập khi đang đứng trong phòng, nên cần 
 - Tổng khấu trừ ở đây phải bằng tổng ở màn 12 và bằng các khoản bồi thường ở quyết toán (màn 13).
 - Người vận hành đã đăng nhập mới mở được màn này; khách không tự mở (mục 6.6).
 
+## Những gì API biên bản đã quyết cho điện thoại (kế hoạch 2d, việc 4; xem `docs/dich-vu/leasing-service.md`, "Biên bản bàn giao")
+
+- **Ảnh theo khu vực, không theo hạng mục:** `POST /v1/handovers/{id}/photos` nhận `area` (tên khu vực, 1 đến 100 ký tự) chứ không nhận mã hạng mục; tối đa 60 ảnh mỗi biên bản. Nút chụp của một khu vực gửi tên khu vực đang mở, và "số ảnh đã có" của khu vực là số ảnh trong nhóm cùng tên ở `GET` biên bản (mỗi ảnh có `attachedAt`, giờ máy chủ nhận ảnh). Màn phác ghi số ảnh theo hạng mục; API chưa cho gắn ảnh vào từng hạng mục.
+- Tải ảnh ba bước: xin đường (`POST .../photos`), `PUT` ảnh lên kho, báo xong (`POST /v1/files/{id}/complete`). Mạng chậm: ảnh chưa báo xong là "chưa tải lên"; báo xong sau khi biên bản đã khóa bị từ chối (409 `HANDOVER_LOCKED`) và ảnh bị bỏ.
+- **Chỉ số:** mục "Chỉ số cuối" (trả phòng) hoặc "Chỉ số đầu" (nhận phòng) gửi cả bộ một lần bằng `PUT /v1/handovers/{id}/readings`, không phải từng ô; mỗi ô vẫn có thể lưu ngay bằng cách gửi lại cả bộ. Khóa biên bản trả phòng mà thiếu đồng hồ nào: 409 `HANDOVER_INCOMPLETE`, nêu đồng hồ thiếu. Ảnh đồng hồ xin qua `POST /v1/meter-readings/{id}/photo`.
+- **Ký:** tải ảnh chữ ký (PNG, 1 MB) bằng `POST /v1/handovers/{id}/signature`, rồi khóa (`POST .../lock`, không cần ghi chú). Tải chữ ký xong thì phiên bản biên bản đổi: đọc lại biên bản trước khi khóa. Ký lại thì chữ ký mới thay chữ ký cũ ("xóa ký lại"); đã khóa thì không xóa, không ký lại.
+- Ô đánh giá và khấu trừ từng hạng mục: chưa có ở API.
+
 ## Trạng thái lỗi và trống
 
 - Mất mạng hoặc mạng chậm: lựa chọn và ảnh giữ ở máy, có dấu "chưa đồng bộ", tự gửi lại khi có mạng; không cho sang bước ký khi còn mục chưa đồng bộ (đề xuất).

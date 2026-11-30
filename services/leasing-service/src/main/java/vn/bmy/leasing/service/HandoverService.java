@@ -27,14 +27,21 @@ import vn.bmy.leasing.dto.HandoverCompareResponse;
 import vn.bmy.leasing.dto.HandoverCreateRequest;
 import vn.bmy.leasing.dto.HandoverItemRequest;
 import vn.bmy.leasing.dto.HandoverLockRequest;
+import vn.bmy.leasing.dto.HandoverPhotoRequest;
+import vn.bmy.leasing.dto.HandoverReadingResponse;
+import vn.bmy.leasing.dto.HandoverReadingsRequest;
 import vn.bmy.leasing.dto.HandoverResponse;
 import vn.bmy.leasing.dto.HandoverUpdateRequest;
+import vn.bmy.leasing.dto.UploadRequest;
+import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.entity.Handover;
 import vn.bmy.leasing.entity.HandoverItem;
 import vn.bmy.leasing.entity.HandoverKind;
 import vn.bmy.leasing.entity.HandoverStatus;
+import vn.bmy.leasing.entity.Meter;
 import vn.bmy.leasing.exception.Constraints;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.HandoverRepository;
@@ -59,16 +66,22 @@ public class HandoverService {
     static final String HANDOVER_LOCK_NOTE_REQUIRED = "HANDOVER_LOCK_NOTE_REQUIRED";
     static final String MAIN_CONSTRAINT = "handover_main_uq";
 
+    static final String HANDOVER_INCOMPLETE = "HANDOVER_INCOMPLETE";
+
     private final HandoverRepository handovers;
     private final ContractRepository contracts;
     private final UnitItemsCopyRepository unitItems;
+    private final FileService files;
+    private final MeterService meters;
     private final Clock clock;
 
     public HandoverService(HandoverRepository handovers, ContractRepository contracts,
-            UnitItemsCopyRepository unitItems, Clock clock) {
+            UnitItemsCopyRepository unitItems, FileService files, MeterService meters, Clock clock) {
         this.handovers = handovers;
         this.contracts = contracts;
         this.unitItems = unitItems;
+        this.files = files;
+        this.meters = meters;
         this.clock = clock;
     }
 
@@ -118,21 +131,88 @@ public class HandoverService {
     }
 
     /**
-     * Khóa biên bản bằng ghi chú không trống (ví dụ "khách không ký"; việc 4 thêm cách khóa bằng chữ ký). Thứ tự kiểm:
-     * 404, phiên bản (409), còn nháp (409 {@code HANDOVER_LOCKED}), ghi chú (400 {@code HANDOVER_LOCK_NOTE_REQUIRED}).
+     * Khóa biên bản bằng chữ ký đã tải lên, hoặc bằng ghi chú không trống (ví dụ "khách không ký"); có chữ ký thì không
+     * cần ghi chú. Thứ tự kiểm: 404, phiên bản (409), còn nháp (409 {@code HANDOVER_LOCKED}), chữ ký hay ghi chú (400
+     * {@code HANDOVER_LOCK_NOTE_REQUIRED}), rồi biên bản <b>chính</b> trả phòng phải có lần đọc trả phòng cho mọi đồng
+     * hồ đang dùng của phòng (409 {@code HANDOVER_INCOMPLETE}, nêu đồng hồ thiếu; phòng không có đồng hồ thì không đòi).
+     * Nhận phòng và phụ lục không đòi chỉ số.
      */
     @Transactional
     public HandoverResponse lock(UUID id, HandoverLockRequest request) {
         Handover handover = load(id);
         requireVersion(handover, request.version());
         requireDraft(handover);
-        if (request.lockNote() == null || request.lockNote().isBlank()) {
+        boolean hasNote = request.lockNote() != null && !request.lockNote().isBlank();
+        if (!hasNote && handover.getSignatureFileId() == null) {
             throw new DomainException(HttpStatus.BAD_REQUEST, HANDOVER_LOCK_NOTE_REQUIRED,
                     "Cần chữ ký của khách hoặc ghi chú khóa (ví dụ: khách không ký)");
+        }
+        if (handover.getKind() == HandoverKind.CHECK_OUT && handover.getParentId() == null) {
+            requireAllMoveOutReadings(handover);
         }
         handover.lock(request.lockNote(), Instant.now(clock), CurrentUser.id());
         handovers.flush();
         return respond(handover);
+    }
+
+    private void requireAllMoveOutReadings(Handover handover) {
+        Contract contract = contracts.findById(handover.getContractId()).orElseThrow(() -> new DomainException(
+                HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        List<Meter> missing = meters.metersMissingMoveOut(contract.getId(), contract.getUnitId());
+        if (!missing.isEmpty()) {
+            throw new DomainException(HttpStatus.CONFLICT, HANDOVER_INCOMPLETE,
+                    "Chưa có chỉ số trả phòng của: " + missing.stream()
+                            .map(m -> m.getType() + " (" + m.getLabel() + ")").collect(Collectors.joining(", ")));
+        }
+    }
+
+    /**
+     * Thay cả bộ chỉ số đồng hồ của biên bản nháp. Nhận phòng: lần đọc nhận phòng của hợp đồng, qua đúng đường của
+     * {@link MeterService#replaceMoveIn}; trả phòng: lần đọc trả phòng ({@link MeterService#replaceMoveOutOfHandover}).
+     * Ngày đọc là ngày lập biên bản. Thứ tự kiểm: 404, phiên bản (409), còn nháp (409 {@code HANDOVER_LOCKED}), là biên
+     * bản chính (phụ lục: 400 {@code VALIDATION_FAILED}). Có ghi thì phiên bản biên bản tăng đúng một; gửi lại đúng như
+     * đang lưu: 200, không ghi.
+     */
+    @Transactional
+    public HandoverResponse replaceReadings(UUID id, HandoverReadingsRequest request) {
+        Handover handover = load(id);
+        requireVersion(handover, request.version());
+        requireDraft(handover);
+        if (handover.getParentId() != null) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                    "Chỉ số đồng hồ ghi trên biên bản chính, không ghi trên phụ lục");
+        }
+        if (handover.getKind() == HandoverKind.CHECK_IN) {
+            if (request.readings().stream().anyMatch(r -> r.replaced() != null || r.oldFinalValue() != null
+                    || r.newStartValue() != null)) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                        "Chỉ số nhận phòng không có thay đồng hồ");
+            }
+        }
+        boolean changed = handover.getKind() == HandoverKind.CHECK_IN
+                ? meters.replaceMoveInOfHandover(handover.getContractId(), handover.getId(), handover.getPerformedOn(),
+                        request.readings())
+                : meters.replaceMoveOutOfHandover(handover.getContractId(), handover.getId(),
+                        handover.getPerformedOn(), request.readings());
+        if (changed) {
+            handover.readingsChanged();
+            handovers.flush();
+        }
+        return respond(handover);
+    }
+
+    /** Xin đường tải lên cho một ảnh của biên bản nháp, gắn với khu vực {@code area} (nhãn của tệp). */
+    @Transactional
+    public UploadTicketResponse requestPhoto(UUID id, HandoverPhotoRequest request) {
+        return files.requestUpload(FileOwnerType.HANDOVER, id, FileService.KIND_HANDOVER_PHOTO,
+                request.area().strip(), request.contentType(), request.sizeBytes());
+    }
+
+    /** Xin đường tải lên cho chữ ký của biên bản nháp; chữ ký báo xong thay chữ ký cũ. */
+    @Transactional
+    public UploadTicketResponse requestSignature(UUID id, UploadRequest request) {
+        return files.requestUpload(FileOwnerType.HANDOVER, id, FileService.KIND_HANDOVER_SIGNATURE, null,
+                request.contentType(), request.sizeBytes());
     }
 
     /**
@@ -172,7 +252,7 @@ public class HandoverService {
                 .collect(Collectors.groupingBy(Handover::getParentId));
         return all.stream().filter(h -> h.getParentId() == null)
                 .sorted((a, b) -> a.getKind().compareTo(b.getKind()))
-                .map(h -> HandoverResponse.of(h, appendicesOf.getOrDefault(h.getId(), List.of()))).toList();
+                .map(h -> view(h, appendicesOf.getOrDefault(h.getId(), List.of()))).toList();
     }
 
     /**
@@ -273,7 +353,17 @@ public class HandoverService {
         List<Handover> appendices = handover.getParentId() != null ? List.of()
                 : handovers.findByContractIdOrderByCreatedAtAscIdAsc(handover.getContractId()).stream()
                         .filter(h -> handover.getId().equals(h.getParentId())).toList();
-        return HandoverResponse.of(handover, appendices);
+        return view(handover, appendices);
+    }
+
+    /** Biên bản kèm ảnh theo khu vực (của nó và của phụ lục) và chỉ số đồng hồ (của biên bản chính). */
+    private HandoverResponse view(Handover handover, List<Handover> appendices) {
+        List<UUID> ids = new ArrayList<>();
+        ids.add(handover.getId());
+        appendices.forEach(a -> ids.add(a.getId()));
+        List<HandoverReadingResponse> readings = handover.getParentId() != null ? List.of()
+                : meters.readingsOfHandover(handover.getContractId(), handover.getKind());
+        return HandoverResponse.of(handover, appendices, files.attachedPhotosOfHandovers(ids), readings);
     }
 
     private Handover load(UUID id) {

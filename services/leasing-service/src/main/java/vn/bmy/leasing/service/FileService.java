@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -27,9 +28,12 @@ import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.entity.FileStatus;
+import vn.bmy.leasing.entity.Handover;
+import vn.bmy.leasing.entity.HandoverStatus;
 import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.StoredFile;
 import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.HandoverRepository;
 import vn.bmy.leasing.repository.MeterReadingRepository;
 import vn.bmy.leasing.repository.StoredFileRepository;
 
@@ -42,9 +46,14 @@ public class FileService {
     public static final String KIND_ID_PHOTO = "id-photo";
     public static final String KIND_CONTRACT_FILE = "contract-file";
     public static final String KIND_METER_PHOTO = "meter-photo";
+    public static final String KIND_HANDOVER_PHOTO = "handover-photo";
+    public static final String KIND_HANDOVER_SIGNATURE = "handover-signature";
 
     /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ còn hạn tải lên (Q-54). */
     static final int MAX_ID_PHOTOS = 6;
+
+    /** Số ảnh tối đa của một biên bản bàn giao, tính cả ảnh chờ còn hạn tải lên (Q-48, Q-54). */
+    static final int MAX_HANDOVER_PHOTOS = 60;
 
     private final StoredFileRepository repository;
     private final FileStorage storage;
@@ -53,12 +62,14 @@ public class FileService {
     private final TenantService tenants;
     private final ContractRepository contracts;
     private final MeterReadingRepository meterReadings;
+    private final HandoverRepository handovers;
     private final Clock clock;
 
     public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
             FilesProperties properties, TenantService tenants, ContractRepository contracts,
-            MeterReadingRepository meterReadings, Clock clock) {
+            MeterReadingRepository meterReadings, HandoverRepository handovers, Clock clock) {
         this.clock = clock;
+        this.handovers = handovers;
         this.contracts = contracts;
         this.meterReadings = meterReadings;
         this.repository = repository;
@@ -80,6 +91,11 @@ public class FileService {
                 pendingSince) >= MAX_ID_PHOTOS) {
             throw new DomainException(HttpStatus.CONFLICT, "FILE_LIMIT_REACHED",
                     "Mỗi khách chỉ có tối đa " + MAX_ID_PHOTOS + " ảnh giấy tờ. Hãy xóa bớt ảnh cũ.");
+        }
+        if (KIND_HANDOVER_PHOTO.equals(kind) && repository.countAttachedOrRecentPending(ownerType, ownerId, kind,
+                pendingSince) >= MAX_HANDOVER_PHOTOS) {
+            throw new DomainException(HttpStatus.CONFLICT, "FILE_LIMIT_REACHED",
+                    "Mỗi biên bản chỉ có tối đa " + MAX_HANDOVER_PHOTOS + " ảnh. Hãy xóa bớt ảnh cũ.");
         }
         String key = storage.newKey(kind);
         PresignedUpload upload = storage.presignUpload(key, contentType, sizeBytes);
@@ -109,12 +125,46 @@ public class FileService {
             throw new DomainException(HttpStatus.CONFLICT, "FILE_MISMATCH",
                     "Tệp đã tải lên không khớp kích thước hoặc kiểu đã khai, đã xóa tệp. Hãy xin đường tải lên mới.");
         }
+        Handover handover = null;
+        if (file.getOwnerType() == FileOwnerType.HANDOVER) {
+            // Thứ tự khóa: tệp rồi biên bản. Biên bản khóa xong thì không nhận tệp nữa: bỏ tệp vừa tải lên (bản ghi
+            // vẫn PENDING cho lượt dọn, giao dịch này hủy), để không còn tệp mồ côi trên kho.
+            handover = handovers.findForUpdate(file.getOwnerId()).orElseThrow(FileService::handoverNotFound);
+            if (handover.getStatus() != HandoverStatus.DRAFT) {
+                storage.delete(file.getObjectKey());
+                throw handoverLocked();
+            }
+        }
         file.attach(Instant.now());
         if (file.getOwnerType() == FileOwnerType.METER_READING) {
             linkMeterPhoto(file);
+        } else if (handover != null && KIND_HANDOVER_SIGNATURE.equals(file.getKind())) {
+            linkSignature(file, handover);
         }
         repository.flush();
         return file;
+    }
+
+    /**
+     * Chữ ký vừa tải xong thành chữ ký của biên bản, thay chữ ký cũ: xóa bản ghi và tệp của chữ ký cũ (sau khi biên
+     * bản đã trỏ sang chữ ký mới, để khóa ngoại không vướng). Biên bản đã được khóa dòng bởi {@link #complete}.
+     */
+    private void linkSignature(StoredFile file, Handover handover) {
+        UUID previous = handover.getSignatureFileId();
+        handover.signWith(file.getId());
+        handovers.flush();
+        if (previous != null && !previous.equals(file.getId())) {
+            repository.findForUpdate(previous).ifPresent(this::remove);
+        }
+    }
+
+    private static DomainException handoverNotFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "HANDOVER_NOT_FOUND", "Không tìm thấy biên bản bàn giao");
+    }
+
+    private static DomainException handoverLocked() {
+        return new DomainException(HttpStatus.CONFLICT, "HANDOVER_LOCKED",
+                "Biên bản đã khóa: không thêm hay xóa ảnh, chữ ký. Bổ sung bằng phụ lục.");
     }
 
     /**
@@ -163,6 +213,17 @@ public class FileService {
             throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
                     "Tệp của hợp đồng đã kích hoạt chỉ quản trị mới xóa được.");
         }
+        if (file.getOwnerType() == FileOwnerType.HANDOVER) {
+            // Ảnh và chữ ký của biên bản: quản trị và nhân viên xóa được khi còn nháp; đã khóa thì không ai xóa được.
+            Handover handover = handovers.findForUpdate(file.getOwnerId()).orElseThrow(FileService::handoverNotFound);
+            if (handover.getStatus() != HandoverStatus.DRAFT) {
+                throw handoverLocked();
+            }
+            if (file.getId().equals(handover.getSignatureFileId())) {
+                handover.clearSignature();
+                handovers.flush();
+            }
+        }
         remove(file);
     }
 
@@ -189,6 +250,19 @@ public class FileService {
     public List<StoredFile> attachedOf(FileOwnerType ownerType, UUID ownerId) {
         return repository.findByOwnerTypeAndOwnerIdAndStatusOrderByAttachedAtAscIdAsc(ownerType, ownerId,
                 FileStatus.ATTACHED);
+    }
+
+    /** Ảnh đã tải xong của các biên bản, theo mã biên bản; mỗi danh sách theo thứ tự tải lên. */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<StoredFile>> attachedPhotosOfHandovers(Collection<UUID> handoverIds) {
+        Map<UUID, List<StoredFile>> result = new HashMap<>();
+        if (handoverIds.isEmpty()) {
+            return result;
+        }
+        repository.findByOwnerTypeAndOwnerIdInAndKindAndStatusOrderByAttachedAtAscIdAsc(FileOwnerType.HANDOVER,
+                handoverIds, KIND_HANDOVER_PHOTO, FileStatus.ATTACHED)
+                .forEach(f -> result.computeIfAbsent(f.getOwnerId(), id -> new ArrayList<>()).add(f));
+        return result;
     }
 
     /** Số tệp ATTACHED của từng chủ thể; chủ thể không có tệp thì thiếu trong kết quả (coi như 0). */
@@ -240,6 +314,13 @@ public class FileService {
             case METER_READING -> {
                 if (!meterReadings.existsById(ownerId)) {
                     throw readingNotFound();
+                }
+            }
+            case HANDOVER -> {
+                // Chỉ biên bản nháp nhận thêm ảnh, chữ ký (kể cả phụ lục nháp).
+                Handover handover = handovers.findById(ownerId).orElseThrow(FileService::handoverNotFound);
+                if (handover.getStatus() != HandoverStatus.DRAFT) {
+                    throw handoverLocked();
                 }
             }
         }

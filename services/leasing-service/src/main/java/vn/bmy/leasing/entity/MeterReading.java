@@ -73,13 +73,18 @@ public class MeterReading extends Auditable {
     @Column(name = "photo_file_id")
     private UUID photoFileId;
 
+    /** Biên bản bàn giao đã ghi lần đọc nhận phòng hoặc trả phòng này; null khi nhập ở đường khác. */
+    @Column(name = "handover_id")
+    private UUID handoverId;
+
     @Version
     private Long version;
 
     protected MeterReading() {
     }
 
-    public static MeterReading moveIn(UUID meterId, UUID contractId, long value, LocalDate readingDate) {
+    public static MeterReading moveIn(UUID meterId, UUID contractId, long value, LocalDate readingDate,
+            UUID handoverId) {
         MeterReading reading = new MeterReading();
         reading.id = UUID.randomUUID();
         reading.meterId = meterId;
@@ -87,7 +92,28 @@ public class MeterReading extends Auditable {
         reading.contractId = contractId;
         reading.value = value;
         reading.readingDate = readingDate;
+        reading.handoverId = handoverId;
         return reading;
+    }
+
+    /** Lần đọc trả phòng do biên bản {@code handoverId} ghi; chỉ số đặt bằng {@link #record}. */
+    public static MeterReading moveOut(UUID meterId, UUID contractId, UUID handoverId) {
+        MeterReading reading = new MeterReading();
+        reading.id = UUID.randomUUID();
+        reading.meterId = meterId;
+        reading.kind = ReadingKind.MOVE_OUT;
+        reading.contractId = contractId;
+        reading.handoverId = handoverId;
+        return reading;
+    }
+
+    /** Ghi nhận biên bản đã nhập lần đọc này; trả {@code true} nếu có thay đổi. */
+    public boolean linkHandover(UUID newHandoverId) {
+        if (newHandoverId == null || newHandoverId.equals(handoverId)) {
+            return false;
+        }
+        handoverId = newHandoverId;
+        return true;
     }
 
     /** Lần đọc mới của kỳ {@code periodId} cho hợp đồng đang ở phòng; chỉ số đặt bằng {@link #record}. */
@@ -187,5 +213,6 @@ public class MeterReading extends Auditable {
     public String getAnomalyConfirmedBy() { return anomalyConfirmedBy; }
     public Instant getAnomalyConfirmedAt() { return anomalyConfirmedAt; }
     public UUID getPhotoFileId() { return photoFileId; }
+    public UUID getHandoverId() { return handoverId; }
     public Long getVersion() { return version; }
 }

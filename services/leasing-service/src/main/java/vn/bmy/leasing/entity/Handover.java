@@ -71,6 +71,10 @@ public class Handover extends Auditable {
     @Column(name = "items_revision", nullable = false)
     private int itemsRevision;
 
+    /** Như {@link #itemsRevision}, cho bộ chỉ số đồng hồ (lưu ở {@code meter_reading}). */
+    @Column(name = "readings_revision", nullable = false)
+    private int readingsRevision;
+
     @Version
     private Long version;
 
@@ -116,10 +120,28 @@ public class Handover extends Auditable {
         return true;
     }
 
-    /** Khóa với ghi chú (đã kiểm không trống); chữ ký là cách khóa khác (việc 4). */
+    /** Bộ chỉ số đồng hồ của biên bản vừa đổi: tăng phiên bản đúng một lần. */
+    public void readingsChanged() {
+        this.readingsRevision++;
+    }
+
+    /** Chữ ký vừa tải xong thành chữ ký của biên bản (thay chữ ký cũ nếu có). */
+    public void signWith(UUID fileId) {
+        this.signatureFileId = fileId;
+    }
+
+    /** Bỏ chữ ký (xóa tệp chữ ký khi biên bản còn nháp). */
+    public void clearSignature() {
+        this.signatureFileId = null;
+    }
+
+    /**
+     * Khóa. Phải có chữ ký hoặc ghi chú không trống (người gọi đã kiểm; {@code handover_lock_ck} giữ lần cuối); ghi
+     * chú trống thì không lưu.
+     */
     public void lock(String lockNote, Instant at, String by) {
         this.status = HandoverStatus.LOCKED;
-        this.lockNote = lockNote.strip();
+        this.lockNote = lockNote == null || lockNote.isBlank() ? null : lockNote.strip();
         this.lockedAt = at;
         this.lockedBy = by;
     }

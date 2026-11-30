@@ -78,6 +78,10 @@ public class Receivable extends Auditable {
     @Column(name = "issued_calc_no", insertable = false, updatable = false)
     private Integer issuedCalcNo;
 
+    /** {@code aggregateVersion} của sự kiện hóa đơn đã ghi gần nhất (xếp các sự kiện cùng calcNo); JPA không ghi. */
+    @Column(name = "invoice_version", insertable = false, updatable = false)
+    private Long invoiceVersion;
+
     @OneToMany(mappedBy = "receivable", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position")
     private List<ReceivableLine> lines = new ArrayList<>();

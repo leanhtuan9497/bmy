@@ -84,22 +84,69 @@ class FinanceInvoiceListenerTest extends IntegrationTestBase {
 
     @Test
     void olderCalcNoIsIgnored() {
-        sender.send(invoice(receivable, 3, "ISSUED"));
+        jdbc.update("update receivable set calc_no = 3 where id = ?", receivable);
+        sender.send(invoice(receivable, 3, 2, "ISSUED"));
         await().atMost(WAIT).until(() -> "ISSUED".equals(status(receivable)));
-        sender.send(invoice(receivable, 2, "VOIDED"));
+        sender.send(invoice(receivable, 2, 9, "VOIDED")); // calcNo cũ hơn: bỏ dù aggregateVersion lớn hơn
         awaitDrained();
         assertThat(status(receivable)).isEqualTo("ISSUED");
         assertThat(issuedCalcNo(receivable)).isEqualTo(3);
     }
 
     @Test
-    void voidedAfterIssuedSameCalcNo() {
-        sender.send(invoice(receivable, 2, "ISSUED"));
+    void higherAggregateVersionSameCalcNoOverwrites() {
+        jdbc.update("update receivable set calc_no = 2 where id = ?", receivable);
+        sender.send(invoice(receivable, 2, 2, "ISSUED"));
         await().atMost(WAIT).until(() -> "ISSUED".equals(status(receivable)));
-        sender.send(invoice(receivable, 2, "VOIDED"));
+        sender.send(invoice(receivable, 2, 3, "VOIDED"));
         await().atMost(WAIT).until(() -> "VOIDED".equals(status(receivable)));
         assertThat(issuedCalcNo(receivable)).isEqualTo(2);
+        assertThat(invoiceVersion(receivable)).isEqualTo(3);
         assertThat(receivables.findById(receivable).orElseThrow().isIssued()).isFalse();
+    }
+
+    @Test
+    void lateDraftAfterIssuedForSameCalcNoIsIgnored() {
+        sender.send(invoice(receivable, 1, 2, "ISSUED"));
+        await().atMost(WAIT).until(() -> "ISSUED".equals(status(receivable)));
+        sender.send(invoice(receivable, 1, 1, "DRAFT"));
+        awaitDrained();
+        assertThat(status(receivable)).isEqualTo("ISSUED");
+        assertThat(receivables.findById(receivable).orElseThrow().isIssued()).isTrue();
+    }
+
+    @Test
+    void voidedThenLateIssuedSameCalcNoStaysVoided() {
+        sender.send(invoice(receivable, 1, 3, "VOIDED"));
+        await().atMost(WAIT).until(() -> "VOIDED".equals(status(receivable)));
+        sender.send(invoice(receivable, 1, 2, "ISSUED"));
+        awaitDrained();
+        assertThat(status(receivable)).isEqualTo("VOIDED");
+        assertThat(receivables.findById(receivable).orElseThrow().isIssued()).isFalse();
+    }
+
+    @Test
+    void newerCalcNoWinsRegardlessOfAggregateVersion() {
+        jdbc.update("update receivable set calc_no = 2 where id = ?", receivable);
+        sender.send(invoice(receivable, 1, 50, "ISSUED"));
+        await().atMost(WAIT).until(() -> "ISSUED".equals(status(receivable)));
+        sender.send(invoice(receivable, 2, 1, "DRAFT"));
+        await().atMost(WAIT).until(() -> "DRAFT".equals(status(receivable)));
+        assertThat(issuedCalcNo(receivable)).isEqualTo(2);
+        assertThat(invoiceVersion(receivable)).isEqualTo(1);
+    }
+
+    @Test
+    void eventForCalcNoAboveCurrentIsIgnoredWithWarn(CapturedOutput output) {
+        sender.send(invoice(receivable, 3, 1, "ISSUED")); // bản tính mới ở calcNo 1
+        awaitDrained();
+        assertThat(status(receivable)).isNull();
+        assertThat(messageCount(DLQ)).isZero();
+        assertThat(output.getAll()).contains("calcNo 3 lớn hơn calcNo hiện hành của khoản phải thu " + receivable);
+        // Sự kiện đúng của calcNo hiện hành vẫn được áp.
+        sender.send(invoice(receivable, 1, 2, "ISSUED"));
+        await().atMost(WAIT).until(() -> "ISSUED".equals(status(receivable)));
+        assertThat(issuedCalcNo(receivable)).isEqualTo(1);
     }
 
     @Test
@@ -148,9 +195,15 @@ class FinanceInvoiceListenerTest extends IntegrationTestBase {
         assertThat(issuedCalcNo(receivable)).isNull();
     }
 
+    /** aggregateVersion của hóa đơn (bộ đếm riêng của Tài chính, không liên quan calcNo): mặc định 7. */
     private EventEnvelope<InvoiceUpserted> invoice(UUID receivableId, int calcNo, String status) {
+        return invoice(receivableId, calcNo, 7, status);
+    }
+
+    private EventEnvelope<InvoiceUpserted> invoice(UUID receivableId, int calcNo, long aggregateVersion,
+            String status) {
         UUID invoiceId = UUID.randomUUID();
-        return sender.envelope(RoutingKeys.INVOICE_UPSERTED, invoiceId, calcNo,
+        return sender.envelope(RoutingKeys.INVOICE_UPSERTED, invoiceId, aggregateVersion,
                 new InvoiceUpserted(invoiceId, receivableId, calcNo, status));
     }
 
@@ -178,6 +231,10 @@ class FinanceInvoiceListenerTest extends IntegrationTestBase {
 
     private Integer issuedCalcNo(UUID id) {
         return jdbc.queryForObject("select issued_calc_no from receivable where id = ?", Integer.class, id);
+    }
+
+    private Long invoiceVersion(UUID id) {
+        return jdbc.queryForObject("select invoice_version from receivable where id = ?", Long.class, id);
     }
 
     private long messageCount(String queueName) {

@@ -1,6 +1,7 @@
 package vn.bmy.leasing.listener;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -64,18 +65,26 @@ public class FinanceInvoiceListener {
     private Consumer<Message> handler(TypeReference<EventEnvelope<InvoiceUpserted>> type) {
         return message -> {
             EventEnvelope<InvoiceUpserted> event = read(message, type);
-            consumer.runOnce(event.eventId(), MessagingConfig.FINANCE_INVOICE_QUEUE, () -> apply(event.payload()));
+            consumer.runOnce(event.eventId(), MessagingConfig.FINANCE_INVOICE_QUEUE, () -> apply(event));
         };
     }
 
-    /** @return luôn true: tin đã xử lý (kể cả khi bỏ qua vì cũ hoặc không có khoản phải thu) */
-    private boolean apply(InvoiceUpserted invoice) {
-        int written = receivables.recordInvoiceStatus(invoice.receivableId(), invoice.calcNo(), invoice.status());
-        if (written == 0 && !receivables.existsById(invoice.receivableId())) {
+    /** Tin cũ, calcNo vượt hiện hành hoặc khoản phải thu lạ: bỏ qua (không phải lỗi, không thử lại). */
+    private void apply(EventEnvelope<InvoiceUpserted> event) {
+        InvoiceUpserted invoice = event.payload();
+        int written = receivables.recordInvoiceStatus(invoice.receivableId(), invoice.calcNo(),
+                event.aggregateVersion(), invoice.status());
+        if (written > 0) {
+            return;
+        }
+        Optional<Integer> current = receivables.currentCalcNo(invoice.receivableId());
+        if (current.isEmpty()) {
             log.warn("Bỏ qua trạng thái hóa đơn {}: không có khoản phải thu {}", invoice.invoiceId(),
                     invoice.receivableId());
+        } else if (invoice.calcNo() > current.get()) {
+            log.warn("Bỏ qua trạng thái hóa đơn {}: calcNo {} lớn hơn calcNo hiện hành của khoản phải thu {}",
+                    invoice.invoiceId(), invoice.calcNo(), invoice.receivableId());
         }
-        return true;
     }
 
     private static String readType(Message message) {

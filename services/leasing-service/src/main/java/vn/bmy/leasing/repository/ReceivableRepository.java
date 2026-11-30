@@ -17,16 +17,25 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
 
     /**
      * Ghi trạng thái hóa đơn Tài chính báo bằng một câu lệnh có điều kiện, không nạp rồi lưu thực thể (một lần tính lại
-     * đang chạy có thể ghi dòng này). Chỉ ghi khi {@code calcNo} không nhỏ hơn số đang lưu: số cũ không đè số mới, số
-     * bằng nhau thì ghi đè (ISSUED rồi VOIDED).
+     * đang chạy có thể ghi dòng này). Chỉ ghi khi {@code calcNo} không vượt {@code calc_no} hiện hành và cặp
+     * ({@code calcNo}, {@code aggregateVersion}) không nhỏ hơn cặp đang lưu, so theo thứ tự từ điển (Q-37, R4): số cũ
+     * không đè số mới; cùng {@code calcNo} thì phiên bản hóa đơn cao hơn thắng; trùng cả hai thì ghi lại cùng giá trị.
      *
-     * @return số dòng đã ghi; 0 nếu không có khoản phải thu đó hoặc sự kiện cũ hơn
+     * @return số dòng đã ghi; 0 nếu không có khoản phải thu đó, {@code calcNo} vượt hiện hành hoặc sự kiện cũ hơn
      */
     @Modifying
     @Query(value = """
-            update receivable set invoice_status = :status, issued_calc_no = :calcNo
-            where id = :id and (issued_calc_no is null or issued_calc_no <= :calcNo)""", nativeQuery = true)
-    int recordInvoiceStatus(@Param("id") UUID id, @Param("calcNo") int calcNo, @Param("status") String status);
+            update receivable
+               set invoice_status = :status, issued_calc_no = :calcNo, invoice_version = :version
+             where id = :id and :calcNo <= calc_no
+               and (issued_calc_no is null or (:calcNo, :version) >= (issued_calc_no, invoice_version))""",
+            nativeQuery = true)
+    int recordInvoiceStatus(@Param("id") UUID id, @Param("calcNo") int calcNo, @Param("version") long version,
+            @Param("status") String status);
+
+    /** {@code calc_no} hiện hành của khoản phải thu; rỗng nếu không có. */
+    @Query(value = "select calc_no from receivable where id = :id", nativeQuery = true)
+    Optional<Integer> currentCalcNo(@Param("id") UUID id);
 
     /** Bản tính loại {@code kind} không có kỳ (hóa đơn đầu, quyết toán) của hợp đồng; tối đa một (Q-06). */
     Optional<Receivable> findByContractIdAndKindAndPeriodIdIsNull(UUID contractId, ReceivableKind kind);

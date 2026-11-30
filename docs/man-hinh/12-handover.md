@@ -54,6 +54,14 @@ Vào ngày khách ra, người vận hành đối chiếu từng hạng mục v�
 - Các khoản bồi thường ở quyết toán là nhập tay (mục 8.5, bước 3); màn phác điền sẵn chúng từ cột khấu trừ của biên bản (đề xuất).
 - Biên bản là của Cho thuê; số tiền chỉ thành công nợ khi quyết toán được chốt và Tài chính tạo hóa đơn cuối (mục 8.5, bước 4 và 5).
 
+## Những gì API biên bản đã quyết (kế hoạch 2d, việc 3; xem `docs/dich-vu/leasing-service.md`, "Biên bản bàn giao")
+
+- Biên bản trả phòng chỉ lập khi hợp đồng đã báo trả phòng (`NOTICE_GIVEN`); mỗi hợp đồng một biên bản trả phòng chính. Hạng mục chép từ biên bản nhận phòng **đã khóa** của hợp đồng (khu vực, tên, số lượng, tình trạng), không có thì từ đồ đạc của phòng; sau đó người vận hành sửa tình trạng lúc trả.
+- Bảng so sánh là `GET /v1/contracts/{id}/handovers/compare`: ghép hạng mục theo (khu vực, tên) không phân biệt hoa thường; mỗi dòng có tình trạng lúc nhận, lúc trả, `changed` và loại hạng mục chỉ có ở một bên. Chỉ có biên bản nhận phòng thì so sánh một phía; hợp đồng không có biên bản nhận phòng (hợp đồng cũ) thì cột "Lúc nhận" trống, chỉ có hạng mục chép từ phòng (khớp "Trạng thái lỗi và trống").
+- Cột "Đánh giá" và "Khấu trừ" của màn phác **chưa có** trong API biên bản; nơi nhập bồi thường vẫn là điểm còn mở bên dưới.
+- Khách không chịu ký: khóa bằng ghi chú "khách không ký" (Q-48) thay cho chữ ký; đó là lối đi cho trường hợp ở mục Điểm còn mở. Sửa sai sau khi khóa bằng phụ lục.
+- Ảnh, chữ ký, chỉ số cuối: chưa có ở API (việc 4).
+
 ## Trạng thái lỗi và trống
 
 - Hợp đồng không có biên bản nhận phòng (ví dụ hợp đồng nhập từ trước khi có hệ thống): cột "Lúc nhận" ghi "không có biên bản nhận phòng"; người vận hành vẫn ghi tình trạng lúc trả (đề xuất).

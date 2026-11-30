@@ -49,9 +49,17 @@ Ghi lại tình trạng phòng lúc giao cho khách: đồ đạc và ảnh theo
 - Lập biên bản nhận phòng là bước 4 của luồng khách mới, sau khi hợp đồng có hiệu lực (mục 8.1).
 - Ảnh lưu trong kho tệp của Cho thuê, được sao lưu cùng database (mục 6.8).
 
+## Những gì API biên bản đã quyết (kế hoạch 2d, việc 3; xem `docs/dich-vu/leasing-service.md`, "Biên bản bàn giao")
+
+- Biên bản lưu phẳng theo **hạng mục** (khu vực, tên, số lượng, tình trạng, ghi chú), không theo "khu vực một dòng gộp": khu vực chỉ là một nhãn của hạng mục, để so sánh được với biên bản trả phòng theo từng hạng mục. Hạng mục chép từ bản sao đồ đạc của phòng lúc lập; khu vực lúc đó trống, người vận hành điền khi sửa.
+- Lập được khi hợp đồng đang có hiệu lực hoặc đã báo trả (không đòi hóa đơn đầu đã thu đủ, Q-13). Mỗi hợp đồng một biên bản nhận phòng chính; lập lần hai bị từ chối.
+- Chưa ký: sửa được cả danh sách. "Khóa": hiện chỉ có đường khóa bằng ghi chú ("khách không ký"); khóa bằng chữ ký đã tải thêm ở việc sau của kế hoạch 2d. Đã khóa thì chỉ đọc; sửa sai bằng **phụ lục** (biên bản nháp mới gắn vào biên bản chính, không chép hạng mục, sửa và khóa như biên bản thường), không mở khóa. Điều này chốt "sửa sai sau khi đã ký" ở mục Điểm còn mở bên dưới theo hướng đề xuất.
+- Ngày lập mặc định hôm nay, không được ở tương lai.
+- Ảnh theo khu vực, chữ ký, chỉ số đầu, vật giao khách: chưa có ở API (việc 4 và sau).
+
 ## Trạng thái lỗi và trống
 
-- Phòng chưa có danh mục đồ đạc: biên bản mở với các khu vực trống, người dùng tự thêm hạng mục (đề xuất).
+- Phòng chưa có danh mục đồ đạc: biên bản mở với danh sách hạng mục rỗng, người dùng tự thêm hạng mục (đã làm ở API).
 - Thiếu ảnh ở một khu vực: nhãn "Thiếu ảnh" màu lỗi ở khu vực đó và câu nhắc ở khối chữ ký (đã vẽ).
 - Chỉ số trống hoặc không phải số: báo dưới ô nhập; không cho ký.
 - Tải ảnh lỗi do mạng chậm: giữ ảnh ở máy, hiện "chưa tải lên" và tự thử lại (đề xuất; mục 9 yêu cầu dùng được khi mạng chậm).

@@ -1,8 +1,13 @@
 package vn.bmy.leasing.repository;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import tools.jackson.databind.JsonNode;
 import vn.bmy.common.security.CurrentUser;
 import vn.bmy.events.EventJson;
 import vn.bmy.events.property.UnitItemsReplaced;
@@ -14,6 +19,22 @@ public class UnitItemsCopyRepository {
 
     public UnitItemsCopyRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** Đồ đạc của phòng theo bản sao đang giữ; rỗng nếu phòng chưa có bản sao đồ đạc. */
+    public List<UnitItemsReplaced.Item> find(UUID unitId) {
+        List<String> rows = jdbc.queryForList("select items::text from unit_items_copy where unit_id = ?",
+                String.class, unitId);
+        List<UnitItemsReplaced.Item> items = new ArrayList<>();
+        if (rows.isEmpty()) {
+            return items;
+        }
+        for (JsonNode node : EventJson.mapper().readTree(rows.get(0))) {
+            JsonNode condition = node.get("condition");
+            items.add(new UnitItemsReplaced.Item(node.get("name").asString(), node.get("quantity").asInt(),
+                    condition == null || condition.isNull() ? null : condition.asString()));
+        }
+        return items;
     }
 
     /**

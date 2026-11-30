@@ -109,6 +109,10 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
     @Query("select r.periodId as periodId, r.contractId as contractId from MeterReading r where r.id = :id")
     Optional<ReadingRef> findRef(@Param("id") UUID id);
 
+    /** Ảnh hiện tại của lần đọc, đọc giá trị (không nạp thực thể); rỗng khi không có lần đọc hoặc chưa có ảnh. */
+    @Query("select r.photoFileId from MeterReading r where r.id = :id and r.photoFileId is not null")
+    Optional<UUID> findPhotoFileId(@Param("id") UUID id);
+
     /** Tải và khóa dòng lần đọc ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from MeterReading r where r.id = :id")

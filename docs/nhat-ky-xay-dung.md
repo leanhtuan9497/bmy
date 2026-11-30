@@ -1043,6 +1043,14 @@ Gom từ sổ theo dõi của người điều phối (từng việc và các ph
 **Cách chạy và kiểm:** test viết trước. Đỏ: `moveInReadingsAreAllowedWhenNoticeGiven` (409 thay vì 200) và `concurrentCheckOutReadingsNeverFailWith5xx` (vòng 0: có trả về 5xx); `signatureReplaceRacingWithDeleteOfPreviousNeverDeadlocks` xanh sẵn ở mã cũ (cuộc đua không tái hiện chắc chắn trong 15 vòng), giữ làm test hồi quy. Xanh sau sửa: `./mvnw -B -pl services/leasing-service -am clean verify` 443 test.
 **Còn treo:** không.
 
+## Kế hoạch 2d, việc 4, vòng sửa 2 (2026-11-30)
+**Đã làm:**
+- Sau R4, mốc nhận phòng sửa được khi hợp đồng đã báo trả, có thể vượt chỉ số trả phòng (lượng dùng âm ở quyết toán). `MeterService.requireMoveInFitsMoveOut`: khi đồng hồ có lần đọc `MOVE_OUT` và chưa có lần đọc kỳ nào, mốc mới lớn hơn chỉ số trả phòng (hoặc chỉ số cuối đồng hồ cũ khi thay đồng hồ) bị 400 `READING_DECREASED`; bỏ mốc bị 409 `MOVE_IN_READING_IN_USE`. Có lần đọc kỳ thì `refreshAfterMoveIn` giữ quy tắc sẵn có (cùng mã). Cả đường hợp đồng và đường biên bản nhận phòng.
+- Chết khóa ảnh đồng hồ (có từ trước): `DELETE` ảnh khóa tệp rồi lần đọc (qua khóa ngoại), còn thay bộ lần đọc xóa lần đọc rồi mới khóa tệp, và `linkMeterPhoto` khóa lần đọc rồi tệp cũ. Nay luôn tệp trước, lần đọc sau: `FileService.lockForRemoval` (trước khi xóa lần đọc, ở `replaceMoveIn` và `replaceMoveOutOfHandover`), `linkMeterPhoto` khóa tệp cũ (đọc bằng `MeterReadingRepository.findPhotoFileId`) trước dòng lần đọc. `ReadingService` không đụng tệp nên không cần sửa.
+- Tài liệu: `leasing-service.md` (thứ tự khóa ảnh đồng hồ, quy tắc mốc, test và tổng 463, đoạn "Test việc 4"), Javadoc `MeterService` nói hợp đồng `ACTIVE` hoặc `NOTICE_GIVEN`.
+**Cách chạy và kiểm:** test viết trước. Đỏ: `HandoverReadingsApiTest.moveInAboveMoveOutIsRejected` (200 thay vì 400) và `moveInIsComparedWithOldFinalValueOfReplacedMoveOut` (200 thay vì 400); `MeterPhotoLockOrderApiTest` (2) lỗi `could not obtain lock on row in relation "meter_reading"` (yêu cầu đã giữ dòng lần đọc khi còn chờ tệp). Test thứ tự khóa là xác định, không dựa vào cuộc đua: giữ khóa tệp ở kết nối riêng, yêu cầu chờ ở tệp, dòng lần đọc phải khóa được bằng `nowait`. Xanh: `./mvnw -B -pl services/leasing-service -am clean verify` 463 test.
+**Còn treo:** `replaceMoveOutOfHandover` dùng chung mã khóa với `replaceMoveIn` nhưng chưa có test thứ tự khóa riêng.
+
 ## Kế hoạch 2d, việc 2, vòng sửa 1 (2026-11-30)
 **Đã làm:**
 - `PropertyCopyRepository.findActiveWithActiveContracts` lấy cả hợp đồng `NOTICE_GIVEN`: cơ sở chỉ còn hợp đồng đã báo trả vẫn được việc định kỳ mở kỳ (Q-10, Q-22, Q-23).

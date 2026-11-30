@@ -154,7 +154,7 @@ public class MeterService {
      * hoặc sửa, đồng hồ đang dùng không có thì bỏ lần đọc (cùng ảnh của nó). Lần đọc nhận phòng của đồng hồ đã ngừng
      * không bị bỏ và không cần gửi; gửi thì phải đúng như đang lưu (không đổi gì), khác đi: 400
      * {@code METER_NOT_IN_UNIT}. Nội dung đúng như đang lưu thì không ghi gì. Khóa dòng hợp đồng như mọi thao tác sửa
-     * hợp đồng, rồi so phiên bản (409 {@code CONCURRENT_UPDATE}); hợp đồng không {@code ACTIVE}: 409
+     * hợp đồng, rồi so phiên bản (409 {@code CONCURRENT_UPDATE}); hợp đồng không {@code ACTIVE} hay {@code NOTICE_GIVEN} (R4): 409
      * {@code CONTRACT_NOT_ACTIVE}. Rồi khóa cơ sở và các bản tính (việc 10). Đồng hồ phải có (404), thuộc phòng của
      * hợp đồng (400 {@code METER_NOT_IN_UNIT}); ngày đọc từ 7 ngày trước ngày bắt đầu đến hôm nay (400
      * {@code VALIDATION_FAILED}). Lần đọc nhận phòng là mốc của lần đọc kỳ đầu tiên trên đồng hồ đó, nên nếu bản tính
@@ -175,7 +175,7 @@ public class MeterService {
 
     /**
      * Bộ lần đọc nhận phòng do biên bản nhận phòng {@code handoverId} ghi (ngày đọc là ngày lập biên bản): đúng đường
-     * và quy tắc của {@link #replaceMoveIn(UUID, MoveInReadingsRequest)} (cùng kiểm hợp đồng {@code ACTIVE}, ngày đọc,
+     * và quy tắc của {@link #replaceMoveIn(UUID, MoveInReadingsRequest)} (cùng kiểm hợp đồng {@code ACTIVE} hay {@code NOTICE_GIVEN}, ngày đọc,
      * đồng hồ, cổng "đã phát hành", tính lại), chỉ khác là không so phiên bản hợp đồng (phiên bản biên bản đã được
      * kiểm) và ghi {@code handover_id} lên các lần đọc. Trả {@code true} nếu có ghi gì.
      */
@@ -240,13 +240,19 @@ public class MeterService {
                 .map(YearMonth::parse).toList();
         recalculation.lockForPeriodData(contract, firstMonths);
 
-        List<UUID> orphanPhotos = new ArrayList<>();
-        for (MeterReading reading : removed) {
-            readings.delete(reading);
-            if (reading.getPhotoFileId() != null) {
-                orphanPhotos.add(reading.getPhotoFileId());
+        // Lần đọc nhận phòng không được vượt lần đọc sau nó (lần đọc trả phòng khi chưa có kỳ nào), cũng không được bỏ
+        // khi lần đọc trả phòng còn dựa vào nó. Đã có lần đọc kỳ thì refreshAfterMoveIn (dưới) giữ quy tắc đó.
+        for (MoveInReadingsRequest.Item item : wanted.values()) {
+            if (touched.contains(item.meterId())) {
+                requireMoveInFitsMoveOut(contractId, item.meterId(), item.value().longValueExact());
             }
         }
+        removed.forEach(r -> requireMoveInFitsMoveOut(contractId, r.getMeterId(), null));
+
+        List<UUID> orphanPhotos = removedPhotos(removed);
+        // Thứ tự khóa là tệp rồi lần đọc: khóa ảnh của các lần đọc sắp bỏ trước khi xóa chúng.
+        files.lockForRemoval(orphanPhotos);
+        removed.forEach(readings::delete);
         for (MoveInReadingsRequest.Item item : wanted.values()) {
             MeterReading reading = existing.get(item.meterId());
             long value = item.value().longValueExact();
@@ -266,6 +272,32 @@ public class MeterService {
         // Bản ghi lần đọc đã xóa (khóa ngoại ảnh không còn vướng), giờ mới xóa ảnh của nó.
         orphanPhotos.forEach(files::deleteQuietly);
         return new MoveInOutcome(contract, true);
+    }
+
+    private static List<UUID> removedPhotos(List<MeterReading> removed) {
+        return removed.stream().map(MeterReading::getPhotoFileId).filter(java.util.Objects::nonNull).toList();
+    }
+
+    /**
+     * Mốc nhận phòng mới ({@code newValue}; null là bỏ lần đọc) so với lần đọc trả phòng của hợp đồng trên đồng hồ đó,
+     * khi chưa có lần đọc kỳ nào ở giữa (có thì {@code ReadingService.refreshAfterMoveIn} giữ quy tắc). Chỉ số cao hơn
+     * chỉ số lúc trả (với lần đọc trả phòng có thay đồng hồ: chỉ số cuối của đồng hồ cũ): 400 {@code READING_DECREASED};
+     * bỏ mốc mà lần đọc trả phòng còn: 409 {@code MOVE_IN_READING_IN_USE}.
+     */
+    private void requireMoveInFitsMoveOut(UUID contractId, UUID meterId, Long newValue) {
+        Optional<MeterReading> moveOut = moveOutReading(contractId, meterId);
+        if (moveOut.isEmpty() || !readings.findLatestPeriodReading(contractId, meterId, Limit.of(1)).isEmpty()) {
+            return;
+        }
+        if (newValue == null) {
+            throw new DomainException(HttpStatus.CONFLICT, "MOVE_IN_READING_IN_USE",
+                    "Đồng hồ này đã có chỉ số trả phòng, lần đọc nhận phòng là mốc của nó; không bỏ được.");
+        }
+        long ceiling = moveOut.get().isReplaced() ? moveOut.get().getOldFinalValue() : moveOut.get().getValue();
+        if (newValue > ceiling) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "READING_DECREASED", "Chỉ số nhận phòng (" + newValue
+                    + ") lớn hơn chỉ số trả phòng của đồng hồ này (" + ceiling + "). Sửa chỉ số trả phòng trước.");
+        }
     }
 
     private MoveInReadingsResponse response(Contract contract) {
@@ -410,13 +442,9 @@ public class MeterService {
         List<MeterReading> removed = existing.values().stream().filter(r -> !wanted.containsKey(r.getMeterId()))
                 .filter(r -> existingMeters.get(r.getMeterId()).isActive()).toList();
         boolean changed = !removed.isEmpty();
-        List<UUID> orphanPhotos = new ArrayList<>();
-        for (MeterReading reading : removed) {
-            readings.delete(reading);
-            if (reading.getPhotoFileId() != null) {
-                orphanPhotos.add(reading.getPhotoFileId());
-            }
-        }
+        List<UUID> orphanPhotos = removedPhotos(removed);
+        files.lockForRemoval(orphanPhotos);   // tệp rồi lần đọc, như ở replaceMoveIn
+        removed.forEach(readings::delete);
         for (HandoverReadingsRequest.Item item : wanted.values()) {
             Long[] parts = replacement.get(item.meterId());
             MeterReading reading = existing.get(item.meterId());

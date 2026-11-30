@@ -333,6 +333,68 @@ class HandoverReadingsApiTest extends IntegrationTestBase {
                 handover)).isEqualTo(2);
     }
 
+    private ResultActions putContractMoveIn(UUID contract, String... items) throws Exception {
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        return mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[" + String.join(",", items) + "],\"version\":" + version + "}"));
+    }
+
+    private static String moveInItem(UUID meter, long value) {
+        return "{\"meterId\":\"" + meter + "\",\"value\":" + value + ",\"readingDate\":\"2026-11-01\"}";
+    }
+
+    @Test void moveInAboveMoveOutIsRejected() throws Exception {
+        UUID unit = data.unit(property, "P.202");
+        UUID electricity = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.activeContract(unit, tenant(), "2026-11-01");
+        data.moveIn(contract, electricity, 1000, "2026-11-01");
+        giveNotice(contract, "2026-11-30");
+        String checkOut = createHandover(contract, "CHECK_OUT", "2026-11-30");
+        putReadings(checkOut, version(checkOut), item(electricity, 1500)).andExpect(status().isOk());
+        String checkIn = createHandover(contract, "CHECK_IN", "2026-11-01");
+
+        // Đường hợp đồng và đường biên bản nhận phòng: cùng quy tắc, cùng mã lỗi.
+        putContractMoveIn(contract, moveInItem(electricity, 1501))
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("READING_DECREASED"));
+        putReadings(checkIn, version(checkIn), item(electricity, 1501))
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("READING_DECREASED"));
+        assertThat(jdbc.queryForObject("select value from meter_reading where kind = 'MOVE_IN'", Long.class))
+                .isEqualTo(1000L);
+        // Bằng thì được; nhỏ hơn thì được.
+        putContractMoveIn(contract, moveInItem(electricity, 1500)).andExpect(status().isOk());
+        putReadings(checkIn, version(checkIn), item(electricity, 900)).andExpect(status().isOk());
+
+        // Bỏ lần đọc nhận phòng khi đã có lần đọc trả phòng: từ chối (lần đọc trả phòng mất mốc).
+        putContractMoveIn(contract)
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MOVE_IN_READING_IN_USE"));
+        putReadings(checkIn, version(checkIn))
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MOVE_IN_READING_IN_USE"));
+        assertThat(data.count("select count(*) from meter_reading where kind = 'MOVE_IN'")).isEqualTo(1);
+    }
+
+    /** Lần đọc trả phòng có thay đồng hồ: so chỉ số cuối của đồng hồ cũ với mốc nhận phòng. */
+    @Test void moveInIsComparedWithOldFinalValueOfReplacedMoveOut() throws Exception {
+        UUID unit = data.unit(property, "P.202");
+        UUID electricity = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.activeContract(unit, tenant(), "2026-11-01");
+        data.moveIn(contract, electricity, 1000, "2026-11-01");
+        giveNotice(contract, "2026-11-30");
+        String checkOut = createHandover(contract, "CHECK_OUT", "2026-11-30");
+        putReadings(checkOut, version(checkOut), replacedItem(electricity, 20, 1500, 10)).andExpect(status().isOk());
+
+        putContractMoveIn(contract, moveInItem(electricity, 1501))
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("READING_DECREASED"));
+        putContractMoveIn(contract, moveInItem(electricity, 1500)).andExpect(status().isOk());
+    }
+
+    /** Đã có lần đọc kỳ thì quy tắc sẵn có (mốc không vượt lần đọc kỳ đầu) vẫn giữ, cùng mã lỗi. */
+    @Test void moveInAbovePeriodReadingStaysRejected() throws Exception {
+        P201 p = p201();
+        putContractMoveIn(p.contract(), moveInItem(p.electricity(), 5441), moveInItem(p.water(), 300))
+           .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("READING_DECREASED"));
+    }
+
     /** Gửi đúp cùng lúc: không có 5xx, chỉ còn một bộ lần đọc trả phòng. */
     @Test void concurrentCheckOutReadingsNeverFailWith5xx() throws Exception {
         P201 p = p201();

@@ -185,6 +185,10 @@ public class FileService {
      * không còn: 404 {@code READING_NOT_FOUND}, tệp vẫn {@code PENDING} cho lượt dọn.
      */
     private void linkMeterPhoto(StoredFile file) {
+        // Thứ tự khóa: tệp mới, tệp cũ, rồi lần đọc (như DELETE tệp cũ: tệp rồi lần đọc qua khóa ngoại). Ảnh cũ đọc
+        // bằng truy vấn giá trị (không nạp lần đọc) để khóa nó trước khi khóa dòng lần đọc.
+        meterReadings.findPhotoFileId(file.getOwnerId()).filter(id -> !id.equals(file.getId()))
+                .ifPresent(repository::findForUpdate);
         MeterReading reading = meterReadings.findForUpdate(file.getOwnerId()).orElseThrow(FileService::readingNotFound);
         UUID previous = reading.getPhotoFileId();
         reading.attachPhoto(file.getId());
@@ -253,6 +257,15 @@ public class FileService {
      * Xóa ảnh của một lần đọc sắp bị bỏ (không kiểm quyền: do nghiệp vụ gọi, không phải người dùng chọn tệp). Không có
      * bản ghi thì không làm gì.
      */
+    /**
+     * Khóa dòng các tệp (theo mã, thứ tự cố định) trước khi xóa các lần đọc giữ chúng: thứ tự khóa là tệp rồi lần đọc,
+     * như {@code DELETE /v1/files/{id}} (xóa tệp làm khóa ngoại cập nhật dòng lần đọc). Tệp không còn thì bỏ qua.
+     */
+    @Transactional
+    public void lockForRemoval(Collection<UUID> fileIds) {
+        fileIds.stream().sorted().forEach(repository::findForUpdate);
+    }
+
     @Transactional
     public void deleteQuietly(UUID fileId) {
         repository.findForUpdate(fileId).ifPresent(this::remove);

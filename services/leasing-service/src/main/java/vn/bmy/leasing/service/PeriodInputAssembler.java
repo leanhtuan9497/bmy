@@ -24,7 +24,9 @@ import vn.bmy.leasing.entity.FeeRate;
 import vn.bmy.leasing.entity.Meter;
 import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.MeterType;
+import vn.bmy.leasing.entity.PaymentSchedule;
 import vn.bmy.leasing.entity.PropertySettings;
+import vn.bmy.leasing.entity.Receivable;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.FeeItemRepository;
@@ -39,8 +41,9 @@ import vn.bmy.leasing.service.PeriodInput.MeterUsage;
 import vn.bmy.leasing.service.PeriodInput.OneOff;
 
 /**
- * Gom đầu vào của {@link PeriodCalculator} từ database cho một hợp đồng và một kỳ (chốt kỳ; tính lại ở việc 10). Chạy
- * trong giao dịch của người gọi, không ghi gì.
+ * Gom đầu vào của {@link PeriodCalculator} từ database cho một hợp đồng và một kỳ: bản tính mới khi chốt kỳ
+ * ({@link #assemble}) hoặc tính lại một bản tính đã có ({@link #assembleAsOf}, việc 10). Chạy trong giao dịch của người
+ * gọi, không ghi gì.
  *
  * <ul>
  *   <li>T: {@code period_to} lớn nhất của dòng {@code RENT}; con trỏ phí: {@code contract_billing_state}.</li>
@@ -87,14 +90,40 @@ public class PeriodInputAssembler {
         this.readingService = readingService;
     }
 
+    /** Đầu vào cho bản tính mới của kỳ {@code period} (chốt kỳ): lịch hiện tại của hợp đồng và hai con trỏ hiện tại. */
     public PeriodInput assemble(Contract contract, BillingPeriod period) {
         UUID contractId = contract.getId();
-        int readingDay = settings.findById(period.getPropertyId()).map(PropertySettings::getReadingDay)
-                .orElse(PropertySettings.DEFAULT_READING_DAY);
         LocalDate rentThrough = receivables.rentCalculatedThrough(contractId);
         YearMonth feesThrough = states.findById(contractId).map(ContractBillingState::getFeesChargedThrough)
                 .orElse(null);
         String billedThrough = Optional.ofNullable(receivables.lastPeriodBilled(contractId)).orElse(BEFORE_ALL);
+        return assemble(contract, period, contract.getSchedule(), rentThrough, feesThrough, billedThrough);
+    }
+
+    /**
+     * Đầu vào để tính lại bản tính kỳ {@code receivable} của kỳ {@code period} (việc 10; phán quyết R1; Q-08, Q-30):
+     * lịch đã lưu trong bản tính; con trỏ phí nó đã bắt đầu từ ({@code fees_through_before}); T = muộn hơn giữa T nó
+     * đã bắt đầu từ ({@code rent_through_before}) và {@code period_to} lớn nhất của dòng tiền thuê thuộc các bản tính
+     * đứng trước nó (hóa đơn đầu, bản tính kỳ trước), để bản tính trước vừa được tính lại dài thêm (gia hạn) không bị
+     * thu chồng; điện nước và khoản phát sinh của các kỳ sau bản tính kỳ đứng trước nó (kể cả bản đã hủy) đến hết kỳ
+     * của nó. Dữ liệu còn lại (giá thuê, phí, ghi đè, số người, ngày kết thúc) là dữ liệu hiện tại.
+     */
+    public PeriodInput assembleAsOf(Contract contract, BillingPeriod period, Receivable receivable) {
+        UUID contractId = contract.getId();
+        String month = period.getPeriodMonth().toString();
+        LocalDate rentThrough = later(receivable.getRentThroughBefore(),
+                receivables.rentCalculatedThroughBefore(contractId, month));
+        String billedThrough = Optional.ofNullable(receivables.lastPeriodBilledBefore(contractId, month))
+                .orElse(BEFORE_ALL);
+        return assemble(contract, period, receivable.getSchedule(), rentThrough, receivable.getFeesThroughBefore(),
+                billedThrough);
+    }
+
+    private PeriodInput assemble(Contract contract, BillingPeriod period, PaymentSchedule schedule,
+            LocalDate rentThrough, YearMonth feesThrough, String billedThrough) {
+        UUID contractId = contract.getId();
+        int readingDay = settings.findById(period.getPropertyId()).map(PropertySettings::getReadingDay)
+                .orElse(PropertySettings.DEFAULT_READING_DAY);
         String through = period.getPeriodMonth().toString();
 
         Fees fees = new Fees(contract);
@@ -102,9 +131,16 @@ public class PeriodInputAssembler {
         List<OneOff> charges = oneOffs.findBetween(contractId, billedThrough, through).stream()
                 .map(o -> new OneOff(o.getKind().name(), o.getDescription(), o.getAmountVnd())).toList();
 
-        return new PeriodInput(period.getPeriodMonth(), period.getReadingDate(), readingDay, contract.getSchedule(),
+        return new PeriodInput(period.getPeriodMonth(), period.getReadingDate(), readingDay, schedule,
                 contract.getStartDate(), contract.getEndDate(), rentThrough, feesThrough, contract::rentAt,
                 1 + contract.getOccupants().size(), utilities, fees.monthlyCharges(), charges);
+    }
+
+    private static LocalDate later(LocalDate a, LocalDate b) {
+        if (a == null) {
+            return b;
+        }
+        return b == null || !b.isAfter(a) ? a : b;
     }
 
     /** Mỗi lần đọc kỳ chưa lên hóa đơn có lượng dùng và có khoản phí áp dụng: một {@link MeterUsage}. */

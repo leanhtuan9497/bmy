@@ -35,7 +35,11 @@ public class ReceivableEvents {
         this.periods = periods;
     }
 
-    /** Gọi trong giao dịch đã ghi bản tính. {@code reason} để trống (chỉ có khi tính lại sau phát hành, Q-30). */
+    /**
+     * Gọi trong giao dịch đã ghi bản tính. {@code reason} là lý do của lần tính lại đã ghi trong bản tính
+     * ({@code last_reason}): trống ở lần tính đầu và khi tính lại không kèm lý do; bắt buộc khi tính lại bản đã phát
+     * hành (Q-30). {@code voided} và dòng rỗng khi tính lại làm bản tính thành rỗng.
+     */
     public void publish(Receivable r, Contract c) {
         Tenant tenant = tenants.findById(c.getTenantId()).orElseThrow(
                 () -> new IllegalStateException("Hợp đồng trỏ tới khách không tồn tại: " + c.getId()));
@@ -44,7 +48,7 @@ public class ReceivableEvents {
                 : periods.findById(r.getPeriodId()).map(p -> p.getPeriodMonth().toString()).orElse(null);
         var payload = new ReceivableCalculated(r.getId(), c.getId(), c.getUnitId(), c.getPropertyId(),
                 c.getOwnerId(), r.getKind().name(), r.getPeriodId(), periodMonth, r.getCalcNo(), r.getIssueDate(),
-                r.getDueDate(), r.isIssueImmediately(), r.isVoided(), tenant.getFullName(), unitName, null,
+                r.getDueDate(), r.isIssueImmediately(), r.isVoided(), tenant.getFullName(), unitName, r.getLastReason(),
                 r.getLines().stream().map(ReceivableLine::toValue).map(ReceivableEvents::line).toList());
         publisher.publish(RoutingKeys.RECEIVABLE_CALCULATED, 1, r.getId(), r.getCalcNo(), payload);
     }

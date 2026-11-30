@@ -196,7 +196,7 @@ class OneOffChargeApiTest extends IntegrationTestBase {
            .andExpect(jsonPath("$.code").value("CONTRACT_NOT_FOUND"));
     }
 
-    @Test void editAndDeleteOnlyWhilePeriodOpen() throws Exception {
+    @Test void editAndDeleteInClosedPeriodFollowIssuedRule() throws Exception {
         UUID period = data.openPeriod(propertyId, "2026-11");
         String id = idOf(add(contractId, body("ONE_OFF", HINGE, 120_000, null, null)));
 
@@ -207,14 +207,27 @@ class OneOffChargeApiTest extends IntegrationTestBase {
 
         closePeriod(period);
 
+        // Kỳ đã chốt, hợp đồng chưa có bản tính phát hành phủ kỳ đó (kế hoạch 2c, việc 10): sửa được.
         edit(id, body("ONE_OFF", HINGE, 200_000, null, 1L))
-           .andExpect(status().isConflict())
-           .andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
-        remove(id, 1L)
-           .andExpect(status().isConflict())
-           .andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.amountVnd").value(200_000));
+
+        // Bản tính kỳ đó đã phát hành: nhân viên 403, quản trị được (bản tính không bị đụng).
+        UUID receivable = data.periodReceivable(contractId, period, "2026-12-01", "2026-12-31", 6_000_000,
+                "2026-11-26", "2026-12-05");
+        data.markIssued(receivable);
+        edit(id, body("ONE_OFF", HINGE, 250_000, null, 2L))
+           .andExpect(status().isForbidden())
+           .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        remove(id, 2L)
+           .andExpect(status().isForbidden())
+           .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         assertThat(jdbc.queryForObject("select amount_vnd from one_off_charge where id = ?::uuid", Long.class, id))
-                .isEqualTo(150_000);
+                .isEqualTo(200_000);
+        mvc.perform(delete("/v1/one-off-charges/" + id).with(TestJwt.withRoles("ADMIN")).param("version", "2"))
+           .andExpect(status().isNoContent());
+        assertThat(data.count("select count(*) from one_off_charge")).isZero();
+        assertThat(data.count("select calc_no from receivable where id = ?", receivable)).isEqualTo(1);
     }
 
     @Test void editChecksVersionAndUnchangedWritesNothing() throws Exception {

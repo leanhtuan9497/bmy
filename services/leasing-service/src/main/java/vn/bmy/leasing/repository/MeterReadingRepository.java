@@ -64,6 +64,28 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
     List<MeterReading> findPeriodReadingsBetween(@Param("contractId") UUID contractId, @Param("after") String after,
             @Param("through") String through);
 
+    /**
+     * Kỳ (dạng {@code 2026-12}) của lần đọc kỳ kế tiếp sau kỳ {@code periodMonth} của cùng hợp đồng trên cùng đồng hồ:
+     * lần đọc lấy chỉ số kỳ {@code periodMonth} làm mốc. Chỉ đọc giá trị, không nạp thực thể kỳ.
+     */
+    @Query("""
+            select min(p.periodMonth) from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId and r.meterId = :meterId and p.periodMonth > :periodMonth""")
+    Optional<String> nextPeriodMonth(@Param("contractId") UUID contractId, @Param("meterId") UUID meterId,
+            @Param("periodMonth") String periodMonth);
+
+    /**
+     * Kỳ của lần đọc kỳ đầu tiên của hợp đồng trên mỗi đồng hồ: các lần đọc lấy lần đọc nhận phòng làm mốc (Q-55). Chỉ
+     * đọc giá trị, không nạp thực thể kỳ.
+     */
+    @Query("""
+            select min(p.periodMonth) from MeterReading r, BillingPeriod p
+            where p.id = r.periodId and r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD
+              and r.contractId = :contractId
+            group by r.meterId""")
+    List<String> firstPeriodMonths(@Param("contractId") UUID contractId);
+
     /** Tải và khóa dòng lần đọc ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from MeterReading r where r.id = :id")

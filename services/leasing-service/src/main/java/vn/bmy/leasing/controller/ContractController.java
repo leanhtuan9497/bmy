@@ -27,6 +27,7 @@ import vn.bmy.leasing.dto.AttachmentResponse;
 import vn.bmy.leasing.dto.ContractActivateRequest;
 import vn.bmy.leasing.dto.ContractActivationResponse;
 import vn.bmy.leasing.dto.ContractCancelRequest;
+import vn.bmy.leasing.dto.ContractChangeResponse;
 import vn.bmy.leasing.dto.ContractDraftRequest;
 import vn.bmy.leasing.dto.ContractResponse;
 import vn.bmy.leasing.dto.ContractScheduleRequest;
@@ -34,7 +35,6 @@ import vn.bmy.leasing.dto.ContractSummaryResponse;
 import vn.bmy.leasing.dto.ExtendRequest;
 import vn.bmy.leasing.dto.FeeOverridesRequest;
 import vn.bmy.leasing.dto.OccupantsRequest;
-import vn.bmy.leasing.dto.RentPeriodAddedResponse;
 import vn.bmy.leasing.dto.RentPeriodRequest;
 import vn.bmy.leasing.dto.ResidenceRequest;
 import vn.bmy.leasing.dto.ShortenRequest;
@@ -125,50 +125,57 @@ public class ContractController {
         return activations.activate(id, request.version());
     }
 
-    /** Gia hạn (8.4, Q-26): lùi ngày kết thúc và dòng lịch; {@code newEndDate} null là thành không thời hạn. */
+    /**
+     * Gia hạn (8.4, Q-26): lùi ngày kết thúc và dòng lịch; {@code newEndDate} null là thành không thời hạn. Sáu thao
+     * tác có thể đổi số tiền (gia hạn, rút ngắn, giai đoạn giá, lịch, ghi đè phí, người ở cùng) tự tính lại bản tính
+     * chưa phát hành và trả kèm {@code affectedReceivables}: bản đã phát hành mà thay đổi làm khác đi (Q-30).
+     */
     @PostMapping("/{id}/extend")
-    public ContractResponse extend(@PathVariable UUID id, @Validated @RequestBody ExtendRequest request) {
-        return service.view(service.extend(id, request.newEndDate(), request.version()).getId());
+    public ContractChangeResponse extend(@PathVariable UUID id, @Validated @RequestBody ExtendRequest request) {
+        return response(service.extend(id, request.newEndDate(), request.version()));
     }
 
     /** Rút ngắn (8.4, Q-26): không sớm hơn hôm nay và ngày cuối cùng đã tính tiền thuê. */
     @PostMapping("/{id}/shorten")
-    public ContractResponse shorten(@PathVariable UUID id, @Validated @RequestBody ShortenRequest request) {
-        return service.view(service.shorten(id, request.newEndDate(), request.version()).getId());
+    public ContractChangeResponse shorten(@PathVariable UUID id, @Validated @RequestBody ShortenRequest request) {
+        return response(service.shorten(id, request.newEndDate(), request.version()));
     }
 
     /** Thêm giai đoạn giá (8.4, Q-20). Chỉ quản trị (Q-39). */
     @PostMapping("/{id}/rent-periods")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('ADMIN')")
-    public RentPeriodAddedResponse addRentPeriod(@PathVariable UUID id,
+    public ContractChangeResponse addRentPeriod(@PathVariable UUID id,
             @Validated @RequestBody RentPeriodRequest request) {
-        List<RentPeriodAddedResponse.AffectedReceivable> affected = service
-                .addRentPeriod(id, request.effectiveFrom(), request.rentVnd(), request.version()).stream()
-                .map(RentPeriodAddedResponse.AffectedReceivable::of).toList();
-        return new RentPeriodAddedResponse(service.view(id), affected);
+        return response(service.addRentPeriod(id, request.effectiveFrom(), request.rentVnd(), request.version()));
     }
 
     /** Đổi lịch đóng tiền của hợp đồng đang chạy (Q-08). Chỉ quản trị (Q-39); nháp sửa qua {@code PUT /{id}}. */
     @PutMapping("/{id}/payment-schedule")
     @PreAuthorize("hasRole('ADMIN')")
-    public ContractResponse changeSchedule(@PathVariable UUID id,
+    public ContractChangeResponse changeSchedule(@PathVariable UUID id,
             @Validated @RequestBody ContractScheduleRequest request) {
-        return service.view(service.changeSchedule(id, request.schedule(), request.version()).getId());
+        return response(service.changeSchedule(id, request.schedule(), request.version()));
     }
 
     /** Thay danh sách ghi đè phí của hợp đồng đang chạy, giữ lịch sử đơn giá (Q-17). Chỉ quản trị (Q-39). */
     @PutMapping("/{id}/fee-overrides")
     @PreAuthorize("hasRole('ADMIN')")
-    public ContractResponse replaceFeeOverrides(@PathVariable UUID id,
+    public ContractChangeResponse replaceFeeOverrides(@PathVariable UUID id,
             @Validated @RequestBody FeeOverridesRequest request) {
-        return service.view(service.replaceFeeOverrides(id, request.feeOverrides(), request.version()).getId());
+        return response(service.replaceFeeOverrides(id, request.feeOverrides(), request.version()));
     }
 
     /** Thay danh sách người ở cùng của hợp đồng đang chạy hoặc đã báo trả phòng. */
     @PutMapping("/{id}/occupants")
-    public ContractResponse replaceOccupants(@PathVariable UUID id, @Validated @RequestBody OccupantsRequest request) {
-        return service.view(service.replaceOccupants(id, request.occupants(), request.version()).getId());
+    public ContractChangeResponse replaceOccupants(@PathVariable UUID id,
+            @Validated @RequestBody OccupantsRequest request) {
+        return response(service.replaceOccupants(id, request.occupants(), request.version()));
+    }
+
+    private ContractChangeResponse response(ContractService.Change change) {
+        return new ContractChangeResponse(service.view(change.contract().getId()), change.affectedReceivables()
+                .stream().map(ContractChangeResponse.AffectedReceivable::of).toList());
     }
 
     /** Tình trạng tạm trú (Q-50). */

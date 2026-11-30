@@ -2,6 +2,7 @@ package vn.bmy.leasing.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,19 +31,18 @@ import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.entity.Meter;
 import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.ReadingKind;
-import vn.bmy.leasing.entity.ReceivableKind;
 import vn.bmy.leasing.exception.Constraints;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.MeterReadingRepository;
 import vn.bmy.leasing.repository.MeterRepository;
-import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
  * Đồng hồ điện, nước của phòng và lần đọc nhận phòng của hợp đồng (7.2, Q-18, Q-55). Lần đọc nhận phòng là mốc tính của
- * kỳ đầu; nhập trên hợp đồng đã kích hoạt, sửa được cho tới khi hợp đồng có bản tính {@code PERIOD} đầu tiên; sửa
- * thì lượng dùng của các lần đọc kỳ còn mở được tính lại ({@link ReadingService#refreshOpenReadings}). Không đổi dòng
- * hợp đồng: không tăng phiên bản, không phát sự kiện.
+ * kỳ đầu; nhập trên hợp đồng đã kích hoạt; sửa được theo quy tắc tính lại (việc 10: bản tính phủ kỳ đầu đã phát hành
+ * thì chỉ quản trị); sửa thì lượng dùng của các lần đọc kỳ được tính lại ({@link ReadingService#refreshAfterMoveIn}) và
+ * bản tính phủ kỳ đầu được tự tính lại. Không đổi dòng hợp đồng: không tăng phiên bản, không phát
+ * {@code ContractUpserted}.
  */
 @Service
 public class MeterService {
@@ -53,22 +53,22 @@ public class MeterService {
     private final MeterRepository meters;
     private final MeterReadingRepository readings;
     private final ContractRepository contracts;
-    private final ReceivableRepository receivables;
     private final UnitCopyRepository units;
     private final FileService files;
     private final ReadingService periodReadings;
+    private final RecalculationService recalculation;
     private final Clock clock;
 
     public MeterService(MeterRepository meters, MeterReadingRepository readings, ContractRepository contracts,
-            ReceivableRepository receivables, UnitCopyRepository units, FileService files,
-            ReadingService periodReadings, Clock clock) {
+            UnitCopyRepository units, FileService files, ReadingService periodReadings,
+            RecalculationService recalculation, Clock clock) {
         this.meters = meters;
         this.readings = readings;
         this.contracts = contracts;
-        this.receivables = receivables;
         this.units = units;
         this.files = files;
         this.periodReadings = periodReadings;
+        this.recalculation = recalculation;
         this.clock = clock;
     }
 
@@ -125,9 +125,11 @@ public class MeterService {
      * Thay cả bộ lần đọc nhận phòng của hợp đồng: đồng hồ có trong yêu cầu thì thêm hoặc sửa, đồng hồ không có thì
      * bỏ lần đọc (cùng ảnh của nó). Nội dung đúng như đang lưu thì không ghi gì. Khóa dòng hợp đồng như mọi thao tác
      * sửa hợp đồng, rồi so phiên bản (409 {@code CONCURRENT_UPDATE}); hợp đồng không {@code ACTIVE}: 409
-     * {@code CONTRACT_NOT_ACTIVE}; đã có bản tính {@code PERIOD}: 409 {@code MOVE_IN_READING_LOCKED}. Đồng hồ phải
-     * đang dùng và thuộc phòng của hợp đồng (400 {@code METER_NOT_IN_UNIT}); ngày đọc từ 7 ngày trước ngày bắt đầu đến
-     * hôm nay (400 {@code VALIDATION_FAILED}).
+     * {@code CONTRACT_NOT_ACTIVE}. Rồi khóa cơ sở và các bản tính (việc 10): lần đọc nhận phòng là mốc của lần đọc kỳ
+     * đầu tiên trên mỗi đồng hồ, nên nếu bản tính phủ kỳ đó đã phát hành thì chỉ quản trị sửa được (nhân viên: 403
+     * {@code FORBIDDEN}). Đồng hồ phải đang dùng và thuộc phòng của hợp đồng (400 {@code METER_NOT_IN_UNIT}); ngày đọc
+     * từ 7 ngày trước ngày bắt đầu đến hôm nay (400 {@code VALIDATION_FAILED}). Ghi xong: lượng dùng của các lần đọc kỳ
+     * được tính lại (kể cả kỳ đã chốt) và bản tính phủ kỳ đầu được tự tính lại (Q-30).
      */
     @Transactional
     public MoveInReadingsResponse replaceMoveIn(UUID contractId, MoveInReadingsRequest request) {
@@ -141,10 +143,8 @@ public class MeterService {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
                     "Chỉ nhập chỉ số nhận phòng cho hợp đồng đang có hiệu lực");
         }
-        if (receivables.existsByContractIdAndKind(contractId, ReceivableKind.PERIOD)) {
-            throw new DomainException(HttpStatus.CONFLICT, "MOVE_IN_READING_LOCKED",
-                    "Hợp đồng đã có hóa đơn kỳ, không sửa chỉ số nhận phòng được nữa");
-        }
+        List<YearMonth> firstMonths = readings.firstPeriodMonths(contractId).stream().map(YearMonth::parse).toList();
+        recalculation.lockForPeriodData(contract, firstMonths);
 
         Map<UUID, MoveInReadingsRequest.Item> wanted = validate(contract, request);
 
@@ -170,9 +170,10 @@ public class MeterService {
             }
         }
         readings.flush();
-        // Mốc của kỳ đầu có thể đã đổi: tính lại lượng dùng, cờ của các lần đọc kỳ còn mở (R3); chỉ số kỳ nhỏ hơn mốc
-        // mới thì 400 READING_DECREASED và cả giao dịch hủy.
-        periodReadings.refreshOpenReadings(contractId);
+        // Mốc của kỳ đầu có thể đã đổi: tính lại lượng dùng, cờ của các lần đọc kỳ (R3; kỳ đã chốt cũng vậy, việc 10);
+        // chỉ số kỳ nhỏ hơn mốc mới thì 400 READING_DECREASED và cả giao dịch hủy. Rồi tính lại bản tính phủ kỳ đầu.
+        periodReadings.refreshAfterMoveIn(contractId);
+        recalculation.afterPeriodDataChange(contract, firstMonths, List.of());
         // Bản ghi lần đọc đã xóa (khóa ngoại ảnh không còn vướng), giờ mới xóa ảnh của nó.
         orphanPhotos.forEach(files::deleteQuietly);
 

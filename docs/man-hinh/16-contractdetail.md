@@ -45,7 +45,7 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 | Tải tệp hợp đồng | Có tệp đã ký | Tải tệp về qua đường link có thời hạn | ADMIN, STAFF |
 | Báo trả phòng | Hợp đồng có hiệu lực | Mở hộp thoại Báo trả phòng | ADMIN, STAFF |
 | Lập biên bản (trả phòng) | Đã báo trả phòng (đề xuất) | Mở Biên bản trả phòng | ADMIN, STAFF |
-| Thêm giai đoạn giá | Hợp đồng có hiệu lực; ngày áp dụng là ngày đầu một tháng tiền thuê của hợp đồng, trong thời hạn hợp đồng (Q-20) | Thêm một giai đoạn có ngày áp dụng (mục 8.4); liệt kê các bản tính có tiền thuê từ ngày đó trở đi, không tự tính lại | ADMIN (Q-39) |
+| Thêm giai đoạn giá | Hợp đồng có hiệu lực; ngày áp dụng là ngày đầu một tháng tiền thuê của hợp đồng, trong thời hạn hợp đồng (Q-20) | Thêm một giai đoạn có ngày áp dụng (mục 8.4); bản tính chưa phát hành tự tính lại theo giá mới (Q-30); bản đã phát hành mà giá mới làm khác đi được liệt kê (`affectedReceivables`) và đánh dấu "cần tính lại", không tự tính lại | ADMIN (Q-39) |
 | Sửa lịch đóng tiền | Hợp đồng nháp (qua sửa nháp) hoặc có hiệu lực | Mở biểu mẫu bốn giá trị (chưa vẽ). Lịch mới áp dụng cho các bản tính chưa tạo; bản tính đã có giữ lịch đã lưu trong nó, tiền thuê tính tiếp từ ngày cuối đã tính nên không có ngày nào bị tính hai lần (Q-08) | Nháp: ADMIN, STAFF; có hiệu lực: ADMIN (Q-39) |
 | Sửa ghi đè phí | Hợp đồng có hiệu lực | Thay danh sách ghi đè; khoản còn giữ thì giữ các đơn giá cũ, chỉ thêm đơn giá có ngày hiệu lực mới (Q-17) | ADMIN (Q-39) |
 | Sửa người ở cùng | Hợp đồng có hiệu lực hoặc đã báo trả phòng | Thay danh sách người ở cùng | ADMIN, STAFF |
@@ -80,7 +80,7 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 
 ## Trạng thái API (kế hoạch 2b, việc 10)
 
-Đã có (`docs/dich-vu/leasing-service.md`, mục "Sửa hợp đồng đang chạy"): xem hợp đồng, gia hạn (`/extend`), rút ngắn (`/shorten`), thêm giai đoạn giá (`/rent-periods`, trả kèm `affectedReceivables`), sửa lịch đóng tiền (`/payment-schedule`), ghi đè phí (`/fee-overrides`), người ở cùng (`/occupants`), tạm trú (`/residence`). Chưa có: kiểm trước lịch phòng khi gia hạn (khối gia hạn chỉ biết kết quả lúc lưu), báo trả phòng, biên bản, tệp hợp đồng, phụ lục từ mẫu, cọc bổ sung, hóa đơn (Tài chính), đường link báo sự cố.
+Đã có (`docs/dich-vu/leasing-service.md`, mục "Sửa hợp đồng đang chạy"): xem hợp đồng, gia hạn (`/extend`), rút ngắn (`/shorten`), thêm giai đoạn giá (`/rent-periods`), sửa lịch đóng tiền (`/payment-schedule`), ghi đè phí (`/fee-overrides`), người ở cùng (`/occupants`), tạm trú (`/residence`). Từ kế hoạch 2c việc 10, sáu đường gia hạn, rút ngắn, giai đoạn giá, lịch, ghi đè phí, người ở cùng tự tính lại bản tính chưa phát hành và trả kèm `affectedReceivables` (bản đã phát hành sẽ khác đi; màn nên báo "N hóa đơn đã phát hành cần quản trị tính lại"); tính lại bằng tay: `POST /v1/receivables/{id}/recalculate` (mục "Tính lại" của `docs/dich-vu/leasing-service.md`). Chưa có: kiểm trước lịch phòng khi gia hạn (khối gia hạn chỉ biết kết quả lúc lưu), báo trả phòng, biên bản, tệp hợp đồng, phụ lục từ mẫu, cọc bổ sung, hóa đơn (Tài chính), đường link báo sự cố.
 
 ## Điểm còn mở
 

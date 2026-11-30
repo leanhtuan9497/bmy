@@ -41,11 +41,13 @@ Số liệu mẫu: `du-lieu-mau.md` mục 5. Trên màn phác, tiền điện v�
 | Chọn cơ sở | Luôn được | Nạp kỳ hiện tại của cơ sở đó | ADMIN, STAFF |
 | Kỳ trước | Có kỳ trước | Mở kỳ trước, chỉ xem | ADMIN, STAFF |
 | Xem ảnh đồng hồ | Dòng có cảnh báo | Mở ảnh của lần đọc | ADMIN, STAFF |
-| Sửa chỉ số và tính lại | Hóa đơn còn nháp | Cho thuê tính lại hợp đồng đó, số lần tính tăng một; Tài chính thay hóa đơn nháp cũ (8.2) | ADMIN, STAFF |
+| Sửa chỉ số và tính lại | Hóa đơn còn nháp; đã phát hành thì chỉ quản trị, kèm lý do (Q-30, Q-39) | Cho thuê tính lại hợp đồng đó, số lần tính tăng một (không đổi gì thì không tăng); Tài chính thay hóa đơn nháp cũ (8.2) | ADMIN, STAFF |
 | Phát hành N hóa đơn sẵn sàng | Kỳ đã chốt; có ít nhất một hóa đơn "Sẵn sàng" | Phát hành hàng loạt các hóa đơn sẵn sàng, sinh bút toán, phát sự kiện "hóa đơn đã phát hành" để Thông báo gửi khách | ADMIN, STAFF |
 | Mở một dòng | Luôn được | Mở Chi tiết hóa đơn | ADMIN, STAFF |
 
 Chốt kỳ (bước 2) không vẽ nút trên bản phác này vì màn chụp sau khi đã chốt. API đã có (kế hoạch 2c, việc 8; `docs/dich-vu/leasing-service.md`, mục "Chốt kỳ"): `POST /api/leasing/v1/periods/{id}/close` với `version` của kỳ đang xem, ADMIN và STAFF. Kết quả có ngay danh sách bản tính đã tạo (phòng, khách, ngày phát hành, hạn đóng, tổng) và các hợp đồng không có bản tính kèm lý do (`EXPIRED_UNHANDLED`: đã qua ngày kết thúc chưa xử lý; `NOTHING_TO_CHARGE`: không có khoản nào), đủ để màn hiện "đã tính N hợp đồng" trước khi hóa đơn nháp của Tài chính về.
+
+Tính lại (kế hoạch 2c, việc 10; `docs/dich-vu/leasing-service.md`, mục "Tính lại"): `GET /api/leasing/v1/periods/{id}/receivables` trả các bản tính của kỳ kèm `calcNo`, `issued`, `needsRecalc` (nên hiện nhãn "cần tính lại"), `voided`; `POST /api/leasing/v1/receivables/{id}/recalculate` `{reason}` tính lại một bản (đã phát hành: chỉ ADMIN, bắt buộc lý do; STAFF 403). Sửa chỉ số (`PUT /v1/periods/{id}/readings/{meterId}`) hay sửa, xóa khoản phát sinh của kỳ đã chốt tự tính lại bản tính của hợp đồng đó; sửa chỉ số kỳ N đánh dấu "cần tính lại" bản tính kỳ sau của phòng đó.
 
 ## Quy tắc và kiểm tra
 

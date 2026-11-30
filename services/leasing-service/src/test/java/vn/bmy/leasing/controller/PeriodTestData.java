@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -244,5 +245,81 @@ public final class PeriodTestData {
     public ResultActions close(UUID periodId, long version) throws Exception {
         return mvc.perform(post("/v1/periods/" + periodId + "/close").with(TestJwt.withRoles("STAFF"))
                 .contentType(APPLICATION_JSON).content("{\"version\":" + version + "}"));
+    }
+
+    /**
+     * Đánh dấu bản tính đã phát hành (như Tài chính báo {@code ISSUED} cho đúng {@code calc_no} hiện hành), bằng SQL
+     * trên ba cột hóa đơn.
+     */
+    public void markIssued(UUID receivableId) {
+        jdbc.update("update receivable set invoice_status = 'ISSUED', issued_calc_no = calc_no, invoice_version = 1 "
+                + "where id = ?", receivableId);
+    }
+
+    /** Bản tính kỳ của hợp đồng ở kỳ {@code periodId}. */
+    public UUID periodReceivableOf(UUID contractId, UUID periodId) {
+        return jdbc.queryForObject("select id from receivable where contract_id = ? and period_id = ?", UUID.class,
+                contractId, periodId);
+    }
+
+    /** Bản tính hóa đơn đầu của hợp đồng. */
+    public UUID firstReceivableOf(UUID contractId) {
+        return jdbc.queryForObject("select id from receivable where contract_id = ? and kind = 'FIRST'", UUID.class,
+                contractId);
+    }
+
+    /** Lịch sử của P.203 dựng qua API ({@link #p203History}). */
+    public record P203(UUID propertyId, UUID unitId, UUID electricity, UUID water, UUID contractId, UUID p10,
+                       UUID p11, UUID first, UUID r10, UUID r11) {
+    }
+
+    /**
+     * P.203 (du-lieu-mau mục 4, 5) dựng hoàn toàn qua API, với đồng hồ hôm nay 25/11/2026: bảng giá mẫu cộng
+     * {@code extraFees} (thân {@code POST /fees}); hợp đồng 01/05/2026–30/04/2027, 6.000.000, kích hoạt hôm nay (hóa đơn
+     * đầu: cọc và tháng 5); chỉ số nhận phòng 01/05 (điện 4.000, nước 300); kỳ 10 mở, chỉ số 25/10 (4.182, 318), chốt
+     * (bản tính kỳ 10: tiền thuê 6–11, điện nước, phí 5–10); kỳ 11 mở, chỉ số 25/11 (4.327, 329), {@code beforeClose}
+     * chạy (ví dụ thêm khoản phát sinh), chốt (bản tính kỳ 11 như hóa đơn mẫu HD2611P203). Hóa đơn đầu và bản tính kỳ
+     * 10 được đánh dấu đã phát hành; bản tính kỳ 11 chưa.
+     */
+    public P203 p203History(List<String> extraFees, ThrowingConsumer<UUID> beforeClose) throws Exception {
+        UUID propertyId = property("Apartment", true);
+        sampleTariff(propertyId);
+        for (String fee : extraFees) {
+            fee(propertyId, fee);
+        }
+        UUID unit = unit(propertyId, "P.203");
+        UUID electricity = meter(unit, "ELECTRICITY");
+        UUID water = meter(unit, "WATER");
+        UUID tenant = tenant("Hoàng Mai Chi", "0903000203");
+        UUID contract = draft(unit, tenant, "2026-05-01", "2027-04-30", 6_000_000);
+        activate(contract);
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[{\"meterId\":\"" + electricity + "\",\"value\":4000,\"readingDate\":"
+                        + "\"2026-05-01\"},{\"meterId\":\"" + water + "\",\"value\":300,\"readingDate\":\"2026-05-01\"}],"
+                        + "\"version\":" + version + "}"))
+                .andExpect(status().isOk());
+        UUID p10 = openPeriod(propertyId, "2026-10");
+        enter(p10, electricity, 4182, "2026-10-25");
+        enter(p10, water, 318, "2026-10-25");
+        close(p10, 0).andExpect(status().isOk());
+        UUID p11 = openPeriod(propertyId, "2026-11");
+        enter(p11, electricity, 4327, "2026-11-25");
+        enter(p11, water, 329, "2026-11-25");
+        beforeClose.accept(contract);
+        close(p11, 0).andExpect(status().isOk());
+        UUID first = firstReceivableOf(contract);
+        UUID r10 = periodReceivableOf(contract, p10);
+        markIssued(first);
+        markIssued(r10);
+        return new P203(propertyId, unit, electricity, water, contract, p10, p11, first, r10,
+                periodReceivableOf(contract, p11));
+    }
+
+    /** Hàm nhận một tham số và được ném ngoại lệ (bước dựng dữ liệu gọi MockMvc). */
+    @FunctionalInterface
+    public interface ThrowingConsumer<T> {
+        void accept(T value) throws Exception;
     }
 }

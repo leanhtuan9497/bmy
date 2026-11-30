@@ -82,6 +82,14 @@ public class Receivable extends Auditable {
     @Column(name = "invoice_version", insertable = false, updatable = false)
     private Long invoiceVersion;
 
+    /** Dữ liệu phụ thuộc đã đổi mà bản tính chưa được tính lại (Q-30); tính lại thì tắt. */
+    @Column(name = "needs_recalc", nullable = false)
+    private boolean needsRecalc;
+
+    /** Lý do của lần tính lại gần nhất; null ở lần tính đầu và khi tính lại không kèm lý do. */
+    @Column(name = "last_reason")
+    private String lastReason;
+
     @OneToMany(mappedBy = "receivable", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position")
     private List<ReceivableLine> lines = new ArrayList<>();
@@ -144,6 +152,65 @@ public class Receivable extends Auditable {
     public boolean isIssued() {
         return "ISSUED".equals(invoiceStatus) && issuedCalcNo != null && issuedCalcNo == calcNo;
     }
+
+    /**
+     * Kết quả tính lại giống hệt lần tính hiện hành (cùng các dòng theo thứ tự, cùng tổng, cùng trạng thái hủy): không
+     * có gì để ghi.
+     */
+    public boolean sameAs(List<ReceivableLine.Value> recalculated) {
+        List<ReceivableLine.Value> current = lines.stream().map(ReceivableLine::toValue).toList();
+        long total = recalculated.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
+        return current.equals(recalculated) && totalVnd == total && voided == recalculated.isEmpty();
+    }
+
+    /**
+     * Bước 1 của thay dòng: bỏ mọi dòng hiện hành. Người gọi phải flush trước khi gọi {@link #recalculated}: Hibernate
+     * chèn trước rồi mới xóa trong một lần flush, dòng tiền thuê mới sẽ vướng ràng buộc
+     * {@code receivable_line_rent_no_overlap} với chính dòng cũ của nó.
+     */
+    public void clearLines() {
+        lines.clear();
+    }
+
+    /**
+     * Bước 2 của thay dòng (sau {@link #clearLines} và flush): lần tính mới ({@code calcNo} + 1) với {@code values}
+     * làm dòng; rỗng thì bản tính thành "hủy" (Q-30, Q-51), có dòng trở lại thì hết hủy. Tắt cờ cần tính lại, ghi lý
+     * do. Lịch, ngày phát hành, hạn đóng và hai con trỏ đã lưu giữ nguyên (Q-08).
+     */
+    public void recalculated(List<ReceivableLine.Value> values, String reason) {
+        if (!lines.isEmpty()) {
+            throw new IllegalStateException("Phải bỏ dòng cũ và flush trước khi ghi lần tính mới: " + id);
+        }
+        for (int i = 0; i < values.size(); i++) {
+            lines.add(new ReceivableLine(this, i, values.get(i)));
+        }
+        this.totalVnd = values.stream().mapToLong(ReceivableLine.Value::amountVnd).sum();
+        this.voided = values.isEmpty();
+        this.calcNo++;
+        this.needsRecalc = false;
+        this.lastReason = reason;
+    }
+
+    /** Đánh dấu cần tính lại; trả {@code true} nếu cờ vừa đổi. */
+    public boolean markNeedsRecalc() {
+        if (needsRecalc) {
+            return false;
+        }
+        needsRecalc = true;
+        return true;
+    }
+
+    /** Tắt cờ cần tính lại (tính lại mà kết quả không đổi); trả {@code true} nếu cờ vừa đổi. */
+    public boolean clearNeedsRecalc() {
+        if (!needsRecalc) {
+            return false;
+        }
+        needsRecalc = false;
+        return true;
+    }
+
+    public boolean isNeedsRecalc() { return needsRecalc; }
+    public String getLastReason() { return lastReason; }
 
     public LocalDate getRentThroughBefore() { return rentThroughBefore; }
     public YearMonth getFeesThroughBefore() { return feesThroughBefore == null ? null : YearMonth.parse(feesThroughBefore); }

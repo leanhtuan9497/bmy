@@ -40,9 +40,6 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     /** Bản tính loại {@code kind} không có kỳ (hóa đơn đầu, quyết toán) của hợp đồng; tối đa một (Q-06). */
     Optional<Receivable> findByContractIdAndKindAndPeriodIdIsNull(UUID contractId, ReceivableKind kind);
 
-    /** Hợp đồng đã có bản tính loại {@code kind} nào chưa (ví dụ {@code PERIOD}: khóa lần đọc nhận phòng). */
-    boolean existsByContractIdAndKind(UUID contractId, ReceivableKind kind);
-
     /** T của hợp đồng: ngày cuối cùng đã tính tiền thuê ({@code period_to} lớn nhất của dòng {@code RENT}); null nếu chưa có. */
     @Query("select max(l.periodTo) from ReceivableLine l where l.contractId = :contractId and l.type = 'RENT'")
     LocalDate rentCalculatedThrough(@Param("contractId") UUID contractId);
@@ -58,13 +55,71 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
               and r.kind = vn.bmy.leasing.entity.ReceivableKind.PERIOD""")
     String lastPeriodBilled(@Param("contractId") UUID contractId);
 
-    /** Bản tính của hợp đồng có dòng {@code RENT} kết thúc từ ngày {@code from} trở đi (Q-20), theo ngày phát hành. */
+    /** Một bản tính đã khóa để tính lại: đã phát hành hay chưa, đọc dưới khóa. */
+    interface LockedState {
+        UUID getId();
+        boolean getIssued();
+    }
+
+    /**
+     * Khóa mọi bản tính của hợp đồng ({@code select ... for update}, theo mã: thứ tự khóa cố định) và đọc "đã phát
+     * hành" (Q-35: hóa đơn {@code ISSUED} của đúng {@code calc_no} hiện hành) ngay dưới khóa, bằng câu lệnh gốc: các
+     * cột hóa đơn do bên nghe sự kiện ghi bằng SQL, thực thể đã nạp trước có thể mang giá trị cũ. Bên nghe chờ khóa
+     * này nên không ghi xen vào giữa lúc tính lại.
+     */
+    @Query(value = """
+            select id, coalesce(invoice_status = 'ISSUED' and issued_calc_no = calc_no, false) as issued
+              from receivable where contract_id = :contractId order by id for update""", nativeQuery = true)
+    List<LockedState> lockOfContract(@Param("contractId") UUID contractId);
+
+    /**
+     * Mã các bản tính của hợp đồng theo thứ tự thời gian: hóa đơn đầu, rồi bản tính kỳ theo kỳ, rồi quyết toán.
+     */
+    @Query(value = """
+            select r.id from receivable r left join billing_period p on p.id = r.period_id
+             where r.contract_id = :contractId
+             order by case r.kind when 'FIRST' then 0 when 'PERIOD' then 1 else 2 end, p.period_month, r.id""",
+            nativeQuery = true)
+    List<UUID> idsInOrder(@Param("contractId") UUID contractId);
+
+    /** Hợp đồng của bản tính; rỗng nếu không có bản tính đó. */
+    @Query("select r.contractId from Receivable r where r.id = :id")
+    Optional<UUID> findContractId(@Param("id") UUID id);
+
+    /**
+     * T trước bản tính kỳ {@code periodMonth} của hợp đồng: {@code period_to} lớn nhất của dòng {@code RENT} thuộc hóa
+     * đơn đầu và các bản tính kỳ của kỳ trước {@code periodMonth}; null nếu không có.
+     */
     @Query("""
-            select r from Receivable r
-            where r.contractId = :contractId
-              and exists (select l from ReceivableLine l
-                          where l.receivable = r and l.type = 'RENT' and l.periodTo >= :from)
-            order by r.issueDate, r.id""")
-    List<Receivable> findWithRentEndingOnOrAfter(@Param("contractId") UUID contractId,
-            @Param("from") LocalDate from);
+            select max(l.periodTo) from ReceivableLine l join l.receivable r
+              left join BillingPeriod p on p.id = r.periodId
+            where r.contractId = :contractId and l.type = 'RENT'
+              and (r.kind = vn.bmy.leasing.entity.ReceivableKind.FIRST
+                   or (r.kind = vn.bmy.leasing.entity.ReceivableKind.PERIOD and p.periodMonth < :periodMonth))""")
+    LocalDate rentCalculatedThroughBefore(@Param("contractId") UUID contractId,
+            @Param("periodMonth") String periodMonth);
+
+    /**
+     * Kỳ của bản tính {@code PERIOD} mới nhất của hợp đồng trước kỳ {@code periodMonth}, kể cả bản đã hủy (bản đã hủy
+     * vẫn giữ khoảng kỳ của nó, chỉ là rỗng); null nếu không có. Bản tính kỳ N phủ các kỳ (kỳ này, N].
+     */
+    @Query("""
+            select max(p.periodMonth) from Receivable r, BillingPeriod p
+            where p.id = r.periodId and r.contractId = :contractId
+              and r.kind = vn.bmy.leasing.entity.ReceivableKind.PERIOD and p.periodMonth < :periodMonth""")
+    String lastPeriodBilledBefore(@Param("contractId") UUID contractId, @Param("periodMonth") String periodMonth);
+
+    /**
+     * Bản tính {@code PERIOD} phủ kỳ {@code periodMonth} của hợp đồng: bản có kỳ nhỏ nhất không trước
+     * {@code periodMonth} (điện nước và khoản phát sinh của một kỳ lên bản tính kỳ đầu tiên từ kỳ đó trở đi); rỗng
+     * nếu chưa có (sẽ lên bản tính của lần chốt kỳ sau).
+     */
+    @Query(value = """
+            select r.id from receivable r join billing_period p on p.id = r.period_id
+             where r.contract_id = :contractId and r.kind = 'PERIOD' and p.period_month >= :periodMonth
+             order by p.period_month limit 1""", nativeQuery = true)
+    Optional<UUID> findCovering(@Param("contractId") UUID contractId, @Param("periodMonth") String periodMonth);
+
+    /** Bản tính của một kỳ. */
+    List<Receivable> findByPeriodId(UUID periodId);
 }

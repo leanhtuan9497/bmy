@@ -71,8 +71,9 @@ public final class FirstInvoiceCalculator {
         Context ctx = new Context(new RentCalendar(schedule, startDate), readingDay, startDate, endDate, rentAt,
                 closedPeriods);
         List<FirstInvoice.Line> lines = new ArrayList<>();
-        if (depositVnd > 0) {
-            lines.add(new FirstInvoice.Line(DEPOSIT, "Tiền cọc", 1, depositVnd, depositVnd, null, null));
+        FirstInvoice.Line deposit = depositLine(depositVnd);
+        if (deposit != null) {
+            lines.add(deposit);
         }
         if (schedule.timing() == RentTiming.PREPAID) {
             prepaidRent(ctx, lines);
@@ -126,13 +127,29 @@ public final class FirstInvoiceCalculator {
         /** Dòng tiền thuê [from, min(cuối tháng, ngày kết thúc)], giá tại {@code from}, chia theo số ngày của tháng. */
         FirstInvoice.Line rentLine(RentMonth month, LocalDate from) {
             LocalDate to = endDate != null && endDate.isBefore(month.to()) ? endDate : month.to();
-            long monthly = rentAt.applyAsLong(from);
-            int days = Proration.daysInclusive(from, to);
-            int daysInMonth = month.days();
-            long amount = Proration.prorate(monthly, days, daysInMonth);
-            String description = "Tiền thuê " + DATE.format(from) + "–" + DATE.format(to)
-                    + (days < daysInMonth ? " (" + days + "/" + daysInMonth + " ngày)" : "");
-            return new FirstInvoice.Line(RENT, description, 1, monthly, amount, from, to);
+            return FirstInvoiceCalculator.rentLine(month, from, to, rentAt);
         }
+    }
+
+    /**
+     * Dòng tiền thuê [{@code from}, {@code to}] nằm trong tháng tiền thuê {@code month}: giá tại {@code from}, chia
+     * theo số ngày của tháng khi không trọn (Q-11). Dùng chung cho hóa đơn đầu và cho tính lại nó (giữ khoảng ngày đã
+     * lưu, Q-12, Q-30).
+     */
+    public static FirstInvoice.Line rentLine(RentMonth month, LocalDate from, LocalDate to,
+            ToLongFunction<LocalDate> rentAt) {
+        long monthly = rentAt.applyAsLong(from);
+        int days = Proration.daysInclusive(from, to);
+        int daysInMonth = month.days();
+        long amount = Proration.prorate(monthly, days, daysInMonth);
+        String description = "Tiền thuê " + DATE.format(from) + "–" + DATE.format(to)
+                + (days < daysInMonth ? " (" + days + "/" + daysInMonth + " ngày)" : "");
+        return new FirstInvoice.Line(RENT, description, 1, monthly, amount, from, to);
+    }
+
+    /** Dòng tiền cọc; cọc bằng 0 thì không có dòng (null). */
+    public static FirstInvoice.Line depositLine(long depositVnd) {
+        return depositVnd > 0 ? new FirstInvoice.Line(DEPOSIT, "Tiền cọc", 1, depositVnd, depositVnd, null, null)
+                : null;
     }
 }

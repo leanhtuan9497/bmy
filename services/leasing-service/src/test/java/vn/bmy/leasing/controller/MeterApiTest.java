@@ -257,7 +257,7 @@ class MeterApiTest extends LeasingFilesTestBase {
         assertThat(count("select count(*) from meter_reading")).isEqualTo(1);
     }
 
-    @Test void moveInReadingCanBeCorrectedBeforeFirstPeriodReceivable() throws Exception {
+    @Test void moveInReadingCanBeCorrectedUnlessCoveredByIssuedReceivable() throws Exception {
         UUID electricity = createMeter(unitId, "ELECTRICITY");
         UUID water = createMeter(unitId, "WATER");
         UUID contract = activeContract(unitId, "2026-11-16");
@@ -272,22 +272,46 @@ class MeterApiTest extends LeasingFilesTestBase {
            .andExpect(jsonPath("$.readings[0].readingDate").value("2026-11-17"));
         assertThat(count("select count(*) from meter_reading")).isEqualTo(1);
 
-        // Có bản tính PERIOD đầu tiên thì khóa.
+        // Có bản tính PERIOD (kế hoạch 2c, việc 10): vẫn sửa được khi bản tính phủ lần đọc kỳ đầu chưa phát hành;
+        // đã phát hành thì chỉ quản trị.
         UUID period = UUID.randomUUID();
         jdbc.update("""
                 insert into billing_period (id, property_id, period_month, reading_date, status, closed_at,
                                             receivable_count, version, created_at, created_by, updated_at, updated_by)
                 values (?, ?, '2026-11', '2026-11-25', 'CLOSED', now(), 1, 0, now(), 't', now(), 't')""",
                 period, propertyId);
+        UUID receivable = UUID.randomUUID();
         jdbc.update("""
                 insert into receivable (id, contract_id, kind, period_id, calc_no, issue_date, due_date,
                                         issue_immediately, schedule_kind, due_day, rent_timing, issue_day, total_vnd,
                                         created_at, created_by, updated_at, updated_by)
                 values (?, ?, 'PERIOD', ?, 1, '2026-11-26', '2026-12-05', false, 'FIXED_DAY', 5, 'PREPAID', 26, 0,
-                        now(), 't', now(), 't')""", UUID.randomUUID(), contract, period);
+                        now(), 't', now(), 't')""", receivable, contract, period);
         putMoveIn(contract, version, "[" + reading(electricity, "2705", "2026-11-17") + "]")
-           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MOVE_IN_READING_LOCKED"));
-        assertThat(count("select value from meter_reading where meter_id = ?", electricity)).isEqualTo(2704);
+           .andExpect(status().isOk());
+        assertThat(count("select value from meter_reading where meter_id = ?", electricity)).isEqualTo(2705);
+
+        jdbc.update("""
+                insert into meter_reading (id, meter_id, kind, contract_id, period_id, reading_date, value, usage,
+                                           version, created_at, created_by, updated_at, updated_by)
+                values (?, ?, 'PERIOD', ?, ?, '2026-11-25', 2770, 65, 0, now(), 't', now(), 't')""",
+                UUID.randomUUID(), electricity, contract, period);
+        jdbc.update("update receivable set invoice_status = 'ISSUED', issued_calc_no = 1, invoice_version = 1 "
+                + "where id = ?", receivable);
+        putMoveIn(contract, version, "[" + reading(electricity, "2706", "2026-11-17") + "]")
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(count("select value from meter_reading where meter_id = ? and kind = 'MOVE_IN'", electricity))
+                .isEqualTo(2705);
+        mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[" + reading(electricity, "2706", "2026-11-17") + "],\"version\":" + version
+                        + "}"))
+           .andExpect(status().isOk());
+        assertThat(count("select usage from meter_reading where meter_id = ? and kind = 'PERIOD'", electricity))
+                .isEqualTo(64);
+        assertThat(jdbc.queryForObject("select needs_recalc from receivable where id = ?", Boolean.class, receivable))
+                .isTrue();
+        assertThat(count("select calc_no from receivable where id = ?", receivable)).isEqualTo(1);
     }
 
     @Test void photoRoundTripAndReplacement() throws Exception {

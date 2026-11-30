@@ -410,27 +410,52 @@ class ContractChangeApiTest extends IntegrationTestBase {
         assertThat(contractVersion(id)).isEqualTo(1);
     }
 
-    @Test void rentPeriodInsideInvoicedRangeListsAffectedReceivable() throws Exception {
-        // Kỳ 11 đã chốt: hóa đơn đầu có tiền thuê 16/11–30/11 và 01/12–31/12.
+    @Test void rentPeriodInsideIssuedRangeListsAffectedReceivable() throws Exception {
+        // Kỳ 11 đã chốt: hóa đơn đầu có tiền thuê 16/11–30/11 và 01/12–31/12; Tài chính đã phát hành nó.
         insertClosedPeriod("2026-11", "2026-11-25");
         UUID id = createActive(unitId, "2026-11-16", null, 6_000_000, "");
         UUID receivable = jdbc.queryForObject("select id from receivable where contract_id = ?", UUID.class, id);
         long total = jdbc.queryForObject("select total_vnd from receivable where id = ?", Long.class, receivable);
+        jdbc.update("update receivable set invoice_status = 'ISSUED', issued_calc_no = 1, invoice_version = 1 "
+                + "where id = ?", receivable);
 
         addRentPeriod(id, "ADMIN", "2026-12-01", 6_500_000)
            .andExpect(status().isCreated())
            .andExpect(jsonPath("$.affectedReceivables.length()").value(1))
            .andExpect(jsonPath("$.affectedReceivables[0].receivableId").value(receivable.toString()))
            .andExpect(jsonPath("$.affectedReceivables[0].kind").value("FIRST"));
-        // Không tự tính lại.
+        // Bản tính đã phát hành không tự tính lại (Q-30), chỉ bị đánh dấu cần tính lại.
         assertThat(jdbc.queryForObject("select total_vnd from receivable where id = ?", Long.class, receivable))
                 .isEqualTo(total);
         assertThat(jdbc.queryForObject("select calc_no from receivable where id = ?", Integer.class, receivable))
                 .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select needs_recalc from receivable where id = ?", Boolean.class, receivable))
+                .isTrue();
 
+        // Giá từ tháng chưa tính: hóa đơn đầu vẫn lệch giá tháng 12 nên vẫn được nêu.
         addRentPeriod(id, "ADMIN", "2027-01-01", 7_000_000)
            .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.affectedReceivables.length()").value(1));
+    }
+
+    @Test void rentPeriodRecalculatesUnissuedFirstReceivable() throws Exception {
+        insertClosedPeriod("2026-11", "2026-11-25");
+        UUID id = createActive(unitId, "2026-11-16", null, 6_000_000, "");
+        UUID receivable = jdbc.queryForObject("select id from receivable where contract_id = ?", UUID.class, id);
+        long total = jdbc.queryForObject("select total_vnd from receivable where id = ?", Long.class, receivable);
+
+        // Hóa đơn đầu chưa phát hành: tính lại (Q-30), giữ khoảng ngày của dòng tiền thuê, giá theo giai đoạn mới.
+        addRentPeriod(id, "ADMIN", "2026-12-01", 6_500_000)
+           .andExpect(status().isCreated())
            .andExpect(jsonPath("$.affectedReceivables.length()").value(0));
+        assertThat(jdbc.queryForObject("select calc_no from receivable where id = ?", Integer.class, receivable))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("select total_vnd from receivable where id = ?", Long.class, receivable))
+                .isEqualTo(total + 500_000);
+        assertThat(jdbc.queryForList("select concat(type, ' ', period_from, ' ', period_to, ' ', amount_vnd) "
+                + "from receivable_line where receivable_id = ? order by position", String.class, receivable))
+                .containsExactly("DEPOSIT   6000000", "RENT 2026-11-16 2026-11-30 3000000",
+                        "RENT 2026-12-01 2026-12-31 6500000");
     }
 
     // ---- Lịch và phí của hợp đồng đang chạy ----

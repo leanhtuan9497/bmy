@@ -3,6 +3,7 @@ package vn.bmy.leasing.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -29,9 +30,10 @@ import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
- * Khoản phát sinh của hợp đồng theo kỳ (Q-21). Thêm: gắn vào kỳ {@code OPEN} mới nhất của cơ sở. Sửa, xóa: chỉ khi
- * kỳ của khoản còn {@code OPEN} ({@link #requireEditable}, nơi duy nhất kiểm; việc 10 nới ra cho kỳ đã chốt và cho
- * tính lại). Khoản phát sinh không đổi dòng hợp đồng và chưa phát sự kiện nào (việc 8 đưa lên bản tính kỳ).
+ * Khoản phát sinh của hợp đồng theo kỳ (Q-21). Thêm: luôn gắn vào kỳ {@code OPEN} mới nhất của cơ sở (muốn đưa vào kỳ
+ * đã chốt thì sửa khoản đã có của kỳ đó). Sửa, xóa: kỳ còn mở thì được; kỳ đã chốt thì theo quy tắc tính lại
+ * ({@link #lockForEdit}, nơi duy nhất kiểm) và bản tính phủ kỳ đó được tự tính lại (việc 10, Q-30). Khoản phát sinh
+ * không đổi dòng hợp đồng, không có sự kiện riêng (lên bản tính kỳ).
  */
 @Service
 public class OneOffChargeService {
@@ -41,14 +43,17 @@ public class OneOffChargeService {
     private final BillingPeriodRepository periods;
     private final TenantRepository tenants;
     private final UnitCopyRepository units;
+    private final RecalculationService recalculation;
 
     public OneOffChargeService(OneOffChargeRepository charges, ContractRepository contracts,
-            BillingPeriodRepository periods, TenantRepository tenants, UnitCopyRepository units) {
+            BillingPeriodRepository periods, TenantRepository tenants, UnitCopyRepository units,
+            RecalculationService recalculation) {
         this.charges = charges;
         this.contracts = contracts;
         this.periods = periods;
         this.tenants = tenants;
         this.units = units;
+        this.recalculation = recalculation;
     }
 
     /**
@@ -66,33 +71,43 @@ public class OneOffChargeService {
                     "Chỉ thêm được khoản phát sinh cho hợp đồng đang có hiệu lực");
         }
         BillingPeriod period = lockLatestOpenPeriod(contract.getPropertyId());
-        requireEditable(period);
         OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
                 value.description(), value.amountVnd(), value.reason(), value.ticketId()));
         return OneOffChargeResponse.of(charge);
     }
 
     /**
-     * Sửa. {@code version} lệch: 409 {@code CONCURRENT_UPDATE}. Không có gì đổi thì không ghi, phiên bản giữ nguyên.
+     * Sửa. Kỳ đã chốt: theo {@link #lockForEdit}, rồi tự tính lại. {@code version} lệch: 409 {@code CONCURRENT_UPDATE}.
+     * Không có gì đổi thì không ghi, phiên bản giữ nguyên, không tính lại.
      */
     @Transactional
     public OneOffChargeResponse update(UUID id, OneOffChargeRequest request) {
         OneOffCharge charge = charges.findById(id).orElseThrow(OneOffChargeService::notFound);
-        requireEditable(lockPeriod(charge.getPeriodId()));
+        BillingPeriod period = lockPeriod(charge.getPeriodId());
+        Contract closedContract = lockForEdit(charge, period);
         requireVersion(charge, request.version());
         Normalized value = Normalized.of(request);
-        charge.apply(value.kind(), value.description(), value.amountVnd(), value.reason(), value.ticketId());
+        boolean changed = charge.apply(value.kind(), value.description(), value.amountVnd(), value.reason(),
+                value.ticketId());
         charges.flush();
+        if (closedContract != null && changed) {
+            recalculation.afterPeriodDataChange(closedContract, Set.of(period.getPeriodMonth()), Set.of());
+        }
         return OneOffChargeResponse.of(charge);
     }
 
-    /** Xóa. {@code version} lệch: 409 {@code CONCURRENT_UPDATE}. */
+    /** Xóa. Kỳ đã chốt: theo {@link #lockForEdit}, rồi tự tính lại. {@code version} lệch: 409 {@code CONCURRENT_UPDATE}. */
     @Transactional
     public void delete(UUID id, long version) {
         OneOffCharge charge = charges.findById(id).orElseThrow(OneOffChargeService::notFound);
-        requireEditable(lockPeriod(charge.getPeriodId()));
+        BillingPeriod period = lockPeriod(charge.getPeriodId());
+        Contract closedContract = lockForEdit(charge, period);
         requireVersion(charge, version);
         charges.delete(charge);
+        charges.flush();
+        if (closedContract != null) {
+            recalculation.afterPeriodDataChange(closedContract, Set.of(period.getPeriodMonth()), Set.of());
+        }
     }
 
     /** Khoản của một kỳ kèm mã phòng và họ tên khách (không số điện thoại, không số giấy tờ). */
@@ -120,14 +135,20 @@ public class OneOffChargeService {
     }
 
     /**
-     * Quy tắc "chỉ sửa, xóa khi kỳ còn mở" (Q-21), nơi duy nhất kiểm. Kỳ đã chốt: 409 {@code PERIOD_CLOSED}. Việc 10
-     * (tính lại kỳ đã chốt) nới quy tắc này tại đây.
+     * Quy tắc sửa, xóa khoản phát sinh (Q-21, Q-30, Q-39), nơi duy nhất kiểm; kỳ đã giữ khóa chia sẻ. Kỳ còn mở: được,
+     * trả {@code null}. Kỳ đã chốt (việc 10): khóa dòng hợp đồng rồi khóa cơ sở và các bản tính
+     * ({@link RecalculationService#lockForPeriodData}); bản tính phủ kỳ đó đã phát hành thì chỉ quản trị (nhân viên:
+     * 403 {@code FORBIDDEN}); trả hợp đồng đã khóa để người gọi tự tính lại sau khi ghi. Khóa chia sẻ trên dòng kỳ đã
+     * chốt giữ trước khóa hợp đồng không gây khóa chéo: không ai khóa ghi dòng kỳ đã chốt.
      */
-    private static void requireEditable(BillingPeriod period) {
-        if (period.getStatus() != PeriodStatus.OPEN) {
-            throw new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED",
-                    "Kỳ đã chốt, không sửa được khoản phát sinh của kỳ này");
+    private Contract lockForEdit(OneOffCharge charge, BillingPeriod period) {
+        if (period.getStatus() == PeriodStatus.OPEN) {
+            return null;
         }
+        Contract contract = contracts.findForUpdate(charge.getContractId()).orElseThrow(
+                () -> new IllegalStateException("Khoản phát sinh trỏ tới hợp đồng không tồn tại: " + charge.getId()));
+        recalculation.lockForPeriodData(contract, Set.of(period.getPeriodMonth()));
+        return contract;
     }
 
     /**

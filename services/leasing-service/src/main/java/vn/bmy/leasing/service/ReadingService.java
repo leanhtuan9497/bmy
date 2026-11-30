@@ -3,6 +3,7 @@ package vn.bmy.leasing.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,9 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
@@ -73,15 +76,22 @@ public class ReadingService {
     private final MeterReadingRepository readings;
     private final ContractRepository contracts;
     private final UnitCopyRepository units;
+    private final RecalculationService recalculation;
     private final Clock clock;
 
+    /**
+     * {@code recalculation} được tiêm trễ ({@link Lazy}): {@link RecalculationService} dùng {@link PeriodInputAssembler},
+     * mà bộ gom đó dùng {@link #baseline} của lớp này.
+     */
     public ReadingService(BillingPeriodRepository periods, MeterRepository meters, MeterReadingRepository readings,
-            ContractRepository contracts, UnitCopyRepository units, Clock clock) {
+            ContractRepository contracts, UnitCopyRepository units, @Lazy RecalculationService recalculation,
+            Clock clock) {
         this.periods = periods;
         this.meters = meters;
         this.readings = readings;
         this.contracts = contracts;
         this.units = units;
+        this.recalculation = recalculation;
         this.clock = clock;
     }
 
@@ -128,8 +138,8 @@ public class ReadingService {
     }
 
     /**
-     * Nhập hoặc sửa chỉ số của đồng hồ trong kỳ. Thứ tự kiểm: kỳ có (404 {@code PERIOD_NOT_FOUND}) và còn mở (409
-     * {@code PERIOD_CLOSED}); đồng hồ có (404 {@code METER_NOT_FOUND}); thay đồng hồ đủ hai chỉ số và ngày đọc trong
+     * Nhập hoặc sửa chỉ số của đồng hồ trong kỳ. Thứ tự kiểm: kỳ có (404 {@code PERIOD_NOT_FOUND}); kỳ đã chốt thì sang
+     * {@link #correctClosed}; đồng hồ có (404 {@code METER_NOT_FOUND}); thay đồng hồ đủ hai chỉ số và ngày đọc trong
      * cửa sổ (400 {@code VALIDATION_FAILED}); đồng hồ phải đọc trong kỳ (400 {@code READING_NOT_REQUIRED}); phiên bản
      * (409 {@code CONCURRENT_UPDATE}); chỉ số không giảm (400 {@code READING_DECREASED}). Gửi lại đúng nội dung: không
      * ghi gì.
@@ -139,23 +149,10 @@ public class ReadingService {
         BillingPeriod period = periods.findForShare(periodId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "PERIOD_NOT_FOUND", "Không tìm thấy kỳ"));
         if (period.getStatus() != PeriodStatus.OPEN) {
-            throw new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED", "Kỳ đã chốt, không nhập chỉ số được nữa");
+            return correctClosed(period, meterId, request);
         }
-        Meter meter = meters.findById(meterId).orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
-                "METER_NOT_FOUND", "Không tìm thấy đồng hồ"));
-
-        boolean replaced = Boolean.TRUE.equals(request.replaced());
-        boolean hasOld = request.oldFinalValue() != null;
-        boolean hasNew = request.newStartValue() != null;
-        if (replaced != hasOld || replaced != hasNew) {
-            throw invalid("Thay đồng hồ phải ghi cả chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới; "
-                    + "không thay thì không gửi hai chỉ số đó");
-        }
-        LocalDate earliest = period.getReadingDate().minusDays(READING_DAYS_BEFORE);
-        LocalDate today = LocalDate.now(clock);
-        if (request.readingDate().isBefore(earliest) || request.readingDate().isAfter(today)) {
-            throw invalid("Ngày đọc phải từ " + READING_DAYS_BEFORE + " ngày trước ngày đọc của kỳ đến hôm nay");
-        }
+        Meter meter = meters.findById(meterId).orElseThrow(ReadingService::meterNotFound);
+        boolean replaced = validate(period, request);
         RequiredUnit required = requiredUnits(period).stream()
                 .filter(u -> u.meters().stream().anyMatch(m -> m.getId().equals(meterId)))
                 .findFirst().orElseThrow(() -> new DomainException(HttpStatus.BAD_REQUEST, "READING_NOT_REQUIRED",
@@ -188,9 +185,70 @@ public class ReadingService {
                 }
                 throw e;
             }
-            refreshLater(reading);
+            refreshLater(reading, false);
         }
         return view(meter, assessment.baseline(), reading);
+    }
+
+    /**
+     * Sửa chỉ số của kỳ đã chốt (việc 10; Q-30, Q-39). Chỉ sửa lần đọc đã có (không có: 409 {@code PERIOD_CLOSED}),
+     * cùng các kiểm của {@link #enter} trừ "phòng phải đọc" (tính theo hợp đồng hiện tại, không còn đúng với kỳ cũ).
+     * Khóa: dòng hợp đồng của lần đọc, rồi khóa cơ sở và các bản tính
+     * ({@link RecalculationService#lockForPeriodData}): bản tính phủ kỳ này đã phát hành thì chỉ quản trị (nhân viên:
+     * 403 {@code FORBIDDEN}). Ghi xong: lượng dùng của lần đọc kỳ sau (mốc của nó đổi) được tính lại kể cả khi kỳ đó đã
+     * chốt; bản tính phủ kỳ này được tự tính lại; bản tính phủ kỳ của lần đọc kế tiếp được đánh dấu cần tính lại.
+     */
+    private PeriodMeterResponse correctClosed(BillingPeriod period, UUID meterId, PeriodReadingRequest request) {
+        Meter meter = meters.findById(meterId).orElseThrow(ReadingService::meterNotFound);
+        boolean replaced = validate(period, request);
+        MeterReading reading = readings.findByMeterIdAndPeriodId(meterId, period.getId()).orElseThrow(
+                () -> new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED",
+                        "Kỳ đã chốt: chỉ sửa được chỉ số đã nhập, không nhập chỉ số mới"));
+        Contract contract = contracts.findForUpdate(reading.getContractId()).orElseThrow(
+                () -> new IllegalStateException("Lần đọc trỏ tới hợp đồng không tồn tại: " + reading.getId()));
+        recalculation.lockForPeriodData(contract, List.of(period.getPeriodMonth()));
+        // Lần đọc nạp trước khóa: một lần sửa khác vừa xác nhận thì phiên bản của nó cũ, flush gặp @Version → 409.
+        if (!reading.getVersion().equals(request.version())) {
+            throw concurrentUpdate();
+        }
+        long value = request.value().longValueExact();
+        Long oldFinal = replaced ? request.oldFinalValue().longValueExact() : null;
+        Long newStart = replaced ? request.newStartValue().longValueExact() : null;
+        Assessment assessment = assess(period, reading.getContractId(), meterId, value, oldFinal, newStart, null);
+        boolean changed = reading.record(value, request.readingDate(), oldFinal, newStart);
+        changed |= reading.assess(assessment.usage(), assessment.anomaly());
+        if (changed) {
+            readings.flush();
+            refreshLater(reading, true);
+            Set<YearMonth> next = readings.nextPeriodMonth(reading.getContractId(), meterId,
+                    period.getPeriodMonth().toString()).map(m -> Set.of(YearMonth.parse(m))).orElse(Set.of());
+            recalculation.afterPeriodDataChange(contract, List.of(period.getPeriodMonth()), next);
+        }
+        return view(meter, assessment.baseline(), reading);
+    }
+
+    /**
+     * Kiểm thân nhập chỉ số: thay đồng hồ đủ hai chỉ số; ngày đọc từ 7 ngày trước ngày đọc của kỳ đến hôm nay (400
+     * {@code VALIDATION_FAILED}). Trả "có thay đồng hồ".
+     */
+    private boolean validate(BillingPeriod period, PeriodReadingRequest request) {
+        boolean replaced = Boolean.TRUE.equals(request.replaced());
+        boolean hasOld = request.oldFinalValue() != null;
+        boolean hasNew = request.newStartValue() != null;
+        if (replaced != hasOld || replaced != hasNew) {
+            throw invalid("Thay đồng hồ phải ghi cả chỉ số cuối của đồng hồ cũ và chỉ số đầu của đồng hồ mới; "
+                    + "không thay thì không gửi hai chỉ số đó");
+        }
+        LocalDate earliest = period.getReadingDate().minusDays(READING_DAYS_BEFORE);
+        LocalDate today = LocalDate.now(clock);
+        if (request.readingDate().isBefore(earliest) || request.readingDate().isAfter(today)) {
+            throw invalid("Ngày đọc phải từ " + READING_DAYS_BEFORE + " ngày trước ngày đọc của kỳ đến hôm nay");
+        }
+        return replaced;
+    }
+
+    private static DomainException meterNotFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "METER_NOT_FOUND", "Không tìm thấy đồng hồ");
     }
 
     /**
@@ -218,19 +276,22 @@ public class ReadingService {
 
     /**
      * Tính lại lượng dùng và cờ của mọi lần đọc kỳ của hợp đồng, theo kỳ tăng dần, mỗi kỳ dưới khóa chia sẻ. Gọi trong
-     * giao dịch đã đổi lần đọc nhận phòng (phán quyết R3; thứ tự khóa: dòng hợp đồng rồi các kỳ): mốc của kỳ đầu đổi
-     * theo. Mốc mới làm chỉ số kỳ còn mở giảm: 400 {@code READING_DECREASED}; làm đổi lần đọc của kỳ đã chốt: 409
-     * {@code PERIOD_CLOSED}; cả giao dịch hủy.
+     * giao dịch đã đổi lần đọc nhận phòng (phán quyết R3), sau khi đã giữ khóa dòng hợp đồng, khóa cơ sở và đã qua quy
+     * tắc của kỳ đã chốt ({@link RecalculationService#lockForPeriodData}, việc 10): mốc của kỳ đầu đổi theo, kể cả khi
+     * kỳ đó đã chốt. Mốc mới làm một chỉ số kỳ giảm: 400 {@code READING_DECREASED}; cả giao dịch hủy.
      */
-    public void refreshOpenReadings(UUID contractId) {
+    public void refreshAfterMoveIn(UUID contractId) {
         for (MeterReading reading : readings.findPeriodReadingsOfContract(contractId)) {
-            recompute(reading, " nhỏ hơn mốc mới. Sửa chỉ số của kỳ đó trước.");
+            recompute(reading, " nhỏ hơn mốc mới. Sửa chỉ số của kỳ đó trước.", true);
         }
         readings.flush();
     }
 
-    /** Lần đọc của cùng hợp đồng, cùng đồng hồ ở các kỳ sau kỳ vừa sửa: mốc và lịch sử của chúng đổi theo. */
-    private void refreshLater(MeterReading changedReading) {
+    /**
+     * Lần đọc của cùng hợp đồng, cùng đồng hồ ở các kỳ sau kỳ vừa sửa: mốc và lịch sử của chúng đổi theo.
+     * {@code closedAllowed}: người gọi đã giữ khóa của đường sửa kỳ đã chốt, nên lần đọc của kỳ đã chốt được đổi.
+     */
+    private void refreshLater(MeterReading changedReading, boolean closedAllowed) {
         // Danh sách theo kỳ tăng dần, mỗi đồng hồ một lần đọc mỗi kỳ: các lần đọc cùng đồng hồ đứng sau lần đọc vừa sửa
         // là của các kỳ sau. Khóa kỳ lấy theo period_month tăng dần, sau khóa của kỳ vừa sửa; không tải kỳ nào trước
         // khi khóa (để trạng thái đọc được là trạng thái dưới khóa).
@@ -239,7 +300,7 @@ public class ReadingService {
             if (reading.getId().equals(changedReading.getId())) {
                 after = true;
             } else if (after && reading.getMeterId().equals(changedReading.getMeterId())) {
-                recompute(reading, " sẽ nhỏ hơn chỉ số này. Sửa chỉ số của kỳ đó trước.");
+                recompute(reading, " sẽ nhỏ hơn chỉ số này. Sửa chỉ số của kỳ đó trước.", closedAllowed);
             }
         }
         readings.flush();
@@ -247,14 +308,15 @@ public class ReadingService {
 
     /**
      * Tính lại lượng dùng và cờ của một lần đọc kỳ khi mốc hay lịch sử của nó đổi. Giữ khóa chia sẻ trên dòng kỳ của nó
-     * (như {@link #enter}) rồi mới xét trạng thái, để chốt kỳ (ghi dòng kỳ) không lọt vào giữa: kỳ đã chốt thì lần
-     * đọc không được đổi, và nếu phép tính làm nó đổi (kể cả thành âm) thì 409 {@code PERIOD_CLOSED}, cả giao dịch
-     * hủy. Lần đọc không đổi thì để yên, kỳ chốt hay mở đều được. Gọi theo kỳ tăng dần (thứ tự khóa cố định).
+     * (như {@link #enter}) rồi mới xét trạng thái, để chốt kỳ (ghi dòng kỳ) không lọt vào giữa. Kỳ đã chốt: nếu
+     * {@code closedAllowed} (người gọi đi đường sửa kỳ đã chốt, đã giữ khóa hợp đồng và khóa cơ sở) thì lần đọc được
+     * đổi như kỳ mở; không thì lần đọc không được đổi, và nếu phép tính làm nó đổi (kể cả thành âm) thì 409
+     * {@code PERIOD_CLOSED}, cả giao dịch hủy. Lần đọc không đổi thì để yên. Gọi theo kỳ tăng dần (thứ tự khóa cố định).
      */
-    private void recompute(MeterReading reading, String decreasedSuffix) {
+    private void recompute(MeterReading reading, String decreasedSuffix, boolean closedAllowed) {
         BillingPeriod period = periods.findForShare(reading.getPeriodId()).orElseThrow();
         String month = period.getPeriodMonth().format(MONTH);
-        boolean closed = period.getStatus() != PeriodStatus.OPEN;
+        boolean closed = period.getStatus() != PeriodStatus.OPEN && !closedAllowed;
         Assessment assessment;
         try {
             assessment = assess(period, reading, "Chỉ số đã nhập ở kỳ " + month + decreasedSuffix);
@@ -271,7 +333,7 @@ public class ReadingService {
 
     private static DomainException periodClosed(String month) {
         return new DomainException(HttpStatus.CONFLICT, "PERIOD_CLOSED", "Kỳ " + month
-                + " đã chốt; thay đổi này làm đổi lượng dùng của kỳ đó. Tính lại kỳ đã chốt là thao tác riêng.");
+                + " đã chốt; thay đổi này làm đổi lượng dùng của kỳ đó. Sửa chỉ số của kỳ đã chốt trước.");
     }
 
     /**

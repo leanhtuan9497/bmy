@@ -437,14 +437,15 @@ class PeriodReadingApiTest extends IntegrationTestBase {
                 UUID.fromString(readingId))).isEqualTo(TestJwt.TEST_USER);
     }
 
-    @Test void moveInEditWhoseFirstPeriodIsClosedIs409() throws Exception {
+    @Test void moveInEditWhoseFirstPeriodIsClosedRecomputesItsReading() throws Exception {
         UUID unit = data.unit(propertyId, "P.304");
         UUID meter = data.meter(unit, "ELECTRICITY");
         UUID contract = data.activeContract(unit, tenantId, "2026-11-16");
         data.moveIn(contract, meter, 2740, "2026-11-16");
         UUID period = data.openPeriod(propertyId, "2026-11");
         enter(period, meter, value(2770, "2026-11-25", null)).andExpect(status().isOk());
-        // Kỳ đã chốt nhưng chưa có bản tính PERIOD (đúng cửa sổ đua giữa sửa nhận phòng và chốt kỳ).
+        // Kỳ đã chốt nhưng hợp đồng không có bản tính PERIOD phát hành phủ kỳ đó (kế hoạch 2c, việc 10): sửa được, lần
+        // đọc của kỳ đã chốt được tính lại lượng dùng (lên bản tính kỳ sau).
         jdbc.update("update billing_period set status = 'CLOSED', closed_at = now() where id = ?", period);
 
         long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
@@ -452,10 +453,10 @@ class PeriodReadingApiTest extends IntegrationTestBase {
                 .contentType(APPLICATION_JSON)
                 .content("{\"readings\":[{\"meterId\":\"" + meter + "\",\"value\":2750,\"readingDate\":\"2026-11-16\"}],"
                         + "\"version\":" + version + "}"))
-           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
+           .andExpect(status().isOk());
         assertThat(data.count("select value from meter_reading where kind = 'MOVE_IN' and contract_id = ?",
-                contract)).isEqualTo(2740);
-        assertThat(data.count("select usage from meter_reading where period_id = ?", period)).isEqualTo(30);
-        assertThat(data.count("select version from meter_reading where period_id = ?", period)).isZero();
+                contract)).isEqualTo(2750);
+        assertThat(data.count("select usage from meter_reading where period_id = ?", period)).isEqualTo(20);
+        assertThat(data.count("select version from meter_reading where period_id = ?", period)).isEqualTo(1);
     }
 }

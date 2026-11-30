@@ -25,7 +25,7 @@ Sai sót sẽ xảy ra: đọc nhầm chỉ số, ghi thu nhầm hóa đơn, nh�
 | # | Ai làm | Làm gì | Dữ liệu thay đổi | Sự kiện phát ra |
 |---|---|---|---|---|
 | A1 | Người vận hành | Sửa chỉ số hoặc khoản phát sinh của **một** hợp đồng, bấm tính lại. Không mở lại cả kỳ | Cho thuê: lần đọc đã sửa, số lần tính + 1 | "Khoản phải thu đã tính", khóa (mã bản tính, số lần tính mới) |
-| A1b | Cho thuê (tự động) | Khi một thao tác đổi dữ liệu của hợp đồng (giai đoạn giá, ghi đè phí, lịch, số người, gia hạn, chỉ số, khoản phát sinh), tự tính lại mọi bản tính chưa phát hành của hợp đồng đó, trong cùng giao dịch (Q-30) | Cho thuê: số lần tính + 1 cho từng bản tính | "Khoản phải thu đã tính" với số lần tính mới |
+| A1b | Cho thuê (tự động) | Khi một thao tác đổi dữ liệu của hợp đồng (giai đoạn giá, ghi đè phí, lịch, số người, gia hạn, rút ngắn), tự tính lại mọi bản tính chưa phát hành của hợp đồng đó, trong cùng giao dịch (Q-30). Sửa chỉ số, khoản phát sinh của kỳ đã chốt, hay lần đọc nhận phòng: tự tính lại bản tính chứa kỳ đó (bản tính kỳ đầu tiên từ kỳ đó trở đi). Bản tính nào ra kết quả giống hệt thì không đổi, không có sự kiện | Cho thuê: số lần tính + 1 cho từng bản tính thật sự đổi | "Khoản phải thu đã tính" với số lần tính mới |
 | A2 | Tài chính | Thay hóa đơn nháp cũ bằng bản mới. Không có bút toán nào vì nháp chưa ghi sổ. Bản tính mang cờ "hủy" (trở thành rỗng, ví dụ hợp đồng được rút ngắn): bỏ nháp | Tài chính: hóa đơn nháp mới; bản cũ bị thay | "Hóa đơn nháp đã tạo" |
 
 ### B. Tính lại sau khi phát hành (8.2)
@@ -73,7 +73,9 @@ Hóa đơn "đã ghi đảo" là trạng thái cuối. Nó không xóa, vẫn xe
 - Trước phát hành: sửa một hợp đồng rồi tính lại; số lần tính tăng một; Tài chính thay nháp cũ bằng bản mới; không mở lại cả kỳ (8.2) (đề xuất).
 - Sau phát hành: cùng thao tác tính lại; Tài chính ghi đảo hóa đơn đã phát hành và tạo nháp mới; tiền đã thu chuyển thành số dư trả thừa và tự trừ vào hóa đơn mới (8.2) (đề xuất).
 - Tính lại bản tính chưa phát hành: nhân viên làm được. Tính lại bản tính đã phát hành và quyết toán đã chốt: chỉ quản trị (6.6, 8.2; Q-39; chủ dự án duyệt 29/11), bắt buộc lý do (Q-30; quyết định 29/11).
-- Khi một thao tác đổi dữ liệu của hợp đồng, Cho thuê tự tính lại mọi bản tính chưa phát hành của hợp đồng đó trong cùng giao dịch (8.2; Q-30; quyết định 29/11).
+- Khi một thao tác đổi dữ liệu của hợp đồng, Cho thuê tự tính lại mọi bản tính chưa phát hành của hợp đồng đó trong cùng giao dịch (8.2; Q-30; quyết định 29/11). Tính lại lỗi thì cả thao tác bị hủy. Kết quả giống hệt bản đang có thì không tăng số lần tính, không phát sự kiện (kế hoạch 2c, việc 10).
+- Bản tính đã phát hành không bao giờ bị tự tính lại; nếu thay đổi làm nó khác đi thì Cho thuê đánh dấu nó "cần tính lại" và trả nó trong kết quả của thao tác, để quản trị tính lại kèm lý do (kế hoạch 2c, việc 10; suy từ Q-30).
+- Sửa chỉ số, khoản phát sinh của kỳ đã chốt, và lần đọc nhận phòng: nhân viên làm được khi bản tính chứa kỳ đó chưa phát hành; đã phát hành thì chỉ quản trị (kế hoạch 2c, việc 10; suy từ Q-30, Q-39). Khoản phát sinh mới vẫn chỉ thêm vào kỳ đang mở (Q-21); kỳ đã chốt chỉ sửa, xóa được khoản đã có.
 - Cho thuê biết bản tính nào đã phát hành nhờ nghe sự kiện hóa đơn của Tài chính; trước khi có Tài chính, mọi bản tính được coi là chưa phát hành (Q-35; quyết định 29/11).
 - Tại mọi thời điểm, mỗi hợp đồng mỗi kỳ có tối đa một hóa đơn còn hiệu lực (8.2) (đề xuất).
 - Mỗi bản tính có một mã cố định cho mỗi bộ (hợp đồng, loại, kỳ), loại là hóa đơn đầu, kỳ hoặc quyết toán. Mỗi khóa (mã bản tính, số lần tính) chỉ được xử lý một lần; hóa đơn đầu và quyết toán tính lại bằng đúng cơ chế của hóa đơn kỳ (8.2 bước 3; Q-06; quyết định 29/11).
@@ -139,7 +141,7 @@ Bảng 6.5 không có sự kiện "hóa đơn đã ghi đảo". Xem điểm còn
 - Tính lại hóa đơn đã bị trừ số dư trả thừa: số dư được trả lại đúng một lần.
 - Trang công khai của hóa đơn đã ghi đảo: không còn hiện mã QR.
 - Nhân viên bấm tính lại bản tính chưa phát hành: được. Nhân viên bấm tính lại bản tính đã phát hành hoặc quyết toán đã chốt: 403, số lần tính không tăng. Quản trị: được, thiếu lý do thì bị từ chối.
-- Tự tính lại: thêm giai đoạn giá, sửa ghi đè phí, sửa lịch, gia hạn khi hợp đồng có bản tính chưa phát hành thì số lần tính tăng một trong cùng giao dịch; bản tính đã phát hành không đổi.
+- Tự tính lại: thêm giai đoạn giá, sửa ghi đè phí, sửa người ở cùng, gia hạn khi hợp đồng có bản tính chưa phát hành mà số tiền đổi thì số lần tính tăng một trong cùng giao dịch; số tiền không đổi (ví dụ sửa lịch, vì tính lại dùng lịch đã lưu) thì không tăng, không sự kiện; bản tính đã phát hành không đổi, được đánh dấu "cần tính lại" nếu sẽ khác đi.
 - Tính lại hóa đơn đầu và quyết toán: cùng cơ chế số lần tính; Tài chính ghi đảo hóa đơn cũ và tạo bản mới.
 - Tính lại sau khi lịch đóng tiền của hợp đồng đã đổi: bản tính lại giữ khoảng ngày, kỳ và hạn đóng đã lưu, không theo lịch mới.
 - Sửa chỉ số kỳ N khi kỳ N+1 đã tính: bản tính kỳ N+1 của phòng đó được đánh dấu "cần tính lại"; không có sự kiện nào tự phát cho kỳ N+1 cho đến khi người vận hành bấm.

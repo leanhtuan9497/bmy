@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -380,6 +381,54 @@ class HandoverFilesApiTest extends LeasingFilesTestBase {
         assertThat(existsOnStorage(key)).isFalse();
         assertThat(jdbc.queryForObject("select status from handover where id = ?::uuid", String.class, checkOut))
                 .isEqualTo("DRAFT");
+    }
+
+    /**
+     * Hủy hợp đồng nhập (kế hoạch 2e, việc 4): lần đọc mở đầu và ảnh đồng hồ của nó, biên bản nhận phòng bổ sung nháp
+     * và ảnh, chữ ký của nó đều bị xóa, cả bản ghi lẫn tệp trên kho.
+     */
+    @Test void cancellingImportDeletesOpeningReadingPhotoAndDraftHandoverFiles() throws Exception {
+        UUID property = data.property("Tòa Hoàng Hôn", true);
+        UUID unit = data.unit(property, "P.306");
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID contract = data.importContract(unit, data.tenant("Phan Thị Diệu", "0903123460"), "2026-06-01", null,
+                6_000_000, "2026-11-30", null, "[" + PeriodTestData.openingReading(meter, 3906, "2026-11-25") + "]",
+                null);
+        UUID reading = jdbc.queryForObject("select id from meter_reading where contract_id = ? and kind = 'MOVE_IN'",
+                UUID.class, contract);
+        byte[] bytes = randomBytes(128);
+        String ticket = mvc.perform(post("/v1/meter-readings/" + reading + "/photo").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"contentType\":\"image/jpeg\",\"sizeBytes\":128}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        assertThat(upload(ticket, bytes)).isEqualTo(200);
+        String meterPhoto = JsonPath.read(ticket, "$.fileId");
+        complete(meterPhoto).andExpect(status().isOk());
+
+        String saved = handoverId;
+        handoverId = JsonPath.read(mvc.perform(post("/v1/contracts/" + contract + "/handovers")
+                .with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                .content("{\"kind\":\"CHECK_IN\",\"performedOn\":\"2026-12-04\",\"notes\":\"Lập bổ sung\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String photo = photo("Phòng khách");
+        String signature = signature();
+        String supplementary = handoverId;
+        handoverId = saved;
+        List<String> keys = List.of(keyOf(meterPhoto), keyOf(photo), keyOf(signature));
+        keys.forEach(k -> assertThat(existsOnStorage(k)).isTrue());
+
+        mvc.perform(post("/v1/contracts/" + contract + "/import/cancel").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON).content("{\"version\":0}"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        assertThat(data.count("select count(*) from meter_reading where contract_id = ?", contract)).isZero();
+        assertThat(data.count("select count(*) from handover where id = ?::uuid", supplementary)).isZero();
+        for (String file : List.of(meterPhoto, photo, signature)) {
+            assertThat(fileCount(file)).isZero();
+        }
+        keys.forEach(k -> assertThat(existsOnStorage(k)).as("tệp %s trên kho", k).isFalse());
+        // Biên bản của hợp đồng khác không bị đụng.
+        assertThat(data.count("select count(*) from handover where id = ?::uuid", handoverId)).isEqualTo(1);
     }
 
     @Test void appendixTakesPhotosAndSignatureToo() throws Exception {

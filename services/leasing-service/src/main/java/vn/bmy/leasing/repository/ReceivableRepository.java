@@ -38,6 +38,12 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     @Query(value = "select calc_no from receivable where id = :id", nativeQuery = true)
     Optional<Integer> currentCalcNo(@Param("id") UUID id);
 
+    /**
+     * Hợp đồng đã có bản tính nào chưa, mọi loại, kể cả bản đã hủy (sửa, hủy số dư mở đầu; kế hoạch 2e, việc 4). Gọi
+     * dưới khóa cơ sở: chốt kỳ tạo bản tính khi giữ khóa đó.
+     */
+    boolean existsByContractId(UUID contractId);
+
     /** Hợp đồng đã có bản tính loại {@code kind} chưa (quyết toán đã chốt: có bản tính {@code SETTLEMENT}). */
     boolean existsByContractIdAndKind(UUID contractId, ReceivableKind kind);
 

@@ -192,12 +192,12 @@ class ImportedContractBillingApiTest extends IntegrationTestBase {
 
     @ParameterizedTest
     @CsvSource({
-            "FIXED_DAY, 5, PREPAID, 2026-06-01, 2026-09-30",
-            "FIXED_DAY, 5, POSTPAID, 2026-06-01, 2026-08-31",
-            "START_DAY, , PREPAID, 2026-06-16, 2026-10-15",
-            "START_DAY, , POSTPAID, 2026-06-16, 2026-09-15"})
+            "FIXED_DAY, 5, PREPAID, 2026-06-01, 2026-09-30, 2026-10-31",
+            "FIXED_DAY, 5, POSTPAID, 2026-06-01, 2026-08-31, 2026-09-30",
+            "START_DAY, , PREPAID, 2026-06-16, 2026-10-15, 2026-11-15",
+            "START_DAY, , POSTPAID, 2026-06-16, 2026-09-15, 2026-10-15"})
     void firstPeriodBillsRentFromDayAfterPaidThroughForAllFourSchedules(String kind, Integer dueDay, String timing,
-            String start, String paidThrough) throws Exception {
+            String start, String paidThrough, String lastTo) throws Exception {
         String schedule = "{\"kind\":\"" + kind + "\"" + (dueDay == null ? "" : ",\"dueDay\":" + dueDay)
                 + ",\"timing\":\"" + timing + "\"" + (dueDay == null ? "" : ",\"issueDay\":26") + "}";
         UUID contract = data.importContract(unit, tenant, start, null, 6_000_000, paidThrough, schedule,
@@ -214,6 +214,71 @@ class ImportedContractBillingApiTest extends IntegrationTestBase {
             assertThat(LocalDate.parse((String) rent.get(i).get("from")))
                     .isEqualTo(LocalDate.parse((String) rent.get(i - 1).get("to")).plusDays(1));
         }
+        // Kỳ đầu thu đúng một tháng tiền thuê trọn, giá đủ: không thừa tháng nào (rà soát việc 3, m2).
+        assertThat(rent).hasSize(1);
+        assertThat(rent.get(rent.size() - 1).get("to")).isEqualTo(lastTo);
+        assertThat(rent).allSatisfy(l -> assertThat(l.get("amount")).isEqualTo(6_000_000L));
+    }
+
+    @Test void partlyPaidMonthRecipeBillsOnlyFromNextRentMonth() throws Exception {
+        // Phán quyết R8 (sửa ví dụ của Q-31): khách mới trả đến 15/09. Mốc là cuối tháng tiền thuê đang dở (30/09),
+        // nợ mở đầu chỉ là phần chưa trả của tháng đó (16–30/09 = 6.000.000 × 15 ÷ 30 = 3.000.000). Kỳ 9 thu tiền thuê
+        // tháng 10, không thu lại tháng 9: tổng đòi cho tháng 9 đúng 3.000.000.
+        String body = "{\"unitId\":\"" + unit + "\",\"tenantId\":\"" + tenant + "\",\"startDate\":\"2026-06-01\""
+                + ",\"endDate\":\"2027-05-31\",\"rentPeriods\":[{\"effectiveFrom\":\"2026-06-01\",\"rentVnd\":6000000}]"
+                + ",\"openingBalance\":{\"depositHeldVnd\":6000000,\"openingDebtVnd\":3000000,"
+                + "\"debtDescription\":\"Tiền thuê 16/09–30/09 chưa trả\",\"rentPaidThrough\":\"2026-09-30\"}"
+                + ",\"openingReadings\":" + p202Readings() + "}";
+        UUID contract = UUID.fromString(JsonPath.read(mvc.perform(post("/v1/contracts/import")
+                .with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        assertThat(jdbc.queryForObject("""
+                select payload -> 'payload' ->> 'openingDebtVnd' from outbox_event
+                 where routing_key = ? and payload ->> 'aggregateId' = ?""", String.class,
+                RoutingKeys.OPENING_BALANCE_UPSERTED, contract.toString())).isEqualTo("3000000");
+
+        closePeriod("2026-09", "2026-09-25", 4039, 297);
+
+        assertThat(rentLines(contract)).containsExactly(Map.of("from", "2026-10-01", "to", "2026-10-31",
+                "amount", 6_000_000L));
+    }
+
+    @Test void noticeAfterPaidThroughBeforeNextPeriodBillsRemainderInSettlement() throws Exception {
+        // Rà soát việc 3 (m3): đã trả đến 30/09, ra 10/10, chưa có kỳ nào chốt: quyết toán thu 01/10–10/10 =
+        // 6.000.000 × 10 ÷ 31 = 1.935.484, không có gợi ý hoàn.
+        UUID contract = importP202("2026-09-30", null);
+        notice(contract, "2026-10-10");
+
+        mvc.perform(get("/v1/contracts/" + contract + "/settlement").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.refundHint").doesNotExist())
+           .andExpect(jsonPath("$.lines[?(@.type == 'RENT')].periodFrom").value(org.hamcrest.Matchers.contains(
+                   "2026-10-01")))
+           .andExpect(jsonPath("$.lines[?(@.type == 'RENT')].periodTo").value(org.hamcrest.Matchers.contains(
+                   "2026-10-10")))
+           .andExpect(jsonPath("$.lines[?(@.type == 'RENT')].amountVnd").value(org.hamcrest.Matchers.contains(
+                   1_935_484)));
+    }
+
+    @Test void openingReadingCannotBeRedatedAfterClosedReadingThatUsesIt() throws Exception {
+        // Rà soát việc 3 (m1): sau khi kỳ 9 chốt (đọc 25/09), lần đọc kỳ của hợp đồng dùng chỉ số mở đầu làm mốc. Dời
+        // ngày chỉ số mở đầu sang sau 25/09 (dù không còn kỳ mở nào) thì 400 OPENING_READING_AFTER_PERIOD.
+        UUID contract = importP202("2026-09-30", null);
+        closePeriod("2026-09", "2026-09-25", 4039, 297);
+        clock.set("2026-09-28");
+        mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[" + openingReading(electricity, 3906, "2026-09-26") + ","
+                        + openingReading(water, 287, "2026-09-26") + "],\"version\":" + contractVersion(contract) + "}"))
+           .andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.code").value("OPENING_READING_AFTER_PERIOD"))
+           .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("25/09/2026")));
+        // Ngày không sau 25/09 vẫn được.
+        mvc.perform(put("/v1/contracts/" + contract + "/move-in-readings").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[" + openingReading(electricity, 3906, "2026-08-26") + ","
+                        + openingReading(water, 287, "2026-08-26") + "],\"version\":" + contractVersion(contract) + "}"))
+           .andExpect(status().isOk());
     }
 
     @Test void paidFarAheadImportGetsNoRentLineUntilCaughtUp() throws Exception {

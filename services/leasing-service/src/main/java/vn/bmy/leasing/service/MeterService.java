@@ -347,15 +347,30 @@ public class MeterService {
      */
     private void requireOpeningReadingDates(UUID propertyId, LocalDate startDate,
             List<MoveInReadingsRequest.Item> items) {
+        requireOpeningReadingDates(propertyId, startDate, null, items);
+    }
+
+    /**
+     * Như trên; với hợp đồng đã có ({@code contractId} khác null, sửa chỉ số mở đầu) hạn là ngày sớm hơn giữa ngày đọc
+     * của kỳ mở đó và ngày đọc sớm nhất trong các lần đọc kỳ của chính hợp đồng (kỳ đã chốt cũng tính: lần đọc kỳ đó
+     * lấy chỉ số mở đầu làm mốc; rà soát việc 3 của 2e, m1).
+     */
+    private void requireOpeningReadingDates(UUID propertyId, LocalDate startDate, UUID contractId,
+            List<MoveInReadingsRequest.Item> items) {
         if (items.isEmpty()) {
             return;
         }
-        periods.earliestOpenReadingDateFrom(propertyId, startDate).ifPresent(deadline -> {
+        Optional<LocalDate> open = periods.earliestOpenReadingDateFrom(propertyId, startDate);
+        Optional<LocalDate> used = contractId == null ? Optional.empty()
+                : readings.earliestPeriodReadingDate(contractId);
+        Optional<LocalDate> deadline = open.isEmpty() ? used
+                : used.isEmpty() ? open : Optional.of(used.get().isBefore(open.get()) ? used.get() : open.get());
+        deadline.ifPresent(d -> {
             for (MoveInReadingsRequest.Item item : items) {
-                if (item.readingDate().isAfter(deadline)) {
+                if (item.readingDate().isAfter(d)) {
                     throw new DomainException(HttpStatus.BAD_REQUEST, "OPENING_READING_AFTER_PERIOD",
-                            "Chỉ số mở đầu phải đọc không sau ngày đọc của kỳ đang mở ("
-                                    + DATE.format(deadline) + "): nhập chỉ số của lần đọc gần nhất trước ngày đó, chỉ"
+                            "Chỉ số mở đầu phải đọc không sau ngày đọc của kỳ đầu tiên mà hợp đồng phải đọc ("
+                                    + DATE.format(d) + "): nhập chỉ số của lần đọc gần nhất trước ngày đó, chỉ"
                                     + " số ngày đọc của kỳ nhập ở màn kỳ.");
                 }
             }
@@ -452,7 +467,7 @@ public class MeterService {
         if (contract.isImported()) {
             // Phán quyết R6 của 2e: chỉ số mở đầu vẫn phải đủ mọi đồng hồ đang dùng, ngày đọc theo R4 (dưới khóa cơ sở).
             requireAllActiveMeters(contract.getUnitId(), active.keySet());
-            requireOpeningReadingDates(contract.getPropertyId(), contract.getStartDate(),
+            requireOpeningReadingDates(contract.getPropertyId(), contract.getStartDate(), contract.getId(),
                     new ArrayList<>(active.values()));
         }
         return active;
@@ -594,6 +609,34 @@ public class MeterService {
         List<UUID> photos = removedPhotos(moveOuts);
         files.lockForRemoval(photos);
         moveOuts.forEach(readings::delete);
+        readings.flush();
+        photos.forEach(files::deleteQuietly);
+    }
+
+    /**
+     * Ảnh đồng hồ của các lần đọc nhận phòng của hợp đồng (mã tệp), để người gọi khóa chung với các tệp khác trước khi
+     * xóa ({@link #removeMoveInReadings}).
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> moveInPhotos(UUID contractId) {
+        return removedPhotos(readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_IN));
+    }
+
+    /**
+     * Bỏ mọi lần đọc nhận phòng của hợp đồng cùng ảnh đồng hồ của chúng (hủy hợp đồng nhập, kế hoạch 2e việc 4): như
+     * {@link #removeMoveOutReadings}, khóa tệp rồi mới xóa lần đọc, ảnh xóa sau khi xóa lần đọc. Người gọi giữ khóa dòng
+     * hợp đồng và đã kiểm hợp đồng chưa có bản tính nào. Lần đọc kỳ (nếu đã nhập ở kỳ đang mở) giữ nguyên: chúng thành
+     * "của khách trước" với hợp đồng sau trên phòng.
+     */
+    @Transactional
+    public void removeMoveInReadings(UUID contractId) {
+        List<MeterReading> moveIns = readings.findByContractIdAndKind(contractId, ReadingKind.MOVE_IN);
+        if (moveIns.isEmpty()) {
+            return;
+        }
+        List<UUID> photos = removedPhotos(moveIns);
+        files.lockForRemoval(photos);
+        moveIns.forEach(readings::delete);
         readings.flush();
         photos.forEach(files::deleteQuietly);
     }

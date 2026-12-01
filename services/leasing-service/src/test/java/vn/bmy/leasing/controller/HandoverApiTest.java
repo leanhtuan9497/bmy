@@ -502,7 +502,9 @@ class HandoverApiTest extends IntegrationTestBase {
 
         expectConflict(mvc.perform(put("/v1/handovers/" + id + "/readings").with(TestJwt.withRoles("STAFF"))
                 .contentType(APPLICATION_JSON)
-                .content("{\"readings\":[{\"meterId\":\"" + imported.meterId() + "\",\"value\":4000}],\"version\":0}")),
+                .content("{\"readings\":[{\"meterId\":\"" + imported.meterId() + "\",\"value\":4000}],\"version\":0}"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString(
+                        "sửa ở màn Nhập hợp đồng, chỉ quản trị"))),
                 "HANDOVER_SUPPLEMENTARY_NO_READINGS");
         assertThat(handoverVersion(id)).isZero();
         // Chỉ số mở đầu (lần đọc nhận phòng) giữ nguyên, vẫn không gắn biên bản nào.

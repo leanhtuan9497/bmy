@@ -288,7 +288,17 @@ public class Contract extends Auditable {
         this.endedOn = settledOn;
     }
 
-    /** Nháp sang đã hủy; người gọi đã kiểm trạng thái. */
+    /**
+     * Cọc của hợp đồng nhập theo cọc đang giữ của số dư mở đầu (sửa số dư, kế hoạch 2e việc 4). Trả {@code true} nếu
+     * đổi.
+     */
+    public boolean changeDeposit(long depositVnd) {
+        boolean changed = this.depositVnd != depositVnd;
+        this.depositVnd = depositVnd;
+        return changed;
+    }
+
+    /** Nháp, hoặc hợp đồng nhập chưa có bản tính nào (kế hoạch 2e, việc 4), sang đã hủy; người gọi đã kiểm. */
     public void cancel() {
         this.status = ContractStatus.CANCELLED;
     }

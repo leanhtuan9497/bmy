@@ -210,7 +210,10 @@ class ContractImportApiTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("RENT_PAID_THROUGH_NOT_MONTH_END"))
                 .andExpect(jsonPath("$.detail").value(Matchers.containsString("31/08/2026")))
-                .andExpect(jsonPath("$.detail").value(Matchers.containsString("30/09/2026")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("30/09/2026")))
+                // Phán quyết R8: tháng mới trả một phần thì chọn ngày sau và chỉ để phần chưa trả vào nợ mở đầu.
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString(
+                        "chọn 30/09/2026 và chỉ ghi phần chưa trả của tháng tiền thuê đó vào số còn nợ mở đầu")));
         assertThat(count("select count(*) from contract")).isZero();
     }
 
@@ -243,7 +246,9 @@ class ContractImportApiTest extends IntegrationTestBase {
                 null, null)).andExpect(status().isCreated());
         UUID other = data.unit(propertyId, "P.203");
         importContract(body(other, "2026-06-01", null, 6_000_000,
-                balance(6_000_000, 36_000_000, "Chưa đóng tháng nào", "2026-05-31"), null, null))
+                // Chưa trả tháng nào: mốc là ngày liền trước ngày bắt đầu, hệ thống thu tiền thuê từ ngày bắt đầu, nên
+                // nợ mở đầu không chứa tiền thuê (phán quyết R8); ở đây nợ là khoản khác (tiền sửa cửa khách làm hỏng).
+                balance(6_000_000, 1_500_000, "Tiền sửa cửa khách làm hỏng", "2026-05-31"), null, null))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.openingBalance.rentPaidThrough").value("2026-05-31"));
         UUID third = data.unit(propertyId, "P.204");
@@ -434,6 +439,43 @@ class ContractImportApiTest extends IntegrationTestBase {
         }
         assertThat(count("select count(*) from contract where status = 'ACTIVE'")).isEqualTo(2);
         assertThat(count("select count(*) from occupancy")).isEqualTo(2);
+    }
+
+    @Test void extendOfExpiredContractRacingImportOnSameUnitNeverLetsImportThrough() throws Exception {
+        // Hợp đồng A trên phòng đã qua ngày kết thúc (30/11) mà chưa xử lý (Q-25). Cùng lúc: gia hạn A tới 31/05/2027 và
+        // nhập B từ 01/12/2026 trên cùng phòng. Khóa dòng bản sao phòng xếp hai bên lần lượt: gia hạn trước thì B chồng
+        // lịch (OCCUPANCY_OVERLAP); nhập trước thì B gặp hợp đồng hết hạn chưa xử lý (UNIT_HAS_EXPIRED_CONTRACT). Gia
+        // hạn luôn được; nhập không bao giờ được.
+        importContract(body(unitId, "2026-06-01", "2026-12-31", 6_000_000, balance(6_000_000, 0, null, "2026-11-30"),
+                null, null)).andExpect(status().isCreated());
+        UUID a = jdbc.queryForObject("select id from contract", UUID.class);
+        jdbc.update("update contract set end_date = date '2026-11-30' where id = ?", a);
+        jdbc.update("update occupancy set during = daterange(date '2026-06-01', date '2026-12-01') where source_id = ?",
+                a);
+        String b = body(unitId, "2026-12-01", null, 6_500_000, balance(6_500_000, 0, null, "2026-11-30"), null, null);
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> extended = pool.submit(() -> {
+                go.await();
+                return mvc.perform(post("/v1/contracts/" + a + "/extend").with(TestJwt.withRoles("STAFF"))
+                        .contentType(APPLICATION_JSON).content("{\"newEndDate\":\"2027-05-31\",\"version\":0}"))
+                        .andReturn().getResponse().getStatus();
+            });
+            Future<String> imported = pool.submit(() -> {
+                go.await();
+                var response = importContract(b).andReturn().getResponse();
+                return response.getStatus() + " " + (response.getStatus() == 201 ? ""
+                        : JsonPath.read(response.getContentAsString(), "$.code"));
+            });
+            go.countDown();
+            assertThat(extended.get()).isEqualTo(200);
+            assertThat(imported.get().strip()).isIn("409 OCCUPANCY_OVERLAP", "409 UNIT_HAS_EXPIRED_CONTRACT");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(count("select count(*) from contract")).isEqualTo(1);
+        assertThat(count("select count(*) from occupancy")).isEqualTo(1);
     }
 
     // ---- Phán quyết R3…R6 của kế hoạch 2e (mặc định của nhóm xây) ----

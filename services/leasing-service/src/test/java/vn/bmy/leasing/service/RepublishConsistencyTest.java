@@ -68,7 +68,70 @@ class RepublishConsistencyTest extends IntegrationTestBase {
         jdbc.update("delete from outbox_event");
         jdbc.update("delete from receivable");
         jdbc.update("delete from occupancy");
+        jdbc.update("delete from contract_billing_state");
+        jdbc.update("delete from opening_balance");
         jdbc.update("delete from contract");
+    }
+
+    @Test void openingBalanceEditedMidRepublishKeepsVersionAndStatePaired() throws Exception {
+        // Kế hoạch 2e, việc 4 (Q-38): phát lại đọc số dư mở đầu trong cùng ảnh chụp REPEATABLE READ. Lần sửa xen giữa
+        // (cọc 7.000.000 → 6.500.000, phiên bản 0 → 1) phát tin của nó; tin phát lại mang phiên bản 0 với cọc cũ.
+        UUID owner = UUID.randomUUID();
+        UUID property = UUID.randomUUID();
+        jdbc.update("""
+                insert into property_copy (id, owner_id, name, kind, address, active, version,
+                                           created_at, created_by, updated_at, updated_by)
+                values (?, ?, 'Tòa Bình Minh', 'APARTMENT_BUILDING', null, true, 0, now(), 't', now(), 't')""",
+                property, owner);
+        UUID unit = insertUnit(property, owner, "P.701");
+        String tenantJson = mvc.perform(post("/v1/tenants").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"fullName\":\"Lê Thị Hồng Nhung\",\"phone\":\"0903123499\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String importJson = mvc.perform(post("/v1/contracts/import").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"unitId\":\"" + unit + "\",\"tenantId\":\"" + JsonPath.read(tenantJson, "$.id")
+                        + "\",\"startDate\":\"2026-06-01\",\"rentPeriods\":[{\"effectiveFrom\":\"2026-06-01\","
+                        + "\"rentVnd\":7000000}],\"openingBalance\":{\"depositHeldVnd\":7000000,\"openingDebtVnd\":0,"
+                        + "\"rentPaidThrough\":\"2026-11-30\"}}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID contract = UUID.fromString(JsonPath.read(importJson, "$.id"));
+        jdbc.update("delete from outbox_event");
+
+        AtomicReference<Runnable> midway = new AtomicReference<>(() -> {
+            try {
+                mvc.perform(put("/v1/contracts/" + contract + "/opening-balance").with(TestJwt.withRoles("ADMIN"))
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"depositHeldVnd\":6500000,\"openingDebtVnd\":0,\"rentPaidThrough\":\"2026-11-30\","
+                                + "\"version\":0}"))
+                        .andExpect(status().isOk());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        OutboxPublisher spy = AopTestUtils.getUltimateTargetObject(publisher);
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            Runnable change = midway.getAndSet(null);
+            if (change != null) {
+                CompletableFuture.runAsync(change).get(30, TimeUnit.SECONDS);
+            }
+            return result;
+        }).when(spy).publish(eq(RoutingKeys.CONTRACT_UPSERTED), anyInt(), any(), anyLong(), any());
+
+        RepublishService.Result result = republish.republishAll();
+
+        assertThat(midway.get()).as("lần sửa giữa chừng đã chạy").isNull();
+        assertThat(result.openingBalances()).isEqualTo(1);
+        List<Map<String, Object>> events = jdbc.queryForList("""
+                select (payload ->> 'aggregateVersion')::bigint as version,
+                       (payload -> 'payload' ->> 'depositHeldVnd')::bigint as deposit
+                from outbox_event where routing_key = ? and payload ->> 'aggregateId' = ?
+                order by version""", RoutingKeys.OPENING_BALANCE_UPSERTED, contract.toString());
+        assertThat(events).containsExactly(Map.of("version", 0L, "deposit", 7_000_000L),
+                Map.of("version", 1L, "deposit", 6_500_000L));
+        assertThat(jdbc.queryForObject("select version from opening_balance where contract_id = ?", Long.class,
+                contract)).isEqualTo(1);
     }
 
     private UUID insertUnit(UUID propertyId, UUID ownerId, String code) {

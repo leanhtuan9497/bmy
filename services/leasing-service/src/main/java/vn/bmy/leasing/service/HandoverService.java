@@ -153,10 +153,11 @@ public class HandoverService {
      * {@code HANDOVER_LOCK_NOTE_REQUIRED}); rồi với biên bản <b>chính</b> trả phòng: hợp đồng còn {@code NOTICE_GIVEN}
      * (409 {@code CONTRACT_NOT_NOTICE_GIVEN}; phán quyết R10) và có lần đọc trả phòng cho mọi đồng hồ đang dùng của
      * phòng (409 {@code HANDOVER_INCOMPLETE}, nêu đồng hồ thiếu; phòng không có đồng hồ thì không đòi). Nhận phòng và phụ
-     * lục không đòi chỉ số, không xét trạng thái hợp đồng.
+     * lục không đòi chỉ số; mọi biên bản: hợp đồng đã hủy thì 409 {@code CONTRACT_NOT_ACTIVE} (hủy hợp đồng nhập, kế
+     * hoạch 2e việc 4).
      *
-     * <p>Khóa: dòng biên bản ({@code for update}, lần nạp đầu); biên bản chính trả phòng thì thêm dòng hợp đồng
-     * ({@code for update}, lần nạp đầu), đúng thứ tự chung biên bản → hợp đồng. Hủy báo trả giữ dòng hợp đồng rồi đọc
+     * <p>Khóa: dòng biên bản ({@code for update}, lần nạp đầu) rồi dòng hợp đồng ({@code for update}, lần nạp đầu), đúng
+     * thứ tự chung biên bản → hợp đồng. Hủy báo trả giữ dòng hợp đồng rồi đọc
      * trạng thái biên bản (không khóa): hoặc hủy thấy biên bản đã khóa (409), hoặc khóa thấy hợp đồng không còn "đã báo
      * trả" (409); không bao giờ còn biên bản trả phòng đã khóa trên hợp đồng đã hủy báo trả.
      */
@@ -170,9 +171,16 @@ public class HandoverService {
             throw new DomainException(HttpStatus.BAD_REQUEST, HANDOVER_LOCK_NOTE_REQUIRED,
                     "Cần chữ ký của khách hoặc ghi chú khóa (ví dụ: khách không ký)");
         }
+        // Dòng hợp đồng (for update, lần nạp đầu; thứ tự biên bản → hợp đồng) với mọi biên bản: hủy hợp đồng nhập khóa
+        // các biên bản trước rồi mới khóa hợp đồng, nên hoặc hủy thấy biên bản đã khóa (409), hoặc khóa thấy hợp đồng
+        // đã hủy (409 CONTRACT_NOT_ACTIVE; kế hoạch 2e, việc 4).
+        Contract contract = contracts.findForUpdate(handover.getContractId()).orElseThrow(() ->
+                new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        if (contract.getStatus() == ContractStatus.CANCELLED) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
+                    "Hợp đồng đã hủy, không khóa biên bản được");
+        }
         if (handover.getKind() == HandoverKind.CHECK_OUT && handover.getParentId() == null) {
-            Contract contract = contracts.findForUpdate(handover.getContractId()).orElseThrow(() ->
-                    new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
             if (contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
                 throw new DomainException(HttpStatus.CONFLICT, MoveOutService.CONTRACT_NOT_NOTICE_GIVEN,
                         "Chỉ khóa biên bản trả phòng khi hợp đồng đang ở trạng thái đã báo trả phòng");
@@ -214,7 +222,7 @@ public class HandoverService {
         if (handover.isSupplementary()) {
             throw new DomainException(HttpStatus.CONFLICT, HANDOVER_SUPPLEMENTARY_NO_READINGS,
                     "Biên bản nhận phòng bổ sung không ghi chỉ số: chỉ số mở đầu của hợp đồng nhập là mốc tính tiền,"
-                            + " sửa ở số dư mở đầu");
+                            + " sửa ở màn Nhập hợp đồng, chỉ quản trị");
         }
         if (handover.getKind() == HandoverKind.CHECK_IN) {
             if (request.readings().stream().anyMatch(r -> r.replaced() != null || r.oldFinalValue() != null

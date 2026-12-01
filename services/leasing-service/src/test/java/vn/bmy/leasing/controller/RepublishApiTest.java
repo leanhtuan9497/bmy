@@ -118,7 +118,8 @@ class RepublishApiTest extends IntegrationTestBase {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.contracts").value(3))
                 .andExpect(jsonPath("$.periods").value(periods))
-                .andExpect(jsonPath("$.receivables").value(1));
+                .andExpect(jsonPath("$.receivables").value(1))
+                .andExpect(jsonPath("$.openingBalances").value(0));
     }
 
     private void republish() throws Exception {

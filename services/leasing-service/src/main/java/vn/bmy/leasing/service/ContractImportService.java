@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -13,23 +14,38 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
 import vn.bmy.leasing.dto.ContractImportRequest;
 import vn.bmy.leasing.dto.ContractImportResponse;
+import vn.bmy.leasing.dto.ContractResponse;
 import vn.bmy.leasing.dto.OccupantRequest;
+import vn.bmy.leasing.dto.OpeningBalanceEditRequest;
 import vn.bmy.leasing.dto.OpeningBalanceRequest;
 import vn.bmy.leasing.dto.UnitCopyResponse;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractBillingState;
 import vn.bmy.leasing.entity.ContractFeeOverride;
+import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.entity.FileOwnerType;
+import vn.bmy.leasing.entity.Handover;
+import vn.bmy.leasing.entity.HandoverStatus;
 import vn.bmy.leasing.entity.OpeningBalance;
+import vn.bmy.leasing.entity.OpeningBalanceStatus;
 import vn.bmy.leasing.entity.PaymentSchedule;
 import vn.bmy.leasing.entity.PeriodStatus;
 import vn.bmy.leasing.entity.Tenant;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.HandoverRepository;
+import vn.bmy.leasing.repository.OccupancyRepository;
+import vn.bmy.leasing.repository.OpeningBalanceRepository;
+import vn.bmy.leasing.repository.ReceivableRepository;
+import vn.bmy.leasing.repository.StoredFileRepository;
 import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
@@ -52,6 +68,9 @@ public class ContractImportService {
     static final String RENT_PAID_THROUGH_NOT_MONTH_END = "RENT_PAID_THROUGH_NOT_MONTH_END";
     static final String RENT_PAID_THROUGH_AFTER_END = "RENT_PAID_THROUGH_AFTER_END";
     static final String FEES_CHARGED_THROUGH_TOO_EARLY = "FEES_CHARGED_THROUGH_TOO_EARLY";
+    static final String CONTRACT_NOT_IMPORTED = "CONTRACT_NOT_IMPORTED";
+    static final String OPENING_BALANCE_LOCKED = "OPENING_BALANCE_LOCKED";
+    static final String IMPORT_HAS_LOCKED_HANDOVER = "IMPORT_HAS_LOCKED_HANDOVER";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
 
@@ -66,13 +85,29 @@ public class ContractImportService {
     private final OpeningBalanceEvents openingBalanceEvents;
     private final PropertyLock propertyLock;
     private final TenantRepository tenants;
+    private final OpeningBalanceRepository openingBalances;
+    private final ReceivableRepository receivables;
+    private final HandoverRepository handovers;
+    private final OccupancyRepository occupancies;
+    private final StoredFileRepository storedFiles;
+    private final FileService files;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     public ContractImportService(ContractRepository contracts, UnitCopyRepository units,
             BillingPeriodRepository periods, ContractBillingStateRepository billingStates,
             ContractService contractService, ActivationService activations, MeterService meters,
             ContractEvents contractEvents, OpeningBalanceEvents openingBalanceEvents, PropertyLock propertyLock,
-            TenantRepository tenants, Clock clock) {
+            TenantRepository tenants, OpeningBalanceRepository openingBalances, ReceivableRepository receivables,
+            HandoverRepository handovers, OccupancyRepository occupancies, StoredFileRepository storedFiles,
+            FileService files, EntityManager entityManager, Clock clock) {
+        this.openingBalances = openingBalances;
+        this.receivables = receivables;
+        this.handovers = handovers;
+        this.occupancies = occupancies;
+        this.storedFiles = storedFiles;
+        this.files = files;
+        this.entityManager = entityManager;
         this.tenants = tenants;
         this.contracts = contracts;
         this.units = units;
@@ -195,6 +230,175 @@ public class ContractImportService {
     }
 
     /**
+     * Sửa số dư mở đầu của hợp đồng nhập (kế hoạch 2e, việc 4; Q-32, Q-41). Thứ tự kiểm: diễn giải khi nợ lớn hơn 0
+     * (400 {@code OPENING_DEBT_DESCRIPTION_REQUIRED}); khóa dòng hợp đồng (lần nạp đầu): có (404), là hợp đồng nhập (409
+     * {@code CONTRACT_NOT_IMPORTED}); nạp số dư sau khóa: phiên bản số dư (409 {@code CONCURRENT_UPDATE}); hợp đồng
+     * {@code ACTIVE} và số dư {@code ACTIVE} (409 {@code CONTRACT_NOT_ACTIVE}; đã báo trả thì hủy báo trả trước). Khóa
+     * dòng bản sao phòng, khóa cơ sở, rồi chưa có bản tính nào, mọi loại, kể cả bản đã hủy (409
+     * {@code OPENING_BALANCE_LOCKED}; chốt kỳ tạo bản tính khi giữ khóa cơ sở nên không lọt). Mốc "tiền thuê đã trả
+     * đến" chỉ kiểm khi đổi ({@link #requireRentPaidThrough} theo lịch và ngày kết thúc hiện tại); con trỏ phí chỉ kiểm
+     * khi gửi lên và khác giá trị đang lưu (cận như lúc nhập, cận dưới là giá trị mặc định tính lại lúc sửa; 400
+     * {@code VALIDATION_FAILED}, {@code FEES_CHARGED_THROUGH_TOO_EARLY}). Không đổi gì: không ghi, không phát. Có đổi:
+     * số dư tăng đúng một phiên bản và phát một {@code OpeningBalanceUpserted} (kể cả khi chỉ con trỏ phí đổi); cọc đổi
+     * thì cọc của hợp đồng đổi theo và phát một {@code ContractUpserted} ({@link ContractService#commit}).
+     */
+    @Transactional
+    public ContractImportResponse editOpeningBalance(UUID contractId, OpeningBalanceEditRequest request) {
+        String description = request.debtDescription() == null || request.debtDescription().isBlank() ? null
+                : request.debtDescription().strip();
+        if (request.openingDebtVnd() > 0 && description == null) {
+            throw badRequest(OPENING_DEBT_DESCRIPTION_REQUIRED, "Có số còn nợ thì phải ghi diễn giải");
+        }
+        Contract contract = lockImported(contractId);
+        OpeningBalance balance = balanceOf(contract);
+        if (!balance.getVersion().equals(request.version())) {
+            throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
+                    Problems.concurrentUpdate().getDetail());
+        }
+        requireActive(contract, balance);
+        lockUnitAndPropertyAndRequireNoReceivable(contract);
+
+        LocalDate paidThrough = request.rentPaidThrough();
+        if (!paidThrough.equals(balance.getRentPaidThrough())) {
+            requireRentPaidThrough(contract.getSchedule(), contract.getStartDate(), contract.getEndDate(), paidThrough);
+        }
+        ContractBillingState state = billingStates.findById(contractId).orElseThrow(() ->
+                new IllegalStateException("Hợp đồng nhập không có con trỏ phí: " + contractId));
+        YearMonth requestedFees = request.feesChargedThrough();
+        boolean feesChanged = requestedFees != null && !requestedFees.equals(state.getFeesChargedThrough());
+        if (feesChanged) {
+            LocalDate today = LocalDate.now(clock);
+            if (requestedFees.isAfter(YearMonth.from(today))
+                    || requestedFees.isBefore(YearMonth.from(contract.getStartDate()).minusMonths(1))) {
+                throw badRequest(Problems.VALIDATION_FAILED, "Phí đã tính đến tháng phải từ tháng liền trước tháng"
+                        + " bắt đầu hợp đồng đến tháng hiện tại");
+            }
+            YearMonth defaultFees = defaultFeesChargedThrough(contract.getPropertyId(), today);
+            if (requestedFees.isBefore(defaultFees)) {
+                throw badRequest(FEES_CHARGED_THROUGH_TOO_EARLY, "Phí đã tính đến tháng không được trước "
+                        + defaultFees.format(MONTH) + " (phí các tháng trước đó coi như đã xử lý ngoài hệ thống; phần"
+                        + " còn thiếu cộng vào số còn nợ mở đầu)");
+            }
+        }
+
+        boolean balanceChanged = balance.set(request.depositHeldVnd(), request.openingDebtVnd(), description,
+                paidThrough);
+        boolean depositChanged = contract.changeDeposit(request.depositHeldVnd());
+        if (!balanceChanged && !feesChanged) {
+            return new ContractImportResponse(contractService.view(contractId), state.getFeesChargedThrough()
+                    .toString());
+        }
+        if (feesChanged) {
+            state.chargeFeesThrough(requestedFees);
+            billingStates.flush();
+        }
+        if (depositChanged) {
+            contractService.commit(contract, true);
+        }
+        if (!balanceChanged) {
+            // Chỉ con trỏ phí đổi: dòng số dư không bẩn, ép tăng phiên bản để lần sửa sau thấy (Q-41).
+            entityManager.lock(balance, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        }
+        openingBalanceEvents.publish(balance, contract);
+        return new ContractImportResponse(contractService.view(contractId), state.getFeesChargedThrough().toString());
+    }
+
+    /**
+     * Hủy hợp đồng nhập (kế hoạch 2e, việc 4; Q-32): nhập nhầm cả hợp đồng. Khóa: các dòng biên bản của hợp đồng (theo
+     * mã; thứ tự chung biên bản → hợp đồng, như khóa biên bản) rồi dòng hợp đồng (lần nạp đầu) → bản sao phòng → khóa
+     * cơ sở → tệp → lần đọc. Thứ tự kiểm: có (404), phiên bản hợp đồng (409 {@code CONCURRENT_UPDATE}), là hợp đồng
+     * nhập (409 {@code CONTRACT_NOT_IMPORTED}), {@code ACTIVE} (409 {@code CONTRACT_NOT_ACTIVE}), chưa có bản tính nào
+     * (409 {@code OPENING_BALANCE_LOCKED}), không có biên bản đã khóa (409 {@code IMPORT_HAS_LOCKED_HANDOVER}). Rồi xóa
+     * dòng lịch, lần đọc nhận phòng cùng ảnh, biên bản nháp cùng tệp, dòng con trỏ phí; hợp đồng → {@code CANCELLED}
+     * (một {@code ContractUpserted}); số dư → {@code CANCELLED}, phiên bản + 1 (một {@code OpeningBalanceUpserted}).
+     * Phòng nhập lại được ngay.
+     */
+    @Transactional
+    public ContractResponse cancelImport(UUID contractId, long version) {
+        List<Handover> handoverRows = new ArrayList<>();
+        for (UUID handoverId : handovers.findIdsByContractId(contractId)) {
+            handovers.findForUpdate(handoverId).ifPresent(handoverRows::add);
+        }
+        Contract contract = contracts.findForUpdate(contractId).orElseThrow(ContractImportService::contractNotFound);
+        if (contract.getVersion() != version) {
+            throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
+                    Problems.concurrentUpdate().getDetail());
+        }
+        requireImported(contract);
+        OpeningBalance balance = balanceOf(contract);
+        requireActive(contract, balance);
+        lockUnitAndPropertyAndRequireNoReceivable(contract);
+        if (handoverRows.stream().anyMatch(h -> h.getStatus() != HandoverStatus.DRAFT)) {
+            throw new DomainException(HttpStatus.CONFLICT, IMPORT_HAS_LOCKED_HANDOVER,
+                    "Hợp đồng đã có biên bản bàn giao đã khóa (chứng cứ đã ký), không hủy nhập được");
+        }
+
+        // Tệp trước, lần đọc sau: khóa một lượt (theo mã) mọi tệp sắp xóa, của biên bản nháp và ảnh đồng hồ.
+        List<UUID> handoverIds = handoverRows.stream().map(Handover::getId).toList();
+        List<UUID> handoverFiles = handoverIds.isEmpty() ? List.of()
+                : storedFiles.findIdsByOwners(FileOwnerType.HANDOVER, handoverIds);
+        List<UUID> toLock = new ArrayList<>(handoverFiles);
+        toLock.addAll(meters.moveInPhotos(contractId));
+        files.lockForRemoval(toLock);
+        meters.removeMoveInReadings(contractId);
+        handoverRows.forEach(handovers::delete);
+        handovers.flush();
+        handoverFiles.forEach(files::deleteQuietly);
+
+        occupancies.delete(contractService.occupancyOf(contract));
+        billingStates.findById(contractId).ifPresent(billingStates::delete);
+        contract.cancel();
+        contractService.commit(contract, true);
+        balance.cancel();
+        openingBalanceEvents.publish(balance, contract);
+        return contractService.view(contractId);
+    }
+
+    /** Khóa dòng hợp đồng (lần nạp đầu) và đòi hợp đồng nhập: 404 {@code CONTRACT_NOT_FOUND}, 409 {@code CONTRACT_NOT_IMPORTED}. */
+    private Contract lockImported(UUID contractId) {
+        Contract contract = contracts.findForUpdate(contractId).orElseThrow(ContractImportService::contractNotFound);
+        requireImported(contract);
+        return contract;
+    }
+
+    private static void requireImported(Contract contract) {
+        if (!contract.isImported()) {
+            throw new DomainException(HttpStatus.CONFLICT, CONTRACT_NOT_IMPORTED,
+                    "Chỉ hợp đồng nhập (đang chạy trước khi có hệ thống) mới có số dư mở đầu");
+        }
+    }
+
+    private OpeningBalance balanceOf(Contract contract) {
+        return openingBalances.findById(contract.getId()).orElseThrow(() ->
+                new IllegalStateException("Hợp đồng nhập không có số dư mở đầu: " + contract.getId()));
+    }
+
+    /** Hợp đồng {@code ACTIVE} và số dư {@code ACTIVE}; không thì 409 {@code CONTRACT_NOT_ACTIVE}. */
+    private static void requireActive(Contract contract, OpeningBalance balance) {
+        if (contract.getStatus() != ContractStatus.ACTIVE || balance.getStatus() != OpeningBalanceStatus.ACTIVE) {
+            throw new DomainException(HttpStatus.CONFLICT, ContractService.CONTRACT_NOT_ACTIVE,
+                    "Chỉ sửa, hủy số dư mở đầu khi hợp đồng nhập đang có hiệu lực (đã báo trả phòng thì hủy báo trả"
+                            + " trước)");
+        }
+    }
+
+    /**
+     * Khóa dòng bản sao phòng rồi khóa cơ sở (như rút ngắn), rồi đòi hợp đồng chưa có bản tính nào, mọi loại, kể cả bản
+     * đã hủy: 409 {@code OPENING_BALANCE_LOCKED}. Đọc dưới khóa cơ sở nên không đua với chốt kỳ.
+     */
+    private void lockUnitAndPropertyAndRequireNoReceivable(Contract contract) {
+        contractService.lockUnitAndProperty(contract);
+        if (receivables.existsByContractId(contract.getId())) {
+            throw new DomainException(HttpStatus.CONFLICT, OPENING_BALANCE_LOCKED,
+                    "Hợp đồng đã có bản tính: số dư mở đầu không sửa, không hủy được nữa; sửa bằng nghiệp vụ thường");
+        }
+    }
+
+    private static DomainException contractNotFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng");
+    }
+
+    /**
      * Giai đoạn giá (đã xếp theo ngày): giai đoạn đầu bắt đầu đúng {@code start}, không hai giai đoạn cùng ngày (400
      * {@code VALIDATION_FAILED}); mọi ngày trong thời hạn (400 {@code RENT_PERIOD_OUT_OF_RANGE}).
      */
@@ -248,13 +452,18 @@ public class ContractImportService {
             before = month.index() == 0 ? dayBeforeStart : month.from().minusDays(1);
             after = month.to();
         }
-        String nearest = before == null
-                ? DATE.format(after) + " (chưa trả tháng nào) và "
+        // Phán quyết R8 của 2e (sửa ví dụ của Q-31): hệ thống thu tiền thuê từ ngày liền sau mốc, nên tiền thuê đó không
+        // được ghi thêm vào nợ mở đầu. Tháng đang trả dở: chọn ngày sau, nợ chỉ là phần chưa trả của tháng đó.
+        String guidance = before == null
+                ? "hai ngày hợp lệ gần nhất: " + DATE.format(after) + " (chưa trả tháng nào; hệ thống thu tiền thuê từ"
+                        + " ngày bắt đầu, không ghi tiền thuê vào số còn nợ mở đầu) và "
                         + DATE.format(calendar.monthContaining(start).to())
-                : DATE.format(before) + " và " + DATE.format(after);
+                : "hai ngày hợp lệ gần nhất: " + DATE.format(before) + " và " + DATE.format(after)
+                        + ". Tháng tiền thuê mới trả một phần thì chọn " + DATE.format(after) + " và chỉ ghi phần chưa"
+                        + " trả của tháng tiền thuê đó vào số còn nợ mở đầu, kèm diễn giải (tiền thuê từ ngày sau mốc"
+                        + " hệ thống sẽ tự thu, không ghi vào nợ)";
         throw badRequest(RENT_PAID_THROUGH_NOT_MONTH_END, "Tiền thuê đã trả đến phải là ngày cuối một tháng tiền thuê"
-                + " theo lịch đóng tiền của hợp đồng, hoặc ngày liền trước ngày bắt đầu; hai ngày hợp lệ gần nhất: "
-                + nearest + ". Phần lệch cộng vào số còn nợ mở đầu, kèm diễn giải.");
+                + " theo lịch đóng tiền của hợp đồng, hoặc ngày liền trước ngày bắt đầu; " + guidance + ".");
     }
 
     /**

@@ -38,6 +38,7 @@ import vn.bmy.leasing.dto.ExtendRequest;
 import vn.bmy.leasing.dto.FeeOverridesRequest;
 import vn.bmy.leasing.dto.MoveOutNoticeRequest;
 import vn.bmy.leasing.dto.OccupantsRequest;
+import vn.bmy.leasing.dto.OpeningBalanceEditRequest;
 import vn.bmy.leasing.dto.RentPeriodRequest;
 import vn.bmy.leasing.dto.ResidenceRequest;
 import vn.bmy.leasing.dto.ShortenRequest;
@@ -111,6 +112,27 @@ public class ContractController {
     @PreAuthorize("hasRole('ADMIN')")
     public ContractImportResponse importContract(@Validated @RequestBody ContractImportRequest request) {
         return imports.importContract(request);
+    }
+
+    /**
+     * Sửa số dư mở đầu của hợp đồng nhập khi hợp đồng chưa có bản tính nào (kế hoạch 2e, việc 4; Q-32). {@code version}
+     * là phiên bản của số dư mở đầu. Chỉ quản trị (Q-39). Trả như nhập: hợp đồng đầy đủ cộng {@code feesChargedThrough}.
+     */
+    @PutMapping("/{id}/opening-balance")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ContractImportResponse editOpeningBalance(@PathVariable UUID id,
+            @Validated @RequestBody OpeningBalanceEditRequest request) {
+        return imports.editOpeningBalance(id, request);
+    }
+
+    /**
+     * Hủy hợp đồng nhập khi chưa có bản tính nào và chưa có biên bản đã khóa (kế hoạch 2e, việc 4; Q-32). {@code version}
+     * là phiên bản của hợp đồng. Chỉ quản trị (Q-39).
+     */
+    @PostMapping("/{id}/import/cancel")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ContractResponse cancelImport(@PathVariable UUID id, @Validated @RequestBody ContractCancelRequest request) {
+        return imports.cancelImport(id, request.version());
     }
 
     @GetMapping

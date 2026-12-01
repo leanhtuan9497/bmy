@@ -17,7 +17,10 @@ public class RepublishController {
         this.service = service;
     }
 
-    /** 202: sự kiện đã nằm trong bảng chờ gửi, tiến trình đẩy sẽ gửi dần. */
+    /**
+     * 202: sự kiện đã nằm trong bảng chờ gửi, tiến trình đẩy sẽ gửi dần. Thân: số bản ghi đã phát lại theo loại
+     * ({@code contracts}, {@code periods}, {@code receivables}, {@code openingBalances}; Q-38).
+     */
     @PostMapping("/v1/admin/republish")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize("hasRole('ADMIN')")

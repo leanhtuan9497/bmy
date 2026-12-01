@@ -31,6 +31,13 @@ public interface HandoverRepository extends JpaRepository<Handover, UUID> {
     @Query("select h.status from Handover h where h.contractId = :contractId and h.kind = :kind and h.parentId is null")
     Optional<HandoverStatus> findMainStatus(@Param("contractId") UUID contractId, @Param("kind") HandoverKind kind);
 
+    /**
+     * Mã mọi biên bản (cả phụ lục) của hợp đồng theo mã, đọc giá trị (không nạp thực thể): hủy hợp đồng nhập khóa từng
+     * dòng theo thứ tự này trước khi khóa dòng hợp đồng (thứ tự chung biên bản → hợp đồng).
+     */
+    @Query("select h.id from Handover h where h.contractId = :contractId order by h.id")
+    List<UUID> findIdsByContractId(@Param("contractId") UUID contractId);
+
     /** Hợp đồng của biên bản chứa hạng mục {@code itemId}, đọc giá trị; rỗng nếu không có hạng mục đó. */
     @Query("select i.handover.contractId from HandoverItem i where i.id = :itemId")
     Optional<UUID> findContractIdOfItem(@Param("itemId") UUID itemId);

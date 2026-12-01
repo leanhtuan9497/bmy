@@ -1,5 +1,6 @@
 package vn.bmy.leasing.repository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -126,6 +127,15 @@ public interface MeterReadingRepository extends JpaRepository<MeterReading, UUID
               and r.contractId = :contractId and r.meterId = :meterId and p.periodMonth > :periodMonth""")
     Optional<String> nextPeriodMonth(@Param("contractId") UUID contractId, @Param("meterId") UUID meterId,
             @Param("periodMonth") String periodMonth);
+
+    /**
+     * Ngày đọc sớm nhất trong các lần đọc kỳ của hợp đồng (mọi kỳ, mở hay đã chốt); rỗng nếu chưa có. Lần đọc nhận
+     * phòng không được dời sang sau ngày này (chỉ số mở đầu của hợp đồng nhập, rà soát việc 3 của 2e, m1).
+     */
+    @Query("""
+            select min(r.readingDate) from MeterReading r
+            where r.kind = vn.bmy.leasing.entity.ReadingKind.PERIOD and r.contractId = :contractId""")
+    Optional<LocalDate> earliestPeriodReadingDate(@Param("contractId") UUID contractId);
 
     /**
      * Kỳ của lần đọc kỳ đầu tiên của hợp đồng trên mỗi đồng hồ trong {@code meterIds} (không rỗng): các lần đọc lấy lần

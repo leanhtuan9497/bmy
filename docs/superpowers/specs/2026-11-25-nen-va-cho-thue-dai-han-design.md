@@ -304,6 +304,15 @@ Các điều chốt khi xây (kế hoạch 2e, việc 2 và 3), **mặc định 
 - **Khách đứng tên** phải có điện thoại hoặc email như khi kích hoạt (Q-52; phán quyết R3 của 2e).
 - **Biên bản nhận phòng bổ sung:** biên bản nhận phòng của hợp đồng nhập luôn là "bổ sung", bắt buộc ghi chú, không nhận chỉ số đồng hồ (chỉ số mở đầu là mốc tính tiền); hạng mục, ảnh, chữ ký, khóa và so sánh khi trả phòng như biên bản thường. Trả phòng không cần biên bản nhận phòng.
 - **Gợi ý hoàn khi trả phòng trước mốc đã trả:** các ngày sau ngày ra đến T mà có dòng tiền thuê đã lưu thì tính theo giá trên dòng (phán quyết R5 của 2d); các ngày không có dòng nào phủ mà không sau mốc "tiền thuê đã trả đến" (tiền đã trả ngoài hệ thống) tính theo giá thuê của hợp đồng tại đầu tháng tiền thuê chứa chúng, chia theo số ngày của tháng tiền thuê, làm tròn một lần mỗi tháng. Gợi ý không thành dòng của quyết toán (phán quyết R3 của 2d).
+- **Tháng tiền thuê mới trả một phần** (sửa ví dụ của Q-31 theo phán quyết R8 của nhóm xây, chờ chủ dự án xác nhận): hệ thống tự thu tiền thuê từ ngày liền sau mốc, nên tiền thuê đó không bao giờ được ghi thêm vào nợ mở đầu. Khách mới trả đến giữa một tháng tiền thuê thì mốc là **cuối** tháng tiền thuê đó và nợ mở đầu chỉ gồm phần chưa trả của tháng đó. Ví dụ giá 6.000.000, đã trả đến 15/09: mốc 30/09, nợ 16–30/09 = 6.000.000 × 15 ÷ 30 = 3.000.000; kỳ 9 thu tiền thuê tháng 10. (Cách cũ, mốc 31/08 cộng nợ 3.000.000, làm kỳ 9 thu cả tháng 9 lẫn khoản nợ: đòi 9.000.000 cho một tháng còn thiếu 3.000.000.) Chưa trả tháng nào: mốc là ngày liền trước ngày bắt đầu, nợ mở đầu không chứa tiền thuê.
+
+Sửa và hủy số dư mở đầu (kế hoạch 2e, việc 4; Q-32), **mặc định của nhóm xây, chờ chủ dự án duyệt**:
+
+- "Chưa có bản tính kỳ nào" được hiểu chặt hơn: hợp đồng **chưa có bản tính nào, mọi loại, kể cả bản đã hủy**, nên cũng chưa có dòng tiền thuê nào. Lý do: nâng mốc lên trên dòng tiền thuê đã lưu thì thu trùng; hạ xuống dưới thì để hở; hủy khi đã có bản tính thì T lùi về ngày bắt đầu và tính lại từ đầu.
+- Chỉ sửa, hủy khi hợp đồng nhập đang có hiệu lực; đã báo trả thì hủy báo trả trước.
+- Sửa kiểm như lúc nhập, theo lịch và ngày kết thúc **hiện tại** của hợp đồng, nhưng mốc "tiền thuê đã trả đến" và con trỏ phí chỉ bị kiểm khi giá trị đổi (đổi lịch sau khi nhập có thể làm mốc cũ không còn là cuối tháng tiền thuê; sửa riêng số nợ không bị chặn vì thế). Cọc của hợp đồng theo cọc đang giữ.
+- Hủy: hợp đồng sang "đã hủy", bỏ dòng lịch (phòng nhập lại được ngay), chỉ số mở đầu và ảnh, biên bản nháp và tệp của nó, con trỏ phí; số dư sang "đã hủy". Có biên bản đã khóa (chứng cứ đã ký) thì không hủy được.
+- Phát lại toàn bộ (Q-38) gồm mọi số dư mở đầu, cả bản đã hủy, với phiên bản đang lưu.
 
 ### 8.2 Chu kỳ hàng tháng
 

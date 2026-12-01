@@ -55,6 +55,8 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 | Chọn giữ nguyên cọc hoặc thu thêm | Khi gia hạn có tăng giá | Thu thêm thì sinh một khoản phải thu cọc (đề xuất) | ADMIN, STAFF |
 | Tạo phụ lục gia hạn từ mẫu | Đã điền ngày và giá | Tạo tệp từ mẫu, điền sẵn thông tin (mục 11b, mục 7) | ADMIN, STAFF |
 | Sao chép link báo sự cố | Hợp đồng chưa quá 30 ngày sau khi kết thúc | Chép đường link vào bộ nhớ tạm | ADMIN, STAFF |
+| Sửa số dư mở đầu (chưa vẽ) | Hợp đồng nhập, có hiệu lực, chưa có bản tính nào (kể cả bản đã hủy) | `PUT /v1/contracts/{id}/opening-balance` với cọc đang giữ, số còn nợ, diễn giải, tiền thuê đã trả đến, phí đã tính đến tháng (bỏ trống là giữ) và `openingBalance.version`. Có đổi: phiên bản số dư tăng 1, phát sự kiện số dư để Tài chính ghi đảo rồi ghi lại; cọc đổi thì cọc của hợp đồng đổi theo (Q-32; kế hoạch 2e, việc 4) | ADMIN (Q-39) |
+| Hủy hợp đồng nhập (chưa vẽ) | Hợp đồng nhập, có hiệu lực, chưa có bản tính nào, không có biên bản đã khóa | `POST /v1/contracts/{id}/import/cancel` với `version` của hợp đồng: hợp đồng "đã hủy", số dư "đã hủy", phòng trống lại (nhập lại được ngay), chỉ số mở đầu, biên bản nháp và tệp của chúng bị xóa. Giao diện hỏi xác nhận vì không hoàn tác được (Q-32; kế hoạch 2e, việc 4) | ADMIN (Q-39) |
 
 ## Quy tắc và kiểm tra
 
@@ -76,7 +78,8 @@ Một chỗ để xem mọi thứ về một hợp đồng: khách, tiền, gi�
 - Người khác vừa sửa hợp đồng: mọi lệnh sửa gửi kèm số phiên bản đang xem, lệch thì 409 `CONCURRENT_UPDATE`; tải lại hợp đồng rồi làm lại (Q-41).
 - Hợp đồng đã qua ngày kết thúc mà chưa xử lý: gia hạn tới ngày trước hôm nay bị từ chối (409 `END_DATE_TOO_EARLY`, câu báo nêu hôm nay; gia hạn tới đúng hôm nay được); rút ngắn bị từ chối với câu "Hợp đồng đã qua ngày kết thúc: gia hạn hoặc báo trả phòng."
 - Tài chính hoặc Bảo trì không trả lời: phần của dịch vụ đó ghi "không tải được", các phần khác vẫn hiện (đề xuất).
-- Không đủ quyền: nhân viên (`STAFF`) thêm giai đoạn giá, sửa lịch đóng tiền hay ghi đè phí của hợp đồng đang chạy nhận 403 (Q-39); giao diện nên ẩn hoặc khóa các thao tác đó với nhân viên.
+- Không đủ quyền: nhân viên (`STAFF`) thêm giai đoạn giá, sửa lịch đóng tiền hay ghi đè phí của hợp đồng đang chạy nhận 403 (Q-39); giao diện nên ẩn hoặc khóa các thao tác đó với nhân viên. Sửa số dư mở đầu và hủy hợp đồng nhập cũng chỉ quản trị (403).
+- Sửa, hủy số dư mở đầu (kế hoạch 2e, việc 4; mặc định của nhóm xây, chờ chủ dự án duyệt): hợp đồng đã có bản tính: 409 `OPENING_BALANCE_LOCKED` (từ đó chỉ sửa bằng nghiệp vụ thường; giao diện nên ẩn hai thao tác khi đã có hóa đơn); hợp đồng thường: 409 `CONTRACT_NOT_IMPORTED`; đã báo trả hoặc đã hủy: 409 `CONTRACT_NOT_ACTIVE` (hủy báo trả trước); có biên bản đã khóa: hủy bị 409 `IMPORT_HAS_LOCKED_HANDOVER`; phiên bản lệch: 409 `CONCURRENT_UPDATE`. Lỗi kiểm số như màn Nhập hợp đồng ([17](17-importcontract.md)); mốc và con trỏ phí chỉ bị kiểm khi đổi. `GET /v1/contracts/{id}` trả `openingBalance` với `status` và `version` mới sau khi sửa, hủy.
 
 ## Trạng thái API (kế hoạch 2b, việc 10)
 

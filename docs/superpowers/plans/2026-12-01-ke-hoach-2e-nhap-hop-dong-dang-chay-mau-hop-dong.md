@@ -83,7 +83,7 @@ Q-32, Q-34.
 | `openingReadings[] {meterId, value, readingDate}` | bắt buộc đủ mọi đồng hồ đang dùng của phòng (thiếu: 400 `OPENING_READING_REQUIRED` nêu tên đồng hồ); `readingDate` không sau hôm nay, không trước `startDate − 7`; phòng không có đồng hồ thì để trống |
 | `feesChargedThrough` (`yyyy-MM`) | tùy chọn. Mặc định: tháng liền trước tháng của kỳ đang mở của cơ sở; cơ sở chưa có kỳ nào thì tháng liền trước tháng hiện tại (Q-33) |
 
-Một giao dịch, theo thứ tự khóa: dòng `unit_copy` → khóa cơ sở. Ghi: hợp đồng `ACTIVE` với `imported = true`, `deposit_vnd = depositHeldVnd`; giai đoạn giá, người ở cùng, ghi đè phí; dòng lịch chiếm chỗ từ `startDate` (chồng lịch: 409 `OCCUPANCY_OVERLAP`; phòng còn hợp đồng hết hạn chưa xử lý: 409 `UNIT_HAS_EXPIRED_CONTRACT`; phòng đã ngừng: như kích hoạt); `opening_balance` phiên bản 1; lần đọc `MOVE_IN` cho từng đồng hồ; dòng `contract_billing_state`. **Không** tạo bản tính `FIRST`, không phát `ReceivableCalculated`. Phát đúng một `ContractUpserted` và một `OpeningBalanceUpserted` (luôn phát, kể cả cọc 0 và nợ 0; Tài chính tự bỏ qua số 0).
+Một giao dịch, theo thứ tự khóa: dòng `unit_copy` → khóa cơ sở. Ghi: hợp đồng `ACTIVE` với `imported = true`, `deposit_vnd = depositHeldVnd`; giai đoạn giá, người ở cùng, ghi đè phí; dòng lịch chiếm chỗ từ `startDate` (chồng lịch: 409 `OCCUPANCY_OVERLAP`; phòng còn hợp đồng hết hạn chưa xử lý: 409 `UNIT_HAS_EXPIRED_CONTRACT`; phòng đã ngừng: như kích hoạt); `opening_balance` phiên bản 0 (bộ đếm bắt đầu từ 0 như hợp đồng; sửa lần đầu là 1); lần đọc `MOVE_IN` cho từng đồng hồ; dòng `contract_billing_state`. **Không** tạo bản tính `FIRST`, không phát `ReceivableCalculated`. Phát đúng một `ContractUpserted` và một `OpeningBalanceUpserted` (luôn phát, kể cả cọc 0 và nợ 0; Tài chính tự bỏ qua số 0).
 
 Phản hồi 201: hợp đồng (như `ContractResponse`) kèm `openingBalance {depositHeldVnd, openingDebtVnd, debtDescription, rentPaidThrough, status, version}` và `feesChargedThrough`.
 
@@ -203,10 +203,10 @@ Q-49, Q-39, Q-53.
 
 **Bước thêm vào `smoke.sh`** (dùng phòng mới của lượt chạy, mọi ngày suy từ ngày chạy, thông tin đăng nhập RabbitMQ chỉ qua `env_value`):
 
-- 29. Nhập một hợp đồng đang chạy bằng ADMIN (bắt đầu đầu tháng trước, trả đến cuối tháng này, cọc và nợ khác 0): 201; `staff` nhận 403; hàng đợi tạm có đúng một `leasing.opening-balance.upserted.v1` phiên bản 1 và một `ContractUpserted`.
-- 30. Sửa số dư mở đầu (đổi nợ): 200, sự kiện phiên bản 2; sửa lại y hệt: không thêm sự kiện.
+- 29. Nhập một hợp đồng đang chạy bằng ADMIN (bắt đầu đầu tháng trước, trả đến cuối tháng này, cọc và nợ khác 0): 201; `staff` nhận 403; hàng đợi tạm có đúng một `leasing.opening-balance.upserted.v1` phiên bản 0 và một `ContractUpserted`.
+- 30. Sửa số dư mở đầu (đổi nợ): 200, sự kiện phiên bản 1; sửa lại y hệt: không thêm sự kiện.
 - 31. Tải mẫu thử lên (script dựng tệp DOCX tối thiểu bằng công cụ sẵn có trên máy CI; nếu thiếu `zip` thì dùng tệp mẫu thử có sẵn trong `infra/`), sinh hợp đồng, kiểm tệp trả về là zip hợp lệ và `word/document.xml` chứa tên khách có dấu, không còn `{{`.
-- 32. Hủy hợp đồng nhập: 200, sự kiện số dư mở đầu trạng thái `CANCELLED` phiên bản 3; nhập lại cùng phòng: 201.
+- 32. Hủy hợp đồng nhập: 200, sự kiện số dư mở đầu trạng thái `CANCELLED` phiên bản 2; nhập lại cùng phòng: 201.
 
 - [ ] **Step 1:** viết các bước, chạy trên cụm dựng mới; làm hỏng có chủ ý từng bước (ba lần) để thấy đỏ đúng bước.
 - [ ] **Step 2:** `./mvnw -B clean verify` toàn kho xanh; ghi số test từng module.

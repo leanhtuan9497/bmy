@@ -1511,3 +1511,22 @@ Q-31, Q-33, Q-12, Q-51; bản thiết kế 8.1b (thêm trước khi sửa mã c�
 **Khác kế hoạch:** thứ tự khóa của hủy như trên. `smoke.sh` không gọi phát lại của leasing nên không sửa.
 
 **Còn treo:** khoản phát sinh của hợp đồng nhập bị hủy ở kỳ đang mở được giữ mà không lên bản tính nào (có thể nên chặn hủy hoặc xóa kèm; chờ người điều phối); phán quyết R8 sửa ví dụ của Q-31: tài liệu quyết định chưa sửa theo chỉ đạo của người điều phối, người điều phối hỏi chủ dự án.
+
+## Kế hoạch 2e, việc 5: bộ điền mẫu DOCX và số tiền bằng chữ (2026-12-01)
+
+**Đã làm:** hai lớp Java thuần ở gói `service`: `DocxTemplate` (`placeholders`, `unfillablePlaceholders`, `inspect`, `fill`) và `VietnameseAmountWords.of(long)`; ngoại lệ `exception.DocxTemplateException` (lớp con của `IllegalArgumentException`, `reason()` với mười mã: `NOT_ZIP`, `MISSING_DOCUMENT`, `MACRO_ENABLED`, `TOO_MANY_ENTRIES`, `TOO_LARGE`, `UNSAFE_ENTRY_NAME`, `DUPLICATE_ENTRY`, `DOCTYPE`, `INVALID_XML`, `UNSUPPORTED_ENCODING`). Không thêm thư viện, không API, không migration. Chi tiết: `docs/dich-vu/leasing-service.md`, mục "Bộ điền mẫu DOCX và số tiền bằng chữ".
+
+**Kiểm:** test viết trước; mẫu thử dựng bằng mã trong test (zip có `[Content_Types].xml`, `word/document.xml`, `word/header1.xml`, `word/footer1.xml`, ảnh byte ngẫu nhiên nén `STORED`), không đưa tệp nhị phân vào kho. Đỏ: biên dịch hỏng (`DocxTemplate`, `DocxTemplateException`, `VietnameseAmountWords` chưa có). Xanh: `DocxTemplateTest` 18, `VietnameseAmountWordsTest` 32; `./mvnw -B -pl services/leasing-service -am clean verify`: libs/events 14, libs/common 138, leasing-service 675 (625 + 50). Tệp sinh ra chỉ được kiểm về cấu trúc (đọc lại zip, phân tích lại mọi phần XML, duyệt tiêu đề cục bộ: không data descriptor, không zip64); **chưa mở bằng Word**.
+
+**Quyết định kỹ thuật (mặc định của nhóm xây, chờ chủ dự án duyệt):**
+- Chỗ điền bị tách qua nhiều `w:t` được điền khi giữa chúng chỉ có ranh giới đoạn chữ, `w:proofErr`, dấu trang, dấu vùng, chữ đã xóa khi theo dõi thay đổi, hoặc vỏ trong suốt (`w:hyperlink`, `w:sdt`, `w:ins`...). Vắt qua `w:tab`, `w:br`, mã trường, hình vẽ, phần tử lạ, hoặc nằm trong `mc:AlternateContent`/`w:ruby`: không điền, chữ để nguyên, báo trong `unfillable` để việc 6 từ chối mẫu lúc tải lên.
+- `\t` trong giá trị thành `w:tab` (kế hoạch chỉ nói `\n` thành `w:br`); ký tự XML không cho phép trong giá trị: `IllegalArgumentException` nêu tên trường.
+- Thiếu giá trị được kiểm cho mọi tên chỗ điền, kể cả tên chỉ có ở chỗ không điền được.
+- Mọi phần `.xml`, `.rels` đều được phân tích (từ chối `DOCTYPE`, XML hỏng), không chỉ phần có chỗ điền. Thêm mã `DUPLICATE_ENTRY` (zip có hai mục trùng tên không ghi lại được) và `UNSUPPORTED_ENCODING` (phần chứa chỗ điền không UTF-8).
+- Phần XML đã sửa: giữ nguyên byte khai báo XML (cả `standalone`) và khoảng trắng sau nó; bộ biến đổi của JDK có thể đổi thứ tự thuộc tính (khai báo không gian tên vẫn đủ) và ghi ký tự ngoài mặt phẳng cơ bản thành tham chiếu số. Phần không có chỗ điền được sửa chép nguyên byte.
+- Zip ghi lại không có data descriptor: kích thước nén tính trước bằng cùng bộ nén của `ZipOutputStream`.
+- Số tiền bằng chữ dùng "linh" (không "lẻ"), "nghìn" (không "ngàn"), "tỷ"; trên 999 tỷ đọc lặp ("một nghìn tỷ").
+
+**Khác kế hoạch:** thêm `unfillablePlaceholders`, `inspect` và lớp ngoại lệ ở gói `exception` (theo quy ước gói theo tầng); `\t` thành `w:tab`; thêm các test `invalidCharacterInValueIsRejected`, `placeholderAcrossTabBreakOrFieldIsReportedAndLeftUntouched`, `placeholderInsideUnsupportedElementIsReported`, `rejectsUnsafeEntryNames`, `rejectsMalformedXml`.
+
+**Còn treo:** chưa mở tệp sinh ra bằng Word (cần một lần thử tay với mẫu thật của chủ dự án, việc 7 hoặc chủ dự án); chỗ điền trong chú thích cuối trang, hộp chú thích, thuộc tính tài liệu không được tìm.

@@ -38,6 +38,15 @@ bmy:
       contract-file:
         content-types: application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document
         max-size: 20MB
+      # Mẫu hợp đồng của cơ sở (kế hoạch 2e, việc 6): chỉ DOCX, tối đa 2 MB.
+      contract-template:
+        content-types: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        max-size: 2MB
+  leasing:
+    # Sinh tệp hợp đồng: số lượt điền mẫu chạy cùng lúc và thời gian chờ chỗ trước khi trả 503 DOCUMENT_BUSY.
+    contract-document:
+      max-concurrent: 2
+      permit-wait: 5s
 server:
   port: 8102
 

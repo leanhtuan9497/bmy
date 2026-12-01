@@ -40,9 +40,14 @@ public class FileController {
                 request.contentType(), request.sizeBytes());
     }
 
+    /** Mẫu hợp đồng chỉ quản trị báo xong được (Q-39); kiểm ở {@link FileService#complete}. */
     @PostMapping("/v1/files/{fileId}/complete")
-    public FileResponse complete(@PathVariable UUID fileId) {
-        return FileResponse.of(service.complete(fileId));
+    public FileResponse complete(@PathVariable UUID fileId, Authentication authentication) {
+        return FileResponse.of(service.complete(fileId, isAdmin(authentication)));
+    }
+
+    static boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
     }
 
     /** Đường tải xuống có hạn; không ghi vào log (không log thân trả về, không log đường dẫn đã ký). */
@@ -54,7 +59,6 @@ public class FileController {
     @DeleteMapping("/v1/files/{fileId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID fileId, Authentication authentication) {
-        boolean admin = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        service.delete(fileId, admin);
+        service.delete(fileId, isAdmin(authentication));
     }
 }

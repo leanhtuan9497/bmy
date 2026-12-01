@@ -50,7 +50,9 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 | Lưu lịch đóng tiền mặc định | Giá trị hợp lệ | Lưu bộ mặc định của cơ sở. Chỉ hợp đồng tạo sau nhận bộ mới; hợp đồng đang chạy giữ lịch của mình (mục 7.2b) | ADMIN |
 | Bật, tắt, sửa số ngày của một mốc nhắc | Số ngày từ 0 trở lên | Lưu lịch nhắc của cơ sở | ADMIN |
 | Thêm mốc nhắc | Không trùng mốc đã có | Thêm một dòng mới | ADMIN |
-| Sửa mẫu | Luôn được | Mở trình sửa mẫu (chưa vẽ) | ADMIN |
+| Sửa mẫu | Luôn được | Mở trình sửa mẫu (chưa vẽ). Mẫu hợp đồng thuê (kế hoạch 2e, việc 6): không sửa trên màn; người soạn sửa tệp `.docx` trong Word rồi tải lại, mẫu mới thay mẫu cũ (xem dòng dưới) | ADMIN |
+| Tải mẫu hợp đồng lên (chưa vẽ) | Tệp `.docx`, tối đa 2 MB | Xin vé `POST /v1/properties/{id}/contract-template` (`fileName`, `contentType`, `sizeBytes`), tải thẳng lên kho, báo xong `POST /v1/files/{fileId}/complete`. Lúc báo xong hệ thống đọc tệp: tệp hỏng, có macro, gắn mẫu Word bên ngoài, có nội dung nhúng, chỗ điền sai dạng hay không điền được, trường hệ thống không biết thì 422 `TEMPLATE_INVALID` với câu hướng dẫn sửa trong Word, tệp không được gắn. Hợp lệ thì thay mẫu cũ (mẫu cũ bị xóa). Màn hiện tên tệp, ngày tải, người tải và các trường mẫu dùng (`GET /v1/properties/{id}/contract-template`), kèm danh sách trường có thể dùng (`GET /v1/contract-template/fields`: tên, mô tả, ví dụ) để người soạn chép | ADMIN (xem: ADMIN, STAFF) |
+| Xóa mẫu hợp đồng (chưa vẽ) | Cơ sở đang có mẫu | `DELETE /v1/files/{fileId}`; sau đó sinh tệp hợp đồng của cơ sở nhận 409 `TEMPLATE_NOT_FOUND` | ADMIN |
 | Lưu thay đổi | Có thay đổi và hợp lệ | Ghi vào từng dịch vụ sở hữu phần đó | ADMIN |
 
 ## Quy tắc và kiểm tra
@@ -73,13 +75,14 @@ Giá trên màn là giá mẫu: xem mục 2 và 3 của [du-lieu-mau.md](du-lieu
 
 ## Trạng thái API (kế hoạch 2b, việc 6)
 
-Đã có phía Cho thuê: cài đặt cơ sở (`GET`, `PUT /v1/properties/{id}/settings`) gồm ngày đọc đồng hồ 1–28 và lịch đóng tiền mặc định. Lịch lưu **ngày phát hành** (1–28, Q-02), không lưu "số ngày trước hạn"; chỉ nhận bốn tổ hợp (hai kiểu lịch nhân với trả trước hoặc trả sau, Q-01), tổ hợp sai trả 400 `SCHEDULE_INVALID`. Cơ sở chưa lưu cài đặt thì trả mặc định (đọc ngày 25, ngày cố định ngày 5, trả trước, phát hành 26) với `isDefault: true`. Cấu hình phí: khoản phí và đơn giá có ngày hiệu lực (`/v1/properties/{id}/fees`, `/v1/fees/{id}`), bỏ một khoản là "ngừng áp dụng từ ngày" (Q-17). Chỉ ADMIN sửa, STAFF chỉ xem (Q-39). Chi tiết: `docs/dich-vu/leasing-service.md`, mục "Cài đặt cơ sở và cấu hình phí". Chưa có: lịch nhắc, mẫu văn bản, tài khoản nhận tiền; giao diện.
+Đã có phía Cho thuê: cài đặt cơ sở (`GET`, `PUT /v1/properties/{id}/settings`) gồm ngày đọc đồng hồ 1–28 và lịch đóng tiền mặc định. Lịch lưu **ngày phát hành** (1–28, Q-02), không lưu "số ngày trước hạn"; chỉ nhận bốn tổ hợp (hai kiểu lịch nhân với trả trước hoặc trả sau, Q-01), tổ hợp sai trả 400 `SCHEDULE_INVALID`. Cơ sở chưa lưu cài đặt thì trả mặc định (đọc ngày 25, ngày cố định ngày 5, trả trước, phát hành 26) với `isDefault: true`. Cấu hình phí: khoản phí và đơn giá có ngày hiệu lực (`/v1/properties/{id}/fees`, `/v1/fees/{id}`), bỏ một khoản là "ngừng áp dụng từ ngày" (Q-17). Chỉ ADMIN sửa, STAFF chỉ xem (Q-39). Chi tiết: `docs/dich-vu/leasing-service.md`, mục "Cài đặt cơ sở và cấu hình phí". Kế hoạch 2e việc 6 thêm mẫu hợp đồng thuê của cơ sở (một mẫu hiện hành mỗi cơ sở; tải lên, xem, xóa; danh sách 23 trường điền sẵn), mục "Mẫu hợp đồng và sinh tệp hợp đồng" của `leasing-service.md`. Danh sách trường là đề xuất của nhóm xây, chờ mẫu thật và duyệt của chủ dự án. Chưa có: lịch nhắc, mẫu phụ lục gia hạn, mẫu tin nhắn, tài khoản nhận tiền; giao diện.
 
 ## Trạng thái lỗi và trống
 
 - Cơ sở chưa có khoản phí nào: hiện lời báo trống và nút "Thêm khoản phí". Villa trong dữ liệu mẫu rơi vào trường hợp này, vì hóa đơn chỉ có tiền thuê.
 - Nhập sai: ngày ngoài khoảng, bậc chồng nhau hoặc hở, đơn giá âm, số ngày nhắc không phải số thì báo dưới ô nhập và không lưu.
 - Một dịch vụ không trả lời: khối của dịch vụ đó hiện lời báo và nút "Thử lại"; các khối khác vẫn sửa và lưu được (mẫu 6 ở [30-states.md](30-states.md)). Lưu thất bại một phần thì nói rõ phần nào đã lưu, phần nào chưa.
+- Mẫu hợp đồng: cơ sở chưa có mẫu thì khối mẫu ghi "Chưa có mẫu hợp đồng" và nút "Tải mẫu lên" (`GET /v1/properties/{id}/contract-template` trả 404 `TEMPLATE_NOT_FOUND`). Tệp bị từ chối: hiện nguyên `detail` của 422 `TEMPLATE_INVALID` (câu hướng dẫn tiếng Việt) và, nếu có, danh sách `fields`; sai đuôi: 400 `VALIDATION_FAILED`; không phải DOCX: 400 `FILE_TYPE_NOT_ALLOWED`; quá 2 MB: 400 `FILE_TOO_LARGE`. Nhân viên tải lên, báo xong hay xóa mẫu: 403 `FORBIDDEN`.
 - Không đủ quyền: nhân viên thấy mọi giá trị ở dạng chỉ xem, không có nút "Lưu thay đổi"; gửi yêu cầu sửa thì nhận "Việc này cần quyền quản trị." (mẫu 7).
 
 ## Điểm còn mở

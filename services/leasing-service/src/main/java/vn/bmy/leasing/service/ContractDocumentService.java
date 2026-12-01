@@ -1,0 +1,280 @@
+package vn.bmy.leasing.service;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import vn.bmy.common.error.DomainException;
+import vn.bmy.common.files.FileStorage;
+import vn.bmy.common.security.CurrentUser;
+import vn.bmy.leasing.dto.ContractTemplateResponse;
+import vn.bmy.leasing.dto.ContractTemplateUploadRequest;
+import vn.bmy.leasing.dto.OwnerCopyResponse;
+import vn.bmy.leasing.dto.PropertyCopyResponse;
+import vn.bmy.leasing.dto.UnitCopyResponse;
+import vn.bmy.leasing.dto.UploadTicketResponse;
+import vn.bmy.leasing.entity.Contract;
+import vn.bmy.leasing.entity.ContractStatus;
+import vn.bmy.leasing.entity.FeeKind;
+import vn.bmy.leasing.entity.FeeRate;
+import vn.bmy.leasing.entity.FileOwnerType;
+import vn.bmy.leasing.entity.FileStatus;
+import vn.bmy.leasing.entity.MeterType;
+import vn.bmy.leasing.entity.StoredFile;
+import vn.bmy.leasing.entity.Tenant;
+import vn.bmy.leasing.exception.DocxTemplateException;
+import vn.bmy.leasing.exception.TemplateInvalidException;
+import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.OwnerCopyRepository;
+import vn.bmy.leasing.repository.PropertyCopyRepository;
+import vn.bmy.leasing.repository.StoredFileRepository;
+import vn.bmy.leasing.repository.TenantRepository;
+import vn.bmy.leasing.repository.UnitCopyRepository;
+import vn.bmy.leasing.service.ContractTemplateFields.Data;
+import vn.bmy.leasing.service.ContractTemplateFields.OccupantLine;
+import vn.bmy.leasing.service.PeriodInput.FeeCharge;
+
+/**
+ * Mẫu hợp đồng của cơ sở và sinh tệp hợp đồng (kế hoạch 2e, việc 6; Q-49).
+ *
+ * <p>Sinh tệp: đọc dữ liệu hợp đồng trong một giao dịch chỉ đọc, không khóa bi quan, rồi kết thúc giao dịch; đọc tệp
+ * mẫu trên kho và điền ngoài mọi giao dịch, trong giới hạn {@link FillPermits}. Không lưu tệp sinh ra. Mỗi lần sinh một
+ * dòng log {@code INFO} chỉ có mã hợp đồng và người sinh.
+ */
+@Service
+public class ContractDocumentService {
+
+    private static final Logger log = LoggerFactory.getLogger(ContractDocumentService.class);
+
+    private static final DateTimeFormatter COMPACT = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    /** Câu cố định cho khoản điện nước bậc thang (brief việc 6). */
+    static final String TIERED_SENTENCE = "theo bảng giá bậc thang của cơ sở";
+
+    /** Tệp DOCX đã điền và tên tệp đề xuất ({@code hop-dong-<mã phòng>-<yyyyMMdd ngày bắt đầu>.docx}). */
+    public record GeneratedDocument(String fileName, byte[] bytes) {
+    }
+
+    /** Những gì cần để điền, đọc xong trong giao dịch. */
+    private record Prepared(UUID contractId, UUID propertyId, UUID templateId, String templateKey,
+                            long templateSize, Map<String, String> values, String fileName) {
+    }
+
+    private final ContractRepository contracts;
+    private final TenantRepository tenants;
+    private final UnitCopyRepository units;
+    private final PropertyCopyRepository propertyCopies;
+    private final OwnerCopyRepository owners;
+    private final StoredFileRepository storedFiles;
+    private final PeriodInputAssembler assembler;
+    private final FileService files;
+    private final FileStorage storage;
+    private final FillPermits permits;
+    private final Clock clock;
+    private final TransactionTemplate readOnly;
+
+    public ContractDocumentService(ContractRepository contracts, TenantRepository tenants, UnitCopyRepository units,
+            PropertyCopyRepository propertyCopies, OwnerCopyRepository owners, StoredFileRepository storedFiles,
+            PeriodInputAssembler assembler, FileService files, FileStorage storage, FillPermits permits, Clock clock,
+            PlatformTransactionManager transactionManager) {
+        this.contracts = contracts;
+        this.tenants = tenants;
+        this.units = units;
+        this.propertyCopies = propertyCopies;
+        this.owners = owners;
+        this.storedFiles = storedFiles;
+        this.assembler = assembler;
+        this.files = files;
+        this.storage = storage;
+        this.permits = permits;
+        this.clock = clock;
+        this.readOnly = new TransactionTemplate(transactionManager);
+        this.readOnly.setReadOnly(true);
+    }
+
+    // ---------- mẫu ----------
+
+    /** Vé tải mẫu lên cho cơ sở (chỉ quản trị, kiểm ở bộ điều khiển); nhãn của bản ghi là tên tệp gốc. */
+    public UploadTicketResponse requestTemplateUpload(UUID propertyId, ContractTemplateUploadRequest request) {
+        return files.requestUpload(FileOwnerType.PROPERTY, propertyId, FileService.KIND_CONTRACT_TEMPLATE,
+                request.fileName().strip(), request.contentType(), request.sizeBytes());
+    }
+
+    /**
+     * Mẫu hiện hành của cơ sở. Không có cơ sở: 404 {@code PROPERTY_NOT_FOUND}; chưa có mẫu: 404
+     * {@code TEMPLATE_NOT_FOUND}. {@code fields} đọc lại tệp trên kho (ngoài giao dịch, trong giới hạn
+     * {@link FillPermits}); không đọc được thì rỗng, ghi {@code WARN}.
+     */
+    public ContractTemplateResponse template(UUID propertyId) {
+        StoredFile file = readOnly.execute(status -> {
+            if (!propertyCopies.exists(propertyId)) {
+                throw new DomainException(HttpStatus.NOT_FOUND, "PROPERTY_NOT_FOUND",
+                        "Chưa có cơ sở này trong dữ liệu Cho thuê");
+            }
+            return currentTemplate(propertyId).orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                    "TEMPLATE_NOT_FOUND", "Cơ sở chưa có mẫu hợp đồng"));
+        });
+        List<String> fields = permits.call(() -> {
+            try {
+                return storage.read(file.getObjectKey(), file.getSizeBytes())
+                        .map(bytes -> List.copyOf(DocxTemplate.placeholders(bytes))).orElseGet(() -> {
+                            log.warn("Không thấy tệp của mẫu hợp đồng {} của cơ sở {} trên kho", file.getId(),
+                                    propertyId);
+                            return List.of();
+                        });
+            } catch (DocxTemplateException e) {
+                log.warn("Mẫu hợp đồng {} của cơ sở {} không đọc được: {}", file.getId(), propertyId, e.reason());
+                return List.of();
+            }
+        });
+        return new ContractTemplateResponse(file.getId(), file.getLabel(), file.getSizeBytes(), file.getAttachedAt(),
+                file.getCreatedBy(), fields);
+    }
+
+    private Optional<StoredFile> currentTemplate(UUID propertyId) {
+        return storedFiles.findFirstByOwnerTypeAndOwnerIdAndKindAndStatus(FileOwnerType.PROPERTY, propertyId,
+                FileService.KIND_CONTRACT_TEMPLATE, FileStatus.ATTACHED);
+    }
+
+    // ---------- sinh tệp ----------
+
+    /**
+     * Sinh tệp hợp đồng từ mẫu hiện hành của cơ sở. Không có hợp đồng: 404 {@code CONTRACT_NOT_FOUND}; đã hủy: 409
+     * {@code CONTRACT_CANCELLED}; cơ sở chưa có mẫu (hay tệp mẫu không còn trên kho): 409 {@code TEMPLATE_NOT_FOUND};
+     * mẫu đã lưu không điền được nữa: 409 {@code TEMPLATE_INVALID} kèm {@code reason}; quá nhiều lượt cùng lúc: 503
+     * {@code DOCUMENT_BUSY}.
+     */
+    public GeneratedDocument generate(UUID contractId) {
+        Prepared prepared = readOnly.execute(status -> prepare(contractId));
+        byte[] bytes = permits.call(() -> fill(prepared));
+        log.info("Sinh tệp hợp đồng {} bởi {}", contractId, CurrentUser.id());
+        return new GeneratedDocument(prepared.fileName(), bytes);
+    }
+
+    private Prepared prepare(UUID contractId) {
+        Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
+                "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
+        if (contract.getStatus() == ContractStatus.CANCELLED) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_CANCELLED",
+                    "Hợp đồng đã hủy, không sinh tệp hợp đồng");
+        }
+        StoredFile template = currentTemplate(contract.getPropertyId()).orElseThrow(ContractDocumentService::templateMissing);
+        Tenant tenant = tenants.findById(contract.getTenantId()).orElseThrow(
+                () -> new IllegalStateException("Hợp đồng trỏ tới khách không tồn tại: " + contractId));
+        UnitCopyResponse unit = units.findById(contract.getUnitId()).orElse(null);
+        PropertyCopyResponse property = propertyCopies.findById(contract.getPropertyId()).orElse(null);
+        OwnerCopyResponse owner = owners.findById(contract.getOwnerId()).orElse(null);
+        LocalDate today = LocalDate.now(clock);
+        LocalDate start = contract.getStartDate();
+        LocalDate priceDate = today.isAfter(start) ? today : start;
+
+        List<OccupantLine> occupants = contract.getOccupants().stream()
+                .map(o -> new OccupantLine(o.getFullName(), o.getIdNumber(), o.getRelation())).toList();
+        Data data = new Data(owner == null ? null : owner.name(), property == null ? null : property.name(),
+                property == null ? null : property.address(), unit == null ? null : unit.code(),
+                unit == null ? null : unit.name(), tenant.getFullName(), tenant.getIdNumber(),
+                tenant.getDateOfBirth(), tenant.getNationality(), tenant.getPhone(), tenant.getEmail(), occupants,
+                start, contract.getEndDate(), contract.rentAt(start), contract.getDepositVnd(),
+                contract.getSchedule(), feeLines(contract, priceDate), today);
+        String fileName = "hop-dong-" + fileNamePart(unit == null ? null : unit.code()) + "-" + start.format(COMPACT)
+                + ".docx";
+        return new Prepared(contractId, contract.getPropertyId(), template.getId(), template.getObjectKey(),
+                template.getSizeBytes(), ContractTemplateFields.values(data), fileName);
+    }
+
+    private static DomainException templateMissing() {
+        return new DomainException(HttpStatus.CONFLICT, "TEMPLATE_NOT_FOUND",
+                "Cơ sở chưa có mẫu hợp đồng. Quản trị tải mẫu lên ở màn Cài đặt rồi sinh lại.");
+    }
+
+    /**
+     * Mỗi khoản phí áp cho hợp đồng tại {@code at} một dòng, theo đúng cách bộ tính hóa đơn kỳ chọn khoản và đơn giá
+     * ({@link PeriodInputAssembler#fees}: khoản theo đồng hồ đầu tiên không bị hợp đồng bỏ và chưa ngừng của mỗi loại
+     * đồng hồ; phí tháng trừ khoản bị bỏ, đã ngừng hay chưa có giá; đơn giá ghi đè của hợp đồng nếu đã có hiệu lực).
+     * Phí cố định số lượng 0 không thu nên không ghi.
+     */
+    private List<String> feeLines(Contract contract, LocalDate at) {
+        PeriodInputAssembler.Fees fees = assembler.fees(contract);
+        List<String> lines = new ArrayList<>();
+        for (MeterType type : MeterType.values()) {
+            fees.meteredFee(type, at).ifPresent(item -> {
+                FeeRate rate = fees.rateAt(item, at);
+                if (rate == null) {
+                    return;
+                }
+                if (item.getKind() == FeeKind.METERED_TIERED) {
+                    lines.add(item.getName() + ": " + TIERED_SENTENCE);
+                } else {
+                    lines.add(item.getName() + ": " + ContractTemplateFields.money(rate.getUnitPriceVnd()) + " đồng/"
+                            + (type == MeterType.ELECTRICITY ? "kWh" : "m³"));
+                }
+            });
+        }
+        for (FeeCharge charge : fees.monthlyCharges()) {
+            Long price = charge.rateAt().apply(at);
+            if (price == null) {
+                continue;
+            }
+            String unitPrice = ContractTemplateFields.money(price);
+            if (charge.kind() == FeeKind.PER_HEAD) {
+                lines.add(charge.feeName() + ": " + unitPrice + " đồng/người/tháng");
+            } else if (charge.quantity() > 0) {
+                lines.add(charge.feeName() + ": " + unitPrice + " đồng/tháng"
+                        + (charge.quantity() > 1 ? " × " + charge.quantity() : ""));
+            }
+        }
+        return lines;
+    }
+
+    /** Mã phòng dùng trong tên tệp: bỏ ký tự cấm trong tên tệp ({@code / \ : * ? " < > |}, ký tự điều khiển). */
+    static String fileNamePart(String unitCode) {
+        if (unitCode == null || unitCode.isBlank()) {
+            return "phong";
+        }
+        StringBuilder sb = new StringBuilder();
+        unitCode.strip().codePoints().forEach(cp -> {
+            boolean bad = cp < 0x20 || cp == 0x7F || "/\\:*?\"<>|".indexOf(cp) >= 0
+                    || Character.getType(cp) == Character.CONTROL || Character.getType(cp) == Character.SURROGATE;
+            sb.append(bad ? "-" : Character.toString(cp));
+        });
+        return sb.toString();
+    }
+
+    /** Ngoài giao dịch: đọc tệp mẫu, điền. Lỗi điền đổi thành 409 {@code TEMPLATE_INVALID} kèm lý do, log WARN mã. */
+    private byte[] fill(Prepared p) {
+        byte[] template = storage.read(p.templateKey(), p.templateSize()).orElseThrow(() -> {
+            log.warn("Không thấy tệp của mẫu hợp đồng {} của cơ sở {} trên kho khi sinh hợp đồng {}", p.templateId(),
+                    p.propertyId(), p.contractId());
+            return templateMissing();
+        });
+        try {
+            return DocxTemplate.fill(template, p.values());
+        } catch (RuntimeException e) {
+            TemplateInvalidException cause;
+            try {
+                ContractTemplateCheck.check(template, HttpStatus.CONFLICT);
+                cause = new TemplateInvalidException(HttpStatus.CONFLICT, ContractTemplateCheck.FILL_FAILED, List.of(),
+                        "Không điền được mẫu.");
+            } catch (TemplateInvalidException invalid) {
+                cause = invalid;
+            }
+            log.warn("Mẫu hợp đồng {} của cơ sở {} không điền được cho hợp đồng {}: {}", p.templateId(),
+                    p.propertyId(), p.contractId(), cause.getReason());
+            throw new TemplateInvalidException(HttpStatus.CONFLICT, cause.getReason(), cause.getFields(),
+                    "Mẫu hợp đồng hiện hành của cơ sở không dùng được nữa: " + cause.getMessage()
+                            + " Quản trị sửa mẫu rồi tải mẫu mới lên ở màn Cài đặt.");
+        }
+    }
+}

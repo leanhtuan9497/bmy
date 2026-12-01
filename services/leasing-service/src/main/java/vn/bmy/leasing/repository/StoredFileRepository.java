@@ -43,14 +43,25 @@ public interface StoredFileRepository extends JpaRepository<StoredFile, UUID> {
     List<UUID> findIdsByOwners(@Param("ownerType") FileOwnerType ownerType,
             @Param("ownerIds") Collection<UUID> ownerIds);
 
-    /** Chủ thể của tệp, đọc giá trị (không nạp thực thể, để lần nạp đầu của tệp là lần nạp dưới khóa). */
+    /** Chủ thể và loại của tệp, đọc giá trị (không nạp thực thể, để lần nạp đầu của tệp là lần nạp dưới khóa). */
     interface OwnerRef {
         FileOwnerType getOwnerType();
         UUID getOwnerId();
+        String getKind();
     }
 
-    @Query("select f.ownerType as ownerType, f.ownerId as ownerId from StoredFile f where f.id = :id")
+    @Query("select f.ownerType as ownerType, f.ownerId as ownerId, f.kind as kind from StoredFile f where f.id = :id")
     Optional<OwnerRef> findOwnerRef(@Param("id") UUID id);
+
+    /** Mã các tệp ATTACHED loại {@code kind} của chủ thể, đọc giá trị (mẫu hợp đồng cũ của cơ sở, để khóa rồi xóa). */
+    @Query("select f.id from StoredFile f where f.ownerType = :ownerType and f.ownerId = :ownerId and f.kind = :kind "
+            + "and f.status = vn.bmy.leasing.entity.FileStatus.ATTACHED order by f.id")
+    List<UUID> findAttachedIds(@Param("ownerType") FileOwnerType ownerType, @Param("ownerId") UUID ownerId,
+            @Param("kind") String kind);
+
+    /** Tệp ATTACHED loại {@code kind} của chủ thể (không khóa). */
+    Optional<StoredFile> findFirstByOwnerTypeAndOwnerIdAndKindAndStatus(FileOwnerType ownerType, UUID ownerId,
+            String kind, FileStatus status);
 
     /** Tải và khóa dòng tệp ({@code select ... for update}) tới hết giao dịch. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

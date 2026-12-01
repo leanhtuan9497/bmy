@@ -2,6 +2,7 @@ package vn.bmy.common.files;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -186,6 +187,19 @@ class S3FileStorageIntegrationTest {
         storage.delete(key);
         assertThat(storage.stat(key)).isEmpty();
         assertThatCode(() -> storage.delete(key)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void readReturnsBytesUpToLimit() throws Exception {
+        String key = storage.newKey("id-photo");
+        byte[] data = randomBytes(2048);
+        assertThat(put(storage.presignUpload(key, "image/jpeg", data.length), "image/jpeg", data).statusCode())
+                .isEqualTo(200);
+        assertThat(storage.read(key, 2048)).hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo(data));
+        assertThatThrownBy(() -> storage.read(key, 2047)).isInstanceOf(IllegalStateException.class);
+        assertThat(storage.read(storage.newKey("id-photo"), 2048)).isEmpty();
+        assertThatThrownBy(() -> storage.read("finance/id-photo/" + java.util.UUID.randomUUID(), 10))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

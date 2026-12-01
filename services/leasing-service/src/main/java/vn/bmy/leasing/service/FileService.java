@@ -35,6 +35,7 @@ import vn.bmy.leasing.entity.StoredFile;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.HandoverRepository;
 import vn.bmy.leasing.repository.MeterReadingRepository;
+import vn.bmy.leasing.repository.PropertyCopyRepository;
 import vn.bmy.leasing.repository.StoredFileRepository;
 
 /** Tệp đính kèm: xin đường tải lên, báo xong, tải xuống, xóa. Mọi lời gọi kho đi qua {@link FileStorage}. */
@@ -48,6 +49,8 @@ public class FileService {
     public static final String KIND_METER_PHOTO = "meter-photo";
     public static final String KIND_HANDOVER_PHOTO = "handover-photo";
     public static final String KIND_HANDOVER_SIGNATURE = "handover-signature";
+    /** Mẫu hợp đồng của cơ sở (kế hoạch 2e, việc 6): chủ là {@link FileOwnerType#PROPERTY}, nhãn là tên tệp gốc. */
+    public static final String KIND_CONTRACT_TEMPLATE = "contract-template";
 
     /** Số ảnh giấy tờ tối đa của một khách, tính cả ảnh chờ còn hạn tải lên (Q-54). */
     static final int MAX_ID_PHOTOS = 6;
@@ -63,11 +66,16 @@ public class FileService {
     private final ContractRepository contracts;
     private final MeterReadingRepository meterReadings;
     private final HandoverRepository handovers;
+    private final PropertyCopyRepository propertyCopies;
+    private final PropertyLock propertyLock;
     private final Clock clock;
 
     public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
             FilesProperties properties, TenantService tenants, ContractRepository contracts,
-            MeterReadingRepository meterReadings, HandoverRepository handovers, Clock clock) {
+            MeterReadingRepository meterReadings, HandoverRepository handovers, PropertyCopyRepository propertyCopies,
+            PropertyLock propertyLock, Clock clock) {
+        this.propertyCopies = propertyCopies;
+        this.propertyLock = propertyLock;
         this.clock = clock;
         this.handovers = handovers;
         this.contracts = contracts;
@@ -110,12 +118,27 @@ public class FileService {
      * bản ghi PENDING, 409 {@code FILE_MISMATCH}. Khớp: gắn (ATTACHED). Đã ATTACHED: trả nguyên, không đổi gì. Khóa dòng
      * tệp tới hết giao dịch, để chạy lần lượt với {@link PendingFileCleanup}: tệp đã gắn không bị dọn, tệp đã bị dọn thì
      * 404 {@code FILE_NOT_FOUND}.
+     *
+     * <p>Mẫu hợp đồng ({@link #KIND_CONTRACT_TEMPLATE}, kế hoạch 2e việc 6): chỉ quản trị (403 {@code FORBIDDEN}). Lấy
+     * {@link PropertyLock} của cơ sở trước khi khóa dòng tệp (thứ tự khóa chung: khóa cơ sở → tệp), nên hai lượt báo
+     * xong mẫu của cùng một cơ sở chạy lần lượt. Đọc tệp trên kho, kiểm bằng {@link ContractTemplateCheck}; không hợp
+     * lệ thì xóa tệp trên kho, bản ghi giữ {@code PENDING} cho lượt dọn, 422 {@code TEMPLATE_INVALID}. Hợp lệ: xóa mẫu
+     * cũ của cơ sở (bản ghi và tệp) rồi gắn mẫu mới, cùng giao dịch.
      */
     @Transactional
-    public StoredFile complete(UUID fileId) {
+    public StoredFile complete(UUID fileId, boolean admin) {
+        StoredFileRepository.OwnerRef ref = repository.findOwnerRef(fileId).orElseThrow(FileService::fileNotFound);
+        boolean template = KIND_CONTRACT_TEMPLATE.equals(ref.getKind());
+        if (template) {
+            if (!admin) {
+                throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
+                        "Chỉ quản trị tải được mẫu hợp đồng.");
+            }
+            propertyLock.acquire(ref.getOwnerId());
+        }
         // Tệp của biên bản: khóa dòng biên bản trước, rồi mới khóa dòng tệp (cùng thứ tự với delete và với việc xóa
         // chữ ký cũ ở linkSignature), nên các đường tệp của một biên bản không bao giờ chết khóa lẫn nhau.
-        Handover handover = lockHandoverOf(fileId);
+        Handover handover = lockHandoverOf(ref);
         StoredFile file = findForUpdate(fileId);
         if (file.getStatus() == FileStatus.ATTACHED) {
             return file;
@@ -134,6 +157,10 @@ public class FileService {
             storage.delete(file.getObjectKey());
             throw handoverLocked();
         }
+        if (template) {
+            checkTemplate(file);
+            replaceTemplatesOf(file);
+        }
         file.attach(Instant.now());
         if (file.getOwnerType() == FileOwnerType.METER_READING) {
             linkMeterPhoto(file);
@@ -142,6 +169,36 @@ public class FileService {
         }
         repository.flush();
         return file;
+    }
+
+    /**
+     * Đọc mẫu vừa tải lên (kích thước đã khớp bản ghi, tối đa giới hạn của loại tệp) và kiểm; không hợp lệ thì xóa tệp
+     * trên kho rồi ném 422 {@code TEMPLATE_INVALID} (giao dịch quay lại, bản ghi còn {@code PENDING}).
+     */
+    private void checkTemplate(StoredFile file) {
+        byte[] bytes = storage.read(file.getObjectKey(), file.getSizeBytes())
+                .orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "FILE_NOT_UPLOADED",
+                        "Chưa thấy tệp trên kho. Hãy tải tệp lên rồi báo lại."));
+        try {
+            ContractTemplateCheck.check(bytes, HttpStatus.UNPROCESSABLE_ENTITY);
+        } catch (RuntimeException e) {
+            storage.delete(file.getObjectKey());
+            log.info("Từ chối mẫu hợp đồng {} của cơ sở {} bởi {}", file.getId(), file.getOwnerId(), CurrentUser.id());
+            throw e;
+        }
+    }
+
+    /**
+     * Xóa (bản ghi rồi tệp) mọi mẫu đã gắn khác của cơ sở, trước khi gắn {@code file}: mỗi cơ sở một mẫu hiện hành.
+     * Khóa cơ sở đã lấy ở {@link #complete}; dòng mẫu cũ khóa sau dòng mẫu mới, theo mã.
+     */
+    private void replaceTemplatesOf(StoredFile file) {
+        for (UUID previous : repository.findAttachedIds(FileOwnerType.PROPERTY, file.getOwnerId(),
+                KIND_CONTRACT_TEMPLATE)) {
+            if (!previous.equals(file.getId())) {
+                repository.findForUpdate(previous).ifPresent(this::remove);
+            }
+        }
     }
 
     /**
@@ -163,7 +220,10 @@ public class FileService {
      * không có: 404 {@code FILE_NOT_FOUND}.
      */
     private Handover lockHandoverOf(UUID fileId) {
-        StoredFileRepository.OwnerRef ref = repository.findOwnerRef(fileId).orElseThrow(FileService::fileNotFound);
+        return lockHandoverOf(repository.findOwnerRef(fileId).orElseThrow(FileService::fileNotFound));
+    }
+
+    private Handover lockHandoverOf(StoredFileRepository.OwnerRef ref) {
         if (ref.getOwnerType() != FileOwnerType.HANDOVER) {
             return null;
         }
@@ -229,6 +289,10 @@ public class FileService {
             // Q-53: hợp đồng đã ký là chứng cứ, chỉ quản trị xóa được tệp của hợp đồng không còn nháp.
             throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
                     "Tệp của hợp đồng đã kích hoạt chỉ quản trị mới xóa được.");
+        }
+        if (!admin && KIND_CONTRACT_TEMPLATE.equals(file.getKind())) {
+            // Q-39: mẫu hợp đồng là cấu hình của cơ sở, chỉ quản trị.
+            throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN, "Chỉ quản trị xóa được mẫu hợp đồng.");
         }
         if (handover != null) {
             // Ảnh và chữ ký của biên bản: quản trị và nhân viên xóa được khi còn nháp; đã khóa thì không ai xóa được.
@@ -346,6 +410,12 @@ public class FileService {
                 Handover handover = handovers.findById(ownerId).orElseThrow(FileService::handoverNotFound);
                 if (handover.getStatus() != HandoverStatus.DRAFT) {
                     throw handoverLocked();
+                }
+            }
+            case PROPERTY -> {
+                if (!propertyCopies.exists(ownerId)) {
+                    throw new DomainException(HttpStatus.NOT_FOUND, "PROPERTY_NOT_FOUND",
+                            "Chưa có cơ sở này trong dữ liệu Cho thuê");
                 }
             }
         }

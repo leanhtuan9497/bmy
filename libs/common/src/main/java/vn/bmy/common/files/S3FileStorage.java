@@ -1,5 +1,7 @@
 package vn.bmy.common.files;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -11,9 +13,11 @@ import java.util.regex.Pattern;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -148,6 +152,41 @@ public class S3FileStorage implements FileStorage, AutoCloseable {
         kindOf(key);
         // S3 trả thành công cả khi không có tệp.
         client.deleteObject(r -> r.bucket(properties.bucket()).key(key));
+    }
+
+    /**
+     * Đọc tối đa {@code maxBytes} byte: tệp khai lớn hơn thì dừng ngay (không tải), không khai mà đọc vượt thì dừng ở
+     * byte thứ {@code maxBytes + 1}; cả hai ném {@link IllegalStateException}. Không có tệp: rỗng.
+     */
+    @Override
+    public Optional<byte[]> read(String key, long maxBytes) {
+        kindOf(key);
+        if (maxBytes < 0 || maxBytes > Integer.MAX_VALUE - 16) {
+            throw new IllegalArgumentException("Giới hạn đọc không hợp lệ: " + maxBytes);
+        }
+        try (ResponseInputStream<GetObjectResponse> in = client.getObject(
+                r -> r.bucket(properties.bucket()).key(key))) {
+            Long declared = in.response().contentLength();
+            if (declared != null && declared > maxBytes) {
+                in.abort();
+                throw new IllegalStateException("Tệp lớn hơn giới hạn đọc " + maxBytes + " byte");
+            }
+            byte[] data = in.readNBytes((int) maxBytes + 1);
+            if (data.length > maxBytes) {
+                in.abort();
+                throw new IllegalStateException("Tệp lớn hơn giới hạn đọc " + maxBytes + " byte");
+            }
+            return Optional.of(data);
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return Optional.empty();
+            }
+            throw e;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Không đọc được tệp trên kho", e);
+        }
     }
 
     @Override

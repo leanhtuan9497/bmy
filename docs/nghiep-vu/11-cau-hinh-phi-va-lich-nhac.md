@@ -81,7 +81,7 @@ Cấu hình không có vòng đời; nó có **hiệu lực theo thời gian**:
 - Khoản phí: đang áp dụng → ngừng áp dụng từ một ngày. Không xóa.
 - Lịch đóng tiền: bộ mặc định của cơ sở áp cho hợp đồng tạo sau; lịch của một hợp đồng áp cho các bản tính chưa tạo của hợp đồng đó (7.2b; Q-08).
 - Ngày đọc đồng hồ, lịch nhắc: bản thiết kế không nêu ngày hiệu lực; giá trị hiện tại áp cho lần kế tiếp.
-- Mẫu hợp đồng: bản hiện tại dùng cho hợp đồng tạo sau; tệp đã tạo không đổi.
+- Mẫu hợp đồng: mỗi lần sinh tệp dùng mẫu hiện hành của cơ sở lúc sinh (kể cả cho hợp đồng tạo trước khi đổi mẫu); hệ thống không lưu tệp đã sinh, nên tệp đã in, ký và đính vào hợp đồng không đổi theo mẫu mới (kế hoạch 2e, việc 6; mặc định của nhóm xây, chờ chủ dự án duyệt).
 
 ## Quy tắc phải giữ
 
@@ -159,7 +159,7 @@ Bảng 6.5 không có sự kiện nào mang cấu hình. Mỗi dịch vụ giữ
 - Ngày phát hành: hạn 05/03 với ngày phát hành 26 cho 26/02; kiểu theo ngày bắt đầu 16 được đề xuất sẵn ngày 7; bắt đầu ngày 5 được đề xuất ngày 24 (5 − 9 + 28).
 - Cơ sở không có đồng hồ: vẫn có ngày đọc và kỳ; chốt được mà không cần chỉ số.
 - Lịch nhắc: mốc âm, 0, dương; trùng mốc bị từ chối; xóa hết mốc thì không nhắc.
-- Mẫu hợp đồng DOCX: điền đúng tên có dấu, ngày theo định dạng Việt Nam, số tiền có dấu chấm ngăn nghìn; trường thiếu dữ liệu không làm hỏng tệp; tệp sinh ra là DOCX.
+- Mẫu hợp đồng DOCX: điền đúng tên có dấu, ngày theo định dạng Việt Nam, số tiền có dấu chấm ngăn nghìn; trường thiếu dữ liệu không làm hỏng tệp; tệp sinh ra là DOCX. *(Đã có, kế hoạch 2e việc 6: `ContractDocumentApiTest`, `ContractTemplateFieldsTest`; tệp sinh ra mới kiểm về cấu trúc, chưa mở bằng Word.)*
 - Tài khoản nhận tiền đổi: mã QR của hóa đơn chưa thu dùng tài khoản mới.
 
 ## Màn hình liên quan
@@ -181,6 +181,7 @@ Các điểm 1 đến 6, 9, 10, 13 đến 16 đã có lời đáp trong [tài li
 7. Lịch nhắc đặt chung toàn hệ thống hay theo cơ sở? Giờ gửi? Bản thiết kế không nêu; dữ liệu mẫu gửi lúc 08:00. (đề xuất) Theo cơ sở, giờ gửi 08:00 cố định ở phần 1. *(Thuộc Thông báo; để kế hoạch 4 chốt.)*
 8. Mẫu tin nhắn nhắc đóng tiền và tin sao chép cho Zalo có cấu hình được không? Bản thiết kế chỉ nhắc "mẫu hợp đồng" là cấu hình. (đề xuất) Phần 1 dùng nội dung cố định song ngữ trong mã; chưa làm trình sửa mẫu tin. *(Thuộc Thông báo; để kế hoạch 4 chốt.)*
 9. **Đã chốt (Q-49; quyết định 29/11):** mẫu hợp đồng là tệp DOCX có chỗ điền dạng `{{ten_truong}}`; hệ thống sinh tệp DOCX đã điền, không chuyển sang PDF ở phần 1. Danh sách trường điền sẵn chốt ở kế hoạch 2e, cần mẫu hợp đồng thật của chủ dự án.
+   **Đã xây (kế hoạch 2e, việc 6):** mỗi cơ sở một mẫu hiện hành; quản trị tải lên (`.docx`, tối đa 2 MB), mẫu mới thay và xóa mẫu cũ; tệp hỏng, có macro, gắn mẫu Word bên ngoài hay liên kết nội dung ngoài tệp, có chỗ điền sai dạng, không điền được hoặc có trường hệ thống không biết bị từ chối ngay lúc tải lên, kèm câu hướng dẫn sửa trong Word. Quản trị và nhân viên sinh tệp hợp đồng cho mọi hợp đồng trừ hợp đồng đã hủy (cả hợp đồng nhập); tệp sinh ra không được lưu, người vận hành in, ký rồi đính tệp đã ký vào hợp đồng (tệp đính kèm `SIGNED_CONTRACT`). 23 trường điền sẵn: tên chủ nhà, cơ sở, địa chỉ, mã và tên phòng; họ tên, số giấy tờ, ngày sinh, quốc tịch, điện thoại, email của khách; số người ở và người ở cùng; ngày bắt đầu, kết thúc; giá thuê tại ngày bắt đầu và cọc (số và chữ); câu lịch đóng tiền; các khoản phí với đơn giá hiện hành (đã tính ghi đè; điện nước bậc thang ghi "theo bảng giá bậc thang của cơ sở"); ngày lập (số và chữ). Danh sách đầy đủ, cách đọc và ví dụ: `docs/dich-vu/leasing-service.md`, mục "Mẫu hợp đồng và sinh tệp hợp đồng". **Danh sách trường và cách đọc là đề xuất của nhóm xây, chờ mẫu thật và duyệt của chủ dự án**; có mẫu thật thì chỉ thêm trường, không đổi cơ chế.
 10. **Đã chốt (Q-15; quyết định 29/11):** kiểu "cố định mỗi tháng" có thêm số lượng trên từng hợp đồng; cơ sở cho mỗi khoản một số lượng mặc định (phí dịch vụ 1, gửi xe 0, khác đề xuất cũ là mặc định 1 cho mọi khoản); số lượng 0 thì không có dòng.
 11. Pháp lý chưa xác minh (mục 10): cách tính giá điện cho người thuê theo Nghị định 133/2026 (số hiệu chưa đối chiếu). Cần hỏi trước khi nhập giá thật.
 12. Hợp đồng "theo mặc định của cơ sở" là bản chép tại lúc tạo (7.2b), nên đổi bộ mặc định không lan sang hợp đồng đang chạy. Có cần thao tác "áp bộ mặc định mới cho mọi hợp đồng chưa sửa riêng" không? Tài liệu quyết định đã chọn một nửa: Cho thuê lưu cờ "hợp đồng đã sửa riêng lịch hoặc phí" để giao diện ghi được "theo mặc định của cơ sở"; thao tác áp hàng loạt thì chưa làm và chưa quyết.

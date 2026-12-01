@@ -28,4 +28,10 @@ public interface FileStorage {
 
     /** Xóa; không có tệp cũng không lỗi. */
     void delete(String key);
+
+    /**
+     * Nội dung tệp, để dịch vụ tự đọc một tệp nhỏ (ví dụ mẫu hợp đồng của Cho thuê); rỗng khi không có. Tệp lớn hơn
+     * {@code maxBytes} thì {@link IllegalStateException} mà không đọc hết (giới hạn bộ nhớ do bên gọi đặt).
+     */
+    Optional<byte[]> read(String key, long maxBytes);
 }

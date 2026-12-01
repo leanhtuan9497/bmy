@@ -55,6 +55,7 @@ import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
 
 import vn.bmy.leasing.exception.DocxTemplateException;
+import vn.bmy.leasing.exception.DocxTemplateException.DetailKind;
 import vn.bmy.leasing.exception.DocxTemplateException.Reason;
 
 /**
@@ -86,21 +87,45 @@ public final class DocxTemplate {
     public static final int MAX_ENTRIES = 2_000;
     /** Tổng byte tối đa sau giải nén (đếm khi đọc, không tin kích thước khai báo). */
     public static final long MAX_UNCOMPRESSED_BYTES = 20L * 1024 * 1024;
-    /** Byte tối đa của một phần được đọc thành cây DOM. */
-    public static final int MAX_SEARCHED_PART_BYTES = 5 * 1024 * 1024;
     /** Số tầng phần tử tối đa của một phần XML. */
     public static final int MAX_ELEMENT_DEPTH = 100;
 
     private static final String MAIN_CONTENT_TYPE =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z0-9_]+)\\}\\}");
-    private static final Pattern BRACED = Pattern.compile("\\{\\{([^{}]{1,64})\\}\\}");
-    private static final Pattern VALID_NAME = Pattern.compile("[a-z0-9_]+");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z0-9_]{1,64})\\}\\}");
+    /** Một cặp ngoặc: dãy dấu mở (từ đầu dãy), chữ không ngoặc, dãy dấu đóng; mọi lượng từ chiếm hữu, tuyến tính. */
+    private static final Pattern BRACE_PAIR = Pattern.compile("(?<!\\{)(\\{{2,}+)([^{}]*+)(\\}{2,}+)");
+    /** Cặp lồng trong cặp: {@code {{ x {{y}} z }}}. */
+    private static final Pattern NESTED_PAIR =
+            Pattern.compile("(?<!\\{)\\{\\{[^{}]*+\\{\\{[^{}]*+\\}\\}[^{}]*+\\}\\}(?!\\})");
+    private static final Pattern VALID_NAME = Pattern.compile("[a-z0-9_]{1,64}");
+    private static final Pattern URI_SCHEME = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*):");
     private static final Pattern TEXT_PART = Pattern.compile("word/(document|header[^/]*|footer[^/]*)\\.xml");
     private static final String W_TRANSITIONAL = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static final String W_STRICT = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+    private static final String MC = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private static final Set<String> SEARCHED_CONTENT_TYPES = Set.of(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml");
     private static final Set<String> ACTIVE_RELATIONSHIPS = Set.of("oleobject", "package", "control", "afchunk");
-    private static final Set<String> DANGEROUS_FIELDS = Set.of("DDE", "DDEAUTO", "INCLUDEPICTURE", "INCLUDETEXT", "IMPORT");
+    /** Trường được phép (từ đầu tiên của mã trường, viết hoa); công thức bắt đầu bằng {@code =} cũng được. */
+    private static final Set<String> ALLOWED_FIELDS = Set.of(
+            "PAGE", "NUMPAGES", "SECTIONPAGES", "SECTION", "DATE", "TIME", "CREATEDATE", "SAVEDATE", "PRINTDATE", "TOC",
+            "TC", "REF", "PAGEREF", "NOTEREF", "SEQ", "STYLEREF", "HYPERLINK", "FORMTEXT", "FORMCHECKBOX",
+            "FORMDROPDOWN", "SYMBOL", "EQ", "QUOTE");
+    /** Lược đồ được phép cho liên kết ra ngoài. */
+    private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https", "mailto", "tel");
+    /** Phần tử của các phần được tìm chỗ điền, cộng lại. */
+    public static final int MAX_SEARCHED_ELEMENTS = 200_000;
+    /** Byte của các phần được tìm chỗ điền, cộng lại. */
+    public static final long MAX_SEARCHED_BYTES = 5L * 1024 * 1024;
+
+    static {
+        // bộ đọc của JDK đang chạy phải nhận mọi thuộc tính giới hạn; không thì hỏng ngay khi nạp lớp (lỗi nội bộ),
+        // không biến mọi lần tải lên thành INVALID_XML
+        newSaxParser(newSaxFactory());
+        newDomFactory();
+    }
 
     /** Bỏ qua cả cây con: định dạng, dấu mốc không hiện chữ, chữ đã xóa. */
     private static final Set<String> IGNORED = Set.of(
@@ -232,53 +257,63 @@ public final class DocxTemplate {
         }
         for (RawEntry e : entries) {
             if (e.lower().endsWith("vbaproject.bin") || e.lower().endsWith("vbadata.xml")) {
-                throw new DocxTemplateException(Reason.MACRO_ENABLED, "tệp có macro (" + e.name() + ")");
+                throw new DocxTemplateException(Reason.MACRO_ENABLED, DetailKind.ENTRY, e.name(), "tệp có macro (" + e.name() + ")");
             }
         }
         RawEntry typesEntry = byLower.get("[content_types].xml");
         if (typesEntry != null) {
             String types = new String(typesEntry.data(), UTF_8).toLowerCase(Locale.ROOT);
             if (types.contains("macroenabled") || types.contains("vbaproject")) {
-                throw new DocxTemplateException(Reason.MACRO_ENABLED, "loại nội dung có macro");
+                throw new DocxTemplateException(Reason.MACRO_ENABLED, DetailKind.ENTRY, typesEntry.name(),
+                        "loại nội dung có macro");
             }
         }
         if (!byLower.containsKey("word/document.xml")) {
-            throw new DocxTemplateException(Reason.MISSING_DOCUMENT, "không có word/document.xml");
+            throw new DocxTemplateException(Reason.MISSING_DOCUMENT, DetailKind.ENTRY, "word/document.xml",
+                    "không có word/document.xml");
         }
 
-        // một lượt đọc luồng mọi phần XML: cú pháp, DOCTYPE, quan hệ, loại nội dung, mã trường
+        // loại nội dung trước: quyết định phần nào là XML (để quét) và phần nào được tìm chỗ điền
         SAXParserFactory saxFactory = newSaxFactory();
         ContentTypes contentTypes = null;
-        List<Relationship> rootRelationships = null;
-        for (RawEntry e : entries) {
-            String lower = e.lower();
-            if (!lower.endsWith(".xml") && !lower.endsWith(".rels")) {
-                continue;
-            }
-            if (TEXT_PART.matcher(lower).matches() && e.data().length > MAX_SEARCHED_PART_BYTES) {
-                throw new DocxTemplateException(Reason.TOO_LARGE, e.name() + " quá 5 MB");
-            }
-            PartScanner scanner = new PartScanner(lower.endsWith(".rels"), lower.equals("[content_types].xml"));
-            scan(saxFactory, e, scanner);
-            for (String field : scanner.fields) {
-                String name = fieldName(field);
-                if (DANGEROUS_FIELDS.contains(name)) {
-                    throw new DocxTemplateException(Reason.ACTIVE_CONTENT, e.name() + " có trường " + name);
+        if (typesEntry != null) {
+            PartScanner scanner = new PartScanner(false, true, null);
+            scan(saxFactory, typesEntry, scanner);
+            for (String type : scanner.contentTypes.all()) {
+                String t = type.toLowerCase(Locale.ROOT);
+                if (t.contains("oleobject") || t.contains("activex")) {
+                    throw new DocxTemplateException(Reason.ACTIVE_CONTENT, DetailKind.CONTENT_TYPE, type, "loại nội dung " + type);
                 }
             }
+            contentTypes = scanner.contentTypes;
+        }
+        Set<RawEntry> searched = Collections.newSetFromMap(new IdentityHashMap<>());
+        long searchedBytes = 0;
+        for (RawEntry e : entries) {
+            if (isSearched(e, contentTypes)) {
+                searched.add(e);
+                searchedBytes += e.data().length;
+            }
+        }
+        if (searchedBytes > MAX_SEARCHED_BYTES) {
+            throw new DocxTemplateException(Reason.TOO_LARGE, DetailKind.LIMIT, "5 MB",
+                    "thân, đầu trang và chân trang cộng lại quá 5 MB");
+        }
+
+        // một lượt đọc luồng mọi phần XML: cú pháp, DOCTYPE, độ sâu, quan hệ, mã trường, trộn thư; đếm phần tử
+        int[] elementBudget = {MAX_SEARCHED_ELEMENTS};
+        List<Relationship> rootRelationships = null;
+        for (RawEntry e : entries) {
+            if (e == typesEntry || !isXmlPart(e, contentTypes)) {
+                continue;
+            }
+            boolean rels = e.lower().endsWith(".rels");
+            PartScanner scanner = new PartScanner(rels, false, searched.contains(e) ? elementBudget : null);
+            scan(saxFactory, e, scanner);
             for (Relationship rel : scanner.relationships) {
                 checkRelationship(e.name(), rel);
             }
-            if (scanner.contentTypes != null) {
-                for (String type : scanner.contentTypes.all()) {
-                    String t = type.toLowerCase(Locale.ROOT);
-                    if (t.contains("oleobject") || t.contains("activex")) {
-                        throw new DocxTemplateException(Reason.ACTIVE_CONTENT, "loại nội dung " + type);
-                    }
-                }
-                contentTypes = scanner.contentTypes;
-            }
-            if (lower.equals("_rels/.rels")) {
+            if (e.lower().equals("_rels/.rels")) {
                 rootRelationships = scanner.relationships;
             }
         }
@@ -287,13 +322,14 @@ public final class DocxTemplate {
         DocumentBuilderFactory domFactory = newDomFactory();
         List<TextPart> textParts = new ArrayList<>();
         for (RawEntry e : entries) {
-            if (!TEXT_PART.matcher(e.lower()).matches()) {
+            if (!searched.contains(e)) {
                 continue;
             }
             Document document = parse(domFactory, e);
             String encoding = document.getInputEncoding();
             if (encoding != null && !encoding.equalsIgnoreCase("UTF-8")) {
-                throw new DocxTemplateException(Reason.UNSUPPORTED_ENCODING, e.name() + " mã hóa " + encoding);
+                throw new DocxTemplateException(Reason.UNSUPPORTED_ENCODING, DetailKind.ENTRY, e.name(),
+                        e.name() + " mã hóa " + encoding);
             }
             textParts.add(new TextPart(e.name(), document, paragraphs(document)));
         }
@@ -311,17 +347,19 @@ public final class DocxTemplate {
         try (var zip = new ZipInputStream(new ByteArrayInputStream(docx), UTF_8)) {
             for (ZipEntry e; (e = zip.getNextEntry()) != null;) {
                 if (entries.size() >= MAX_ENTRIES) {
-                    throw new DocxTemplateException(Reason.TOO_MANY_ENTRIES, "quá " + MAX_ENTRIES + " mục");
+                    throw new DocxTemplateException(Reason.TOO_MANY_ENTRIES, DetailKind.LIMIT, String.valueOf(MAX_ENTRIES),
+                            "quá " + MAX_ENTRIES + " mục");
                 }
                 checkName(e.getName());
                 if (!names.add(e.getName().toLowerCase(Locale.ROOT))) {
-                    throw new DocxTemplateException(Reason.DUPLICATE_ENTRY, "mục trùng tên " + e.getName());
+                    throw new DocxTemplateException(Reason.DUPLICATE_ENTRY, DetailKind.ENTRY, e.getName(),
+                            "mục trùng tên " + e.getName());
                 }
                 var data = new ByteArrayOutputStream();
                 for (int n; (n = zip.read(buffer)) > 0;) {
                     total += n;
                     if (total > MAX_UNCOMPRESSED_BYTES) {
-                        throw new DocxTemplateException(Reason.TOO_LARGE, "quá 20 MB sau giải nén");
+                        throw new DocxTemplateException(Reason.TOO_LARGE, DetailKind.LIMIT, "20 MB", "quá 20 MB sau giải nén");
                     }
                     data.write(buffer, 0, n);
                 }
@@ -346,21 +384,74 @@ public final class DocxTemplate {
             unsafe |= segment.equals("..");
         }
         if (unsafe) {
-            throw new DocxTemplateException(Reason.UNSAFE_ENTRY_NAME, "tên mục không an toàn: " + name);
+            throw new DocxTemplateException(Reason.UNSAFE_ENTRY_NAME, DetailKind.ENTRY, name, "tên mục không an toàn: " + name);
         }
     }
 
+    /**
+     * Quan hệ ra ngoài: {@code TargetMode} (sau {@code strip()}) khác rỗng và khác {@code Internal}, hoặc đích có lược
+     * đồ URI, hoặc bắt đầu bằng {@code \\} hay {@code //}, dù khai chế độ gì.
+     */
+    private static boolean isExternal(Relationship rel) {
+        String mode = rel.targetMode() == null ? null : rel.targetMode().strip();
+        boolean declaredInternal = mode == null || mode.equalsIgnoreCase("Internal");
+        String target = rel.target() == null ? "" : rel.target().strip();
+        return !declaredInternal || URI_SCHEME.matcher(target).find() || target.startsWith("\\\\") || target.startsWith("//");
+    }
+
+    /** Đích liên kết ra ngoài được phép: lược đồ {@code http}, {@code https}, {@code mailto}, {@code tel}. */
+    private static boolean allowedExternalTarget(String target) {
+        Matcher m = URI_SCHEME.matcher(target == null ? "" : target.strip());
+        return m.find() && ALLOWED_SCHEMES.contains(m.group(1).toLowerCase(Locale.ROOT));
+    }
+
+    private static String lastSegment(String type) {
+        String t = type == null ? "" : type.strip();
+        return t.substring(t.lastIndexOf('/') + 1);
+    }
+
     private static void checkRelationship(String part, Relationship rel) {
-        String type = rel.type() == null ? "" : rel.type();
-        String last = type.substring(type.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
-        if ("External".equalsIgnoreCase(rel.targetMode()) && !last.equals("hyperlink")) {
-            throw new DocxTemplateException(Reason.EXTERNAL_RELATIONSHIP,
-                    part + " có quan hệ ra ngoài loại " + type.substring(type.lastIndexOf('/') + 1));
+        String last = lastSegment(rel.type());
+        String lower = last.toLowerCase(Locale.ROOT);
+        if (isExternal(rel)) {
+            if (lower.equals("hyperlink")) {
+                if (!allowedExternalTarget(rel.target())) {
+                    throw new DocxTemplateException(Reason.EXTERNAL_RELATIONSHIP, DetailKind.RELATIONSHIP, last,
+                            part + " có liên kết tới đích không phải http, https, mailto, tel");
+                }
+                return;
+            }
+            throw new DocxTemplateException(Reason.EXTERNAL_RELATIONSHIP, DetailKind.RELATIONSHIP, last,
+                    part + " có quan hệ ra ngoài loại " + last);
         }
-        if (ACTIVE_RELATIONSHIPS.contains(last)) {
-            throw new DocxTemplateException(Reason.ACTIVE_CONTENT,
-                    part + " có quan hệ " + type.substring(type.lastIndexOf('/') + 1));
+        if (ACTIVE_RELATIONSHIPS.contains(lower)) {
+            throw new DocxTemplateException(Reason.ACTIVE_CONTENT, DetailKind.RELATIONSHIP, last, part + " có quan hệ " + last);
         }
+    }
+
+    private static String contentTypeOf(RawEntry entry, ContentTypes contentTypes) {
+        return contentTypes == null ? null : contentTypes.resolve("/" + entry.name());
+    }
+
+    /** Được tìm chỗ điền: tên thân, đầu trang, chân trang; hoặc loại nội dung đầu trang, chân trang dù tên gì. */
+    private static boolean isSearched(RawEntry entry, ContentTypes contentTypes) {
+        if (TEXT_PART.matcher(entry.lower()).matches()) {
+            return true;
+        }
+        String type = contentTypeOf(entry, contentTypes);
+        return type != null && SEARCHED_CONTENT_TYPES.contains(type.strip().toLowerCase(Locale.ROOT));
+    }
+
+    /** Được quét (đọc luồng): tên {@code .xml}/{@code .rels}, hoặc loại nội dung có chữ {@code xml}, dù tên gì. */
+    private static boolean isXmlPart(RawEntry entry, ContentTypes contentTypes) {
+        if (entry.name().endsWith("/")) {
+            return false;
+        }
+        if (entry.lower().endsWith(".xml") || entry.lower().endsWith(".rels")) {
+            return true;
+        }
+        String type = contentTypeOf(entry, contentTypes);
+        return type != null && type.toLowerCase(Locale.ROOT).contains("xml");
     }
 
     /** Phần chính phải là {@code word/document.xml} với loại nội dung của tài liệu Word (không phải mẫu .dotx). */
@@ -371,15 +462,16 @@ public final class DocxTemplate {
             while (target.startsWith("/")) {
                 target = target.substring(1);
             }
-            return type.endsWith("/officeDocument") && !"External".equalsIgnoreCase(rel.targetMode())
-                    && target.equalsIgnoreCase("word/document.xml");
+            return type.endsWith("/officeDocument") && !isExternal(rel) && target.equalsIgnoreCase("word/document.xml");
         });
         if (!pointsToDocument) {
-            throw new DocxTemplateException(Reason.NOT_DOCUMENT, "_rels/.rels không trỏ phần chính tới word/document.xml");
+            throw new DocxTemplateException(Reason.NOT_DOCUMENT, DetailKind.ENTRY, "_rels/.rels",
+                    "_rels/.rels không trỏ phần chính tới word/document.xml");
         }
         String type = contentTypes == null ? null : contentTypes.resolve("/word/document.xml");
         if (type == null || !type.trim().equalsIgnoreCase(MAIN_CONTENT_TYPE)) {
-            throw new DocxTemplateException(Reason.NOT_DOCUMENT, "word/document.xml có loại nội dung " + type);
+            throw new DocxTemplateException(Reason.NOT_DOCUMENT, DetailKind.CONTENT_TYPE, type == null ? "" : type,
+                    "word/document.xml có loại nội dung " + type);
         }
     }
 
@@ -409,25 +501,53 @@ public final class DocxTemplate {
         }
     }
 
-    /** Gom quan hệ, loại nội dung và mã trường của một phần XML trong một lượt đọc luồng. */
+    /** Từ chối từ trong bộ đọc luồng; {@link #scan} lấy lại {@link DocxTemplateException} bên trong. */
+    private static final class Rejection extends SAXException {
+
+        final DocxTemplateException rejection;
+
+        Rejection(DocxTemplateException rejection) {
+            super(rejection.getMessage());
+            this.rejection = rejection;
+        }
+    }
+
+    /** Một trường {@code fldChar} đang mở: mã gom từ các {@code w:instrText}, và đã qua {@code separate} chưa. */
+    private static final class OpenField {
+
+        final StringBuilder code = new StringBuilder();
+        boolean separated;
+    }
+
+    /**
+     * Một lượt đọc luồng một phần XML: gom quan hệ ({@code .rels}) và loại nội dung ({@code [Content_Types].xml}); kiểm
+     * mã trường theo danh sách cho phép, trường lồng trong mã trường, mã trường trong {@code mc:AlternateContent}, trộn
+     * thư; đếm phần tử vào ngân sách chung của các phần được tìm chỗ điền.
+     */
     private static final class PartScanner extends DefaultHandler {
 
         final List<Relationship> relationships = new ArrayList<>();
         final ContentTypes contentTypes;
-        final List<String> fields = new ArrayList<>();
         private final boolean rels;
-        /** Trường đang mở (lồng được): mã trường gom từ các {@code w:instrText}; phần tử thứ hai đánh dấu đã xét. */
-        private final Deque<StringBuilder> openFields = new ArrayDeque<>();
-        private final Deque<Boolean> evaluated = new ArrayDeque<>();
+        /** Ngân sách phần tử còn lại (mảng một phần tử, dùng chung giữa các phần); {@code null}: không đếm. */
+        private final int[] elementBudget;
+        private final Deque<OpenField> openFields = new ArrayDeque<>();
         private StringBuilder instrText;
+        private int alternateContentDepth;
 
-        PartScanner(boolean rels, boolean contentTypes) {
+        PartScanner(boolean rels, boolean contentTypes, int[] elementBudget) {
             this.rels = rels;
             this.contentTypes = contentTypes ? new ContentTypes() : null;
+            this.elementBudget = elementBudget;
         }
 
         @Override
-        public void startElement(String uri, String localName, String qName, Attributes attributes) {
+        public void startElement(String uri, String localName, String qName, Attributes attributes) throws SAXException {
+            if (elementBudget != null && --elementBudget[0] < 0) {
+                throw new Rejection(new DocxTemplateException(Reason.TOO_LARGE, DetailKind.LIMIT,
+                        String.valueOf(MAX_SEARCHED_ELEMENTS), "thân, đầu trang và chân trang quá "
+                        + MAX_SEARCHED_ELEMENTS + " phần tử"));
+            }
             if (rels && localName.equals("Relationship")) {
                 relationships.add(new Relationship(attributes.getValue("Type"), attributes.getValue("Target"),
                         attributes.getValue("TargetMode")));
@@ -435,28 +555,42 @@ public final class DocxTemplate {
                 put(contentTypes.defaults, attributes.getValue("Extension"), attributes.getValue("ContentType"));
             } else if (contentTypes != null && localName.equals("Override")) {
                 put(contentTypes.overrides, attributes.getValue("PartName"), attributes.getValue("ContentType"));
+            } else if (MC.equals(uri) && localName.equals("AlternateContent")) {
+                alternateContentDepth++;
             } else if (W_TRANSITIONAL.equals(uri) || W_STRICT.equals(uri)) {
                 switch (localName) {
                     case "fldSimple" -> {
+                        rejectIfInsideInstruction();
                         String instr = attributes.getValue(uri, "instr");
-                        if (instr != null) {
-                            fields.add(instr);
-                        }
+                        checkField(instr == null ? "" : instr);
                     }
                     case "fldChar" -> {
                         String kind = attributes.getValue(uri, "fldCharType");
                         if ("begin".equals(kind)) {
-                            openFields.push(new StringBuilder());
-                            evaluated.push(false);
+                            rejectIfInsideInstruction();
+                            openFields.push(new OpenField());
                         } else if ("separate".equals(kind) && !openFields.isEmpty()) {
-                            evaluateTop();
+                            OpenField top = openFields.peek();
+                            if (!top.separated) {
+                                top.separated = true;
+                                checkField(top.code.toString());
+                            }
                         } else if ("end".equals(kind) && !openFields.isEmpty()) {
-                            evaluateTop();
-                            openFields.pop();
-                            evaluated.pop();
+                            OpenField top = openFields.pop();
+                            if (!top.separated) {
+                                checkField(top.code.toString());
+                            }
                         }
                     }
-                    case "instrText" -> instrText = new StringBuilder();
+                    case "instrText" -> {
+                        if (alternateContentDepth > 0) {
+                            throw new Rejection(new DocxTemplateException(Reason.ACTIVE_CONTENT, DetailKind.ELEMENT,
+                                    "AlternateContent", "mã trường nằm trong mc:AlternateContent"));
+                        }
+                        instrText = new StringBuilder();
+                    }
+                    case "mailMerge" -> throw new Rejection(new DocxTemplateException(Reason.ACTIVE_CONTENT,
+                            DetailKind.ELEMENT, "mailMerge", "tài liệu trộn thư (w:mailMerge)"));
                     default -> {
                     }
                 }
@@ -471,42 +605,58 @@ public final class DocxTemplate {
         }
 
         @Override
-        public void endElement(String uri, String localName, String qName) {
-            if (instrText != null && localName.equals("instrText") && (W_TRANSITIONAL.equals(uri) || W_STRICT.equals(uri))) {
+        public void endElement(String uri, String localName, String qName) throws SAXException {
+            if (MC.equals(uri) && localName.equals("AlternateContent")) {
+                alternateContentDepth--;
+            } else if (instrText != null && localName.equals("instrText")
+                    && (W_TRANSITIONAL.equals(uri) || W_STRICT.equals(uri))) {
                 if (openFields.isEmpty()) {
-                    fields.add(instrText.toString());
+                    checkField(instrText.toString());
                 } else {
-                    openFields.peek().append(instrText);
+                    openFields.peek().code.append(instrText);
                 }
                 instrText = null;
             }
         }
 
         @Override
-        public void endDocument() {
+        public void endDocument() throws SAXException {
             while (!openFields.isEmpty()) {
-                evaluateTop();
-                openFields.pop();
-                evaluated.pop();
+                OpenField top = openFields.pop();
+                if (!top.separated) {
+                    checkField(top.code.toString());
+                }
             }
         }
 
-        private void evaluateTop() {
-            if (!evaluated.peek()) {
-                fields.add(openFields.peek().toString());
-                evaluated.pop();
-                evaluated.push(true);
+        /** Một trường mới (hoặc {@code w:fldSimple}) mở ra khi trường ngoài còn đang ở phần mã: tên có thể bị dựng. */
+        private void rejectIfInsideInstruction() throws Rejection {
+            if (!openFields.isEmpty() && !openFields.peek().separated) {
+                String outer = fieldName(openFields.peek().code.toString());
+                throw new Rejection(new DocxTemplateException(Reason.ACTIVE_CONTENT, DetailKind.NESTED_FIELD, outer,
+                        "trường lồng trong mã của trường " + outer));
+            }
+        }
+
+        private static void checkField(String code) throws Rejection {
+            try {
+                DocxTemplate.checkField(code);
+            } catch (DocxTemplateException e) {
+                throw new Rejection(e);
             }
         }
 
         private static void put(Map<String, String> map, String key, String value) {
             if (key != null && value != null) {
-                map.put(key.toLowerCase(Locale.ROOT), value);
+                map.put(key.strip().toLowerCase(Locale.ROOT), value);
             }
         }
     }
 
-    /** Tên trường: chữ đầu tiên sau khoảng trắng, viết hoa ({@code " ddeauto c:\x"} → {@code DDEAUTO}). */
+    /**
+     * Tên trường: từ đầu tiên sau khoảng trắng, dừng ở khoảng trắng, {@code \} hay {@code "}, viết hoa
+     * ({@code " ddeauto c:\x"} → {@code DDEAUTO}; {@code "=SUM(ABOVE)"} → {@code =SUM(ABOVE)}).
+     */
     private static String fieldName(String code) {
         String s = code.strip();
         int end = 0;
@@ -514,6 +664,50 @@ public final class DocxTemplate {
             end++;
         }
         return s.substring(0, end).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Mã trường được phép: tên trong {@link #ALLOWED_FIELDS} hoặc công thức bắt đầu bằng {@code =}; trường
+     * {@code HYPERLINK} có đích thì đích phải là {@code http}, {@code https}, {@code mailto} hay {@code tel}.
+     */
+    private static void checkField(String code) {
+        String name = fieldName(code);
+        if (name.startsWith("=")) {
+            return;
+        }
+        if (!ALLOWED_FIELDS.contains(name)) {
+            throw new DocxTemplateException(Reason.ACTIVE_CONTENT, DetailKind.FIELD, name,
+                    "trường không được phép: " + (name.isEmpty() ? "(không tên)" : name));
+        }
+        if (name.equals("HYPERLINK")) {
+            String target = hyperlinkTarget(code);
+            if (target != null && !allowedExternalTarget(target)) {
+                throw new DocxTemplateException(Reason.EXTERNAL_RELATIONSHIP, DetailKind.FIELD, name,
+                        "trường HYPERLINK trỏ tới đích không phải http, https, mailto, tel");
+            }
+        }
+    }
+
+    /** Đích của trường {@code HYPERLINK}: đối số đầu (trong ngoặc kép hoặc tới khoảng trắng); {@code null} nếu chỉ có {@code \l}. */
+    private static String hyperlinkTarget(String code) {
+        String s = code.strip();
+        int i = 0;
+        while (i < s.length() && !Character.isWhitespace(s.charAt(i)) && s.charAt(i) != '"') {
+            i++;
+        }
+        String rest = s.substring(i).strip();
+        if (rest.isEmpty() || rest.startsWith("\\")) {
+            return null;
+        }
+        if (rest.startsWith("\"")) {
+            int close = rest.indexOf('"', 1);
+            return close < 0 ? rest.substring(1) : rest.substring(1, close);
+        }
+        int end = 0;
+        while (end < rest.length() && !Character.isWhitespace(rest.charAt(end))) {
+            end++;
+        }
+        return rest.substring(0, end);
     }
 
     private static SAXParserFactory newSaxFactory() {
@@ -533,13 +727,32 @@ public final class DocxTemplate {
         }
     }
 
-    private static void scan(SAXParserFactory factory, RawEntry entry, PartScanner scanner) {
+    /** Đặt một thuộc tính của bộ đọc; JDK không nhận thuộc tính đó là lỗi nội bộ, không phải lỗi của tệp. */
+    static void setParserProperty(SAXParser parser, String name, String value) {
         try {
-            SAXParser parser = factory.newSAXParser();
-            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-            parser.setProperty("jdk.xml.maxElementDepth", String.valueOf(MAX_ELEMENT_DEPTH));
-            parser.setProperty("jdk.xml.elementAttributeLimit", "10000");
+            parser.setProperty(name, value);
+        } catch (SAXException e) {
+            throw new IllegalStateException("Bộ đọc XML của JDK không nhận thuộc tính " + name, e);
+        }
+    }
+
+    private static SAXParser newSaxParser(SAXParserFactory factory) {
+        SAXParser parser;
+        try {
+            parser = factory.newSAXParser();
+        } catch (ParserConfigurationException | SAXException e) {
+            throw new IllegalStateException("Không tạo được bộ đọc XML", e);
+        }
+        setParserProperty(parser, XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        setParserProperty(parser, XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        setParserProperty(parser, "jdk.xml.maxElementDepth", String.valueOf(MAX_ELEMENT_DEPTH));
+        setParserProperty(parser, "jdk.xml.elementAttributeLimit", "10000");
+        return parser;
+    }
+
+    private static void scan(SAXParserFactory factory, RawEntry entry, PartScanner scanner) {
+        SAXParser parser = newSaxParser(factory);
+        try {
             var reader = parser.getXMLReader();
             reader.setContentHandler(scanner);
             reader.setErrorHandler(STRICT_ERRORS);
@@ -547,13 +760,37 @@ public final class DocxTemplate {
                 throw new SAXException("không tải thực thể ngoài");
             });
             reader.parse(new InputSource(new ByteArrayInputStream(entry.data())));
-        } catch (ParserConfigurationException e) {
-            throw new IllegalStateException(e);
         } catch (SAXException e) {
-            throw xmlError(entry, e);
+            DocxTemplateException rejection = rejectionIn(e);
+            throw rejection != null ? rejection : xmlError(entry, e);
+        } catch (DocxTemplateException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
-            throw new DocxTemplateException(Reason.INVALID_XML, entry.name() + " không đọc được", e);
+            DocxTemplateException rejection = rejectionIn(e);
+            throw rejection != null ? rejection
+                    : new DocxTemplateException(Reason.INVALID_XML, DetailKind.ENTRY, entry.name(), entry.name() + " không đọc được", e);
         }
+    }
+
+    /** {@link DocxTemplateException} do bộ quét ném, dù bộ đọc có bọc lại hay không. */
+    private static DocxTemplateException rejectionIn(Throwable e) {
+        Throwable t = e;
+        for (int hops = 0; t != null && hops < 20; hops++, t = nextCause(t)) {
+            if (t instanceof Rejection r) {
+                return r.rejection;
+            }
+            if (t instanceof DocxTemplateException d) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    private static Throwable nextCause(Throwable t) {
+        if (t instanceof SAXException sax && sax.getException() != null && sax.getException() != t) {
+            return sax.getException();
+        }
+        return t.getCause();
     }
 
     // ---------- cây DOM ----------
@@ -589,9 +826,12 @@ public final class DocxTemplate {
             factory.setAttribute("jdk.xml.elementAttributeLimit", "10000");
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
+            // cây dựng thẳng (không "deferred"): khi đã duyệt hết, bản hoãn chỉ thêm một bản sao nữa trong bộ nhớ
+            factory.setFeature("http://apache.org/xml/features/dom/defer-node-expansion", false);
             return factory;
-        } catch (ParserConfigurationException e) {
-            throw new IllegalStateException(e);
+        } catch (ParserConfigurationException | IllegalArgumentException e) {
+            // setAttribute ném IllegalArgumentException khi JDK không nhận thuộc tính: lỗi nội bộ, không phải lỗi tệp
+            throw new IllegalStateException("Bộ đọc XML của JDK không nhận cấu hình giới hạn", e);
         }
     }
 
@@ -609,7 +849,7 @@ public final class DocxTemplate {
         } catch (SAXException e) {
             throw xmlError(entry, e);
         } catch (IOException | RuntimeException e) {
-            throw new DocxTemplateException(Reason.INVALID_XML, entry.name() + " không đọc được", e);
+            throw new DocxTemplateException(Reason.INVALID_XML, DetailKind.ENTRY, entry.name(), entry.name() + " không đọc được", e);
         }
     }
 
@@ -618,8 +858,9 @@ public final class DocxTemplate {
         boolean doctype = new String(d, UTF_8).contains("<!DOCTYPE") || new String(d, UTF_16LE).contains("<!DOCTYPE")
                 || new String(d, UTF_16BE).contains("<!DOCTYPE");
         return doctype
-                ? new DocxTemplateException(Reason.DOCTYPE, entry.name() + " có DOCTYPE", e)
-                : new DocxTemplateException(Reason.INVALID_XML, entry.name() + " hỏng: " + e.getMessage(), e);
+                ? new DocxTemplateException(Reason.DOCTYPE, DetailKind.ENTRY, entry.name(), entry.name() + " có DOCTYPE", e)
+                : new DocxTemplateException(Reason.INVALID_XML, DetailKind.ENTRY, entry.name(),
+                        entry.name() + " hỏng: " + e.getMessage(), e);
     }
 
     /**
@@ -694,13 +935,61 @@ public final class DocxTemplate {
 
     private static List<Paragraph> paragraphs(Document document) {
         List<Paragraph> paragraphs = new ArrayList<>();
+        Map<Node, Paragraph> byElement = new IdentityHashMap<>();
         for (String ns : List.of(W_TRANSITIONAL, W_STRICT)) {
             NodeList list = document.getElementsByTagNameNS(ns, "p");
             for (int i = 0; i < list.getLength(); i++) {
-                paragraphs.add(new Paragraph((Element) list.item(i)));
+                Element p = (Element) list.item(i);
+                // đoạn không có ký tự "{" thì không có chỗ điền, chỗ sai dạng hay gì để báo: không dựng gì cho nó
+                if (p.getTextContent().indexOf('{') >= 0) {
+                    Paragraph paragraph = new Paragraph(p);
+                    paragraphs.add(paragraph);
+                    byElement.put(p, paragraph);
+                }
             }
         }
+        if (paragraphs.isEmpty()) {
+            return paragraphs;
+        }
+        // lưới an toàn, một lượt cho cả phần: w:t của một đoạn đang xét (không nằm trong chữ đã xóa) mà lối duyệt
+        // của đoạn không đi tới (nằm trong phần tử không được hỗ trợ)
+        Set<Node> reached = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Paragraph paragraph : paragraphs) {
+            reached.addAll(paragraph.texts);
+        }
+        for (String ns : List.of(W_TRANSITIONAL, W_STRICT)) {
+            NodeList all = document.getElementsByTagNameNS(ns, "t");
+            for (int i = 0; i < all.getLength(); i++) {
+                Node t = all.item(i);
+                if (!reached.contains(t)) {
+                    Paragraph owner = byElement.get(visibleParagraph(t));
+                    if (owner != null) {
+                        owner.addUnreached(t.getTextContent());
+                    }
+                }
+            }
+        }
+        for (Paragraph paragraph : paragraphs) {
+            paragraph.finishUnreached();
+        }
         return paragraphs;
+    }
+
+    /** Đoạn gần nhất chứa {@code t}; {@code null} nếu {@code t} nằm trong {@code w:del}/{@code w:moveFrom} của đoạn đó. */
+    private static Node visibleParagraph(Node t) {
+        for (Node n = t.getParentNode(); n != null; n = n.getParentNode()) {
+            if (n.getNodeType() != Node.ELEMENT_NODE || !isWord(n)) {
+                continue;
+            }
+            String name = n.getLocalName();
+            if (name.equals("del") || name.equals("moveFrom")) {
+                return null;
+            }
+            if (name.equals("p")) {
+                return n;
+            }
+        }
+        return null;
     }
 
     /**
@@ -710,36 +999,48 @@ public final class DocxTemplate {
     private static final class Paragraph {
 
         private final List<Element> texts = new ArrayList<>();
-        private int[] starts = new int[16];
-        private int[] barriers = new int[16];
+        private int[] starts = new int[4];
+        private int[] barriers = new int[4];
         private int barrierCount;
         private final StringBuilder joined = new StringBuilder();
-        private final List<Occurrence> occurrences = new ArrayList<>();
-        private final List<String> malformed = new ArrayList<>();
+        private List<Occurrence> occurrences = List.of();
+        private List<String> malformed = List.of();
+        private StringBuilder unreached;
 
         Paragraph(Element element) {
             walk(element);
             Matcher m = PLACEHOLDER.matcher(joined);
             while (m.find()) {
-                occurrences.add(new Occurrence(m.group(1), m.start(), m.end(), !crossesBarrier(m.start(), m.end())));
+                addOccurrence(new Occurrence(m.group(1), m.start(), m.end(), !crossesBarrier(m.start(), m.end())));
             }
             collectMalformed(joined);
-            // lưới an toàn: w:t của đoạn này (không nằm trong chữ đã xóa) mà lối duyệt không đi tới
-            Set<Node> reached = Collections.newSetFromMap(new IdentityHashMap<>());
-            reached.addAll(texts);
-            StringBuilder unreached = new StringBuilder();
-            NodeList all = element.getElementsByTagNameNS(element.getNamespaceURI(), "t");
-            for (int i = 0; i < all.getLength(); i++) {
-                Node t = all.item(i);
-                if (!reached.contains(t) && belongsToVisibleText(t, element)) {
-                    unreached.append(t.getTextContent());
-                }
+        }
+
+        private void addOccurrence(Occurrence occurrence) {
+            if (occurrences.isEmpty()) {
+                occurrences = new ArrayList<>(2);
+            }
+            occurrences.add(occurrence);
+        }
+
+        void addUnreached(String text) {
+            if (unreached == null) {
+                unreached = new StringBuilder();
+            }
+            unreached.append(text);
+        }
+
+        /** Chỗ điền và chữ sai dạng trong chữ lưới an toàn tìm thấy: báo, không điền được. */
+        void finishUnreached() {
+            if (unreached == null) {
+                return;
             }
             Matcher u = PLACEHOLDER.matcher(unreached);
             while (u.find()) {
-                occurrences.add(new Occurrence(u.group(1), -1, -1, false));
+                addOccurrence(new Occurrence(u.group(1), -1, -1, false));
             }
             collectMalformed(unreached);
+            unreached = null;
         }
 
         List<Occurrence> occurrences() {
@@ -750,13 +1051,35 @@ public final class DocxTemplate {
             return malformed;
         }
 
+        /**
+         * Chữ sai dạng: một cặp ngoặc mà dãy mở hay dãy đóng dài hơn hai ({@code {{{a}}}}), phần giữa không phải tên
+         * hợp lệ (rỗng, có khoảng trắng, chữ hoa, gạch ngang, quá 64 ký tự), hoặc một cặp lồng trong cặp khác
+         * ({@code {{ {{a}} }}}). Hai dấu mở hay hai dấu đóng đứng lẻ (không thành cặp) là chữ thường, không báo.
+         */
         private void collectMalformed(CharSequence text) {
-            Matcher b = BRACED.matcher(text);
-            while (b.find()) {
-                if (!VALID_NAME.matcher(b.group(1)).matches()) {
-                    malformed.add(b.group());
+            Matcher pair = BRACE_PAIR.matcher(text);
+            while (pair.find()) {
+                boolean valid = pair.group(1).length() == 2 && pair.group(3).length() == 2
+                        && VALID_NAME.matcher(pair.group(2)).matches();
+                if (!valid) {
+                    addMalformed(pair.group());
                 }
             }
+            Matcher nested = NESTED_PAIR.matcher(text);
+            while (nested.find()) {
+                addMalformed(nested.group());
+            }
+        }
+
+        private void addMalformed(String text) {
+            if (malformed.isEmpty()) {
+                malformed = new ArrayList<>(1);
+            }
+            malformed.add(shorten(text));
+        }
+
+        private static String shorten(String text) {
+            return text.length() <= 80 ? text : text.substring(0, 64) + "…";
         }
 
         /** Có ranh giới nào nằm hẳn bên trong (start, end) không: tìm nhị phân ranh giới đầu tiên lớn hơn start. */
@@ -772,23 +1095,6 @@ public final class DocxTemplate {
                 }
             }
             return lo < barrierCount && barriers[lo] < end;
-        }
-
-        /** {@code t} thuộc đúng đoạn này (đoạn gần nhất) và không nằm trong {@code w:del}/{@code w:moveFrom}. */
-        private static boolean belongsToVisibleText(Node t, Element paragraph) {
-            for (Node n = t.getParentNode(); n != null; n = n.getParentNode()) {
-                if (n.getNodeType() != Node.ELEMENT_NODE || !isWord(n)) {
-                    continue;
-                }
-                String name = n.getLocalName();
-                if (name.equals("del") || name.equals("moveFrom")) {
-                    return false;
-                }
-                if (name.equals("p")) {
-                    return n == paragraph;
-                }
-            }
-            return false;
         }
 
         private void addBarrier() {

@@ -37,7 +37,7 @@ public final class ContractTemplateCheck {
         try {
             inspection = DocxTemplate.inspect(docx);
         } catch (DocxTemplateException e) {
-            throw rejected(status, e.reason());
+            throw rejected(status, e);
         }
         if (!inspection.malformed().isEmpty()) {
             List<String> texts = List.copyOf(new TreeSet<>(inspection.malformed()));
@@ -69,12 +69,82 @@ public final class ContractTemplateCheck {
         return names.stream().map(n -> "{{" + n + "}}").collect(Collectors.joining(", "));
     }
 
-    /** Từ chối theo mã lý do của bộ đọc, với câu hướng dẫn tương ứng. */
-    static TemplateInvalidException rejected(HttpStatus status, DocxTemplateException.Reason reason) {
-        return new TemplateInvalidException(status, reason.name(), List.of(), message(reason));
+    /** Từ chối theo mã lý do và chi tiết của bộ đọc, với câu hướng dẫn tương ứng. */
+    static TemplateInvalidException rejected(HttpStatus status, DocxTemplateException e) {
+        return new TemplateInvalidException(status, e.reason().name(), List.of(), message(e.reason(), e.detailKind(), e.detail()));
     }
 
-    /** Câu hướng dẫn cho từng mã lý do của {@link DocxTemplateException}. */
+    /**
+     * Câu hướng dẫn theo mã lý do và chi tiết ({@link DocxTemplateException#detailKind()}, {@link DocxTemplateException#detail()}):
+     * quan hệ ra ngoài và nội dung chủ động có câu riêng theo loại quan hệ, tên trường hay phần tử; còn lại theo mã lý do.
+     */
+    static String message(DocxTemplateException.Reason reason, DocxTemplateException.DetailKind kind, String detail) {
+        if (reason == DocxTemplateException.Reason.EXTERNAL_RELATIONSHIP) {
+            String hyperlink = "Tệp có liên kết (hyperlink) tới đích không phải trang web hay địa chỉ liên lạc (ví dụ đường "
+                    + "dẫn tới một tệp trên máy hay trong mạng nội bộ). Mẫu chỉ được có liên kết bắt đầu bằng http, https, "
+                    + "mailto hoặc tel. Trong Word bấm chuột phải vào liên kết → Edit Hyperlink để sửa, hoặc Remove "
+                    + "Hyperlink; lưu rồi tải lên lại.";
+            if (kind == DocxTemplateException.DetailKind.FIELD) {
+                return hyperlink;
+            }
+            if (kind == DocxTemplateException.DetailKind.RELATIONSHIP) {
+                switch (detail) {
+                    case "attachedTemplate" -> {
+                        return message(reason);
+                    }
+                    case "image" -> {
+                        return "Tệp có ảnh chèn kiểu liên kết tới tệp nằm ngoài (Link to File). Xóa ảnh đó rồi chèn ảnh "
+                                + "thật vào tệp (Insert → Pictures → This Device, chọn Insert; chèn ảnh thật, không dùng "
+                                + "Link to File). Lưu rồi tải lên lại.";
+                    }
+                    case "hyperlink" -> {
+                        return hyperlink;
+                    }
+                    default -> {
+                        return "Tệp liên kết tới nội dung nằm ngoài tệp (" + detail + "), ví dụ khung, tài liệu con hay "
+                                + "đối tượng liên kết. Nhúng nội dung đó vào tệp hoặc xóa liên kết (File → Info → Edit "
+                                + "Links to Files → Break Link), lưu rồi tải lên lại.";
+                    }
+                }
+            }
+        }
+        if (reason == DocxTemplateException.Reason.ACTIVE_CONTENT) {
+            String altF9 = " Trong Word bấm Alt+F9 để hiện mã trường (field code), xóa trường đó hoặc chọn nó rồi bấm "
+                    + "Ctrl+Shift+F9 để đổi thành chữ thường, bấm Alt+F9 lần nữa, lưu rồi tải lên lại.";
+            switch (kind) {
+                case FIELD -> {
+                    return "Mẫu có trường (field) " + (detail.isEmpty() ? "không tên" : detail) + " không được phép trong "
+                            + "mẫu hợp đồng (chỉ cho các trường như PAGE, NUMPAGES, DATE, REF, TOC, HYPERLINK...)." + altF9;
+                }
+                case NESTED_FIELD -> {
+                    return "Mẫu có trường (field) lồng trong mã của một trường khác" + (detail.isEmpty() ? "" : " (" + detail
+                            + ")") + "; mẫu hợp đồng không cho trường lồng." + altF9;
+                }
+                case ELEMENT -> {
+                    if (detail.equals("mailMerge")) {
+                        return "Tệp đang là tài liệu trộn thư (Mail Merge). Trong Word chọn Mailings → Start Mail Merge → "
+                                + "Normal Word Document, lưu rồi tải lên lại.";
+                    }
+                    return "Mẫu có trường (field) nằm trong hộp chữ hay hình vẽ; mẫu hợp đồng không cho trường ở đó. Đưa "
+                            + "trường ra ngoài hộp chữ hoặc đổi thành chữ thường." + altF9;
+                }
+                case RELATIONSHIP -> {
+                    if (detail.equalsIgnoreCase("package")) {
+                        return "Mẫu có biểu đồ Word (chart) hoặc tệp nhúng (Excel, tài liệu khác); mẫu hợp đồng chưa hỗ trợ "
+                                + "biểu đồ và đối tượng nhúng. Xóa chúng, hoặc chép rồi dán lại dưới dạng ảnh (Paste "
+                                + "Special → Picture), lưu rồi tải lên lại.";
+                    }
+                    return message(reason);
+                }
+                default -> {
+                    return message(reason);
+                }
+            }
+        }
+        return message(reason);
+    }
+
+    /** Câu hướng dẫn chung cho từng mã lý do của {@link DocxTemplateException}. */
     static String message(DocxTemplateException.Reason reason) {
         return switch (reason) {
             case NOT_ZIP -> "Tệp không đọc được như tệp Word: tệp hỏng, tải lên dở, hoặc không phải tệp .docx. "
@@ -88,12 +158,11 @@ public final class ContractTemplateCheck {
                     + "ngoài tệp (ảnh liên kết, khung, tài liệu con). Trong Word: Developer → Document Template, xóa "
                     + "đường dẫn mẫu đính kèm (để Normal) và bấm OK; ảnh hay đối tượng liên kết thì nhúng vào tệp "
                     + "(File → Info → Edit Links to Files → Break Link, hoặc chèn lại ảnh). Lưu rồi tải lên lại.";
-            case ACTIVE_CONTENT -> "Tệp có nội dung nhúng hoặc tự chạy (đối tượng OLE, điều khiển ActiveX, trường DDE, "
-                    + "INCLUDETEXT, INCLUDEPICTURE, IMPORT hay tài liệu nhúng). Xóa các đối tượng, trường đó khỏi mẫu, "
-                    + "lưu rồi tải lên lại.";
-            case TOO_MANY_ENTRIES, TOO_LARGE -> "Tệp quá lớn sau khi giải nén (quá nhiều thành phần, quá 20 MB, hoặc "
-                    + "phần thân, đầu trang, chân trang quá 5 MB). Bớt hoặc nén ảnh (File → Compress Pictures), lưu "
-                    + "rồi tải lên lại.";
+            case ACTIVE_CONTENT -> "Tệp có nội dung nhúng hoặc tự chạy (đối tượng OLE, điều khiển ActiveX, tài liệu "
+                    + "nhúng). Xóa các đối tượng đó khỏi mẫu, lưu rồi tải lên lại.";
+            case TOO_MANY_ENTRIES, TOO_LARGE -> "Tệp quá lớn sau khi giải nén (quá nhiều thành phần, quá 20 MB, phần "
+                    + "thân, đầu trang, chân trang cộng lại quá 5 MB, hoặc quá nhiều đoạn và thành phần trong đó). Bớt "
+                    + "các đoạn trống thừa, bớt hoặc nén ảnh (File → Compress Pictures), lưu rồi tải lên lại.";
             case UNSAFE_ENTRY_NAME, DUPLICATE_ENTRY, DOCTYPE, INVALID_XML, UNSUPPORTED_ENCODING ->
                     "Cấu trúc bên trong tệp không hợp lệ (tệp không do Word lưu, hoặc đã bị sửa bằng công cụ khác). "
                     + SAVE_AS_DOCX;

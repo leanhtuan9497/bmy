@@ -1,8 +1,11 @@
 package vn.bmy.leasing.exception;
 
+import java.util.Objects;
+
 /**
- * Tệp mẫu DOCX bị từ chối (kế hoạch 2e, việc 5). {@link #reason()} là mã lý do ổn định, để tầng API đổi thành mã lỗi
- * {@code problem+json} mà không phải đọc thông báo.
+ * Tệp mẫu DOCX bị từ chối (kế hoạch 2e, việc 5). {@link #reason()} là mã lý do ổn định; {@link #detailKind()} và
+ * {@link #detail()} nói cụ thể cái gì bị từ chối (ví dụ quan hệ {@code attachedTemplate}, trường {@code MERGEFIELD},
+ * mục {@code word/vbaProject.bin}, giới hạn {@code 5 MB}), để tầng API chọn lời nhắn mà không phải đọc thông báo.
  */
 public class DocxTemplateException extends IllegalArgumentException {
 
@@ -19,13 +22,22 @@ public class DocxTemplateException extends IllegalArgumentException {
         NOT_DOCUMENT,
         /** Có {@code vbaProject.bin}, {@code vbaData.xml} hoặc loại nội dung có macro ({@code macroEnabled}, {@code vbaProject}). */
         MACRO_ENABLED,
-        /** Quan hệ {@code TargetMode="External"} không phải liên kết ({@code hyperlink}): mẫu đính kèm, ảnh liên kết, khung... */
+        /**
+         * Quan hệ hoặc trường {@code HYPERLINK} trỏ ra ngoài tệp mà không phải liên kết {@code http}, {@code https},
+         * {@code mailto}, {@code tel}: mẫu đính kèm, ảnh liên kết, khung, tài liệu con, đường dẫn tệp...
+         */
         EXTERNAL_RELATIONSHIP,
-        /** Đối tượng OLE, gói nhúng, ActiveX, {@code altChunk}, hoặc trường DDE, DDEAUTO, INCLUDEPICTURE, INCLUDETEXT, IMPORT. */
+        /**
+         * Đối tượng OLE, gói nhúng (kể cả biểu đồ Word), ActiveX, {@code altChunk}, trộn thư, trường không nằm trong
+         * danh sách cho phép, trường lồng trong mã trường, hoặc mã trường trong {@code mc:AlternateContent}.
+         */
         ACTIVE_CONTENT,
         /** Quá 2.000 mục trong zip. */
         TOO_MANY_ENTRIES,
-        /** Quá 20 MB sau giải nén (đếm byte thật khi đọc), hoặc một phần được tìm chỗ điền quá 5 MB. */
+        /**
+         * Quá 20 MB sau giải nén (đếm byte thật khi đọc), các phần được tìm chỗ điền cộng lại quá 5 MB, hoặc quá
+         * 200.000 phần tử XML trong các phần đó.
+         */
         TOO_LARGE,
         /** Tên mục có {@code ..}, đường dẫn tuyệt đối, ổ đĩa hay ký tự điều khiển. */
         UNSAFE_ENTRY_NAME,
@@ -41,19 +53,62 @@ public class DocxTemplateException extends IllegalArgumentException {
         UNFILLABLE_PLACEHOLDER
     }
 
-    private final Reason reason;
-
-    public DocxTemplateException(Reason reason, String detail) {
-        super("Mẫu DOCX không hợp lệ (" + reason.name() + "): " + detail);
-        this.reason = reason;
+    /** Loại của {@link #detail()}. */
+    public enum DetailKind {
+        /** Không có chi tiết; {@code detail()} rỗng. */
+        NONE,
+        /** Tên mục zip (phần), ví dụ {@code word/vbaProject.bin}. */
+        ENTRY,
+        /** Đoạn cuối của loại quan hệ, ví dụ {@code attachedTemplate}, {@code image}, {@code hyperlink}, {@code package}. */
+        RELATIONSHIP,
+        /** Loại nội dung, ví dụ {@code application/vnd.ms-office.activeX+xml}. */
+        CONTENT_TYPE,
+        /** Tên trường viết hoa, ví dụ {@code MERGEFIELD}, {@code HYPERLINK}; rỗng khi trường không tên. */
+        FIELD,
+        /** Có trường lồng trong mã của trường khác; {@code detail()} là tên trường ngoài (có thể rỗng). */
+        NESTED_FIELD,
+        /** Tên cục bộ của phần tử XML bị cấm, ví dụ {@code mailMerge}, {@code AlternateContent}. */
+        ELEMENT,
+        /** Giới hạn bị vượt: {@code 2000}, {@code 20 MB}, {@code 5 MB}, {@code 200000}. */
+        LIMIT
     }
 
-    public DocxTemplateException(Reason reason, String detail, Throwable cause) {
-        this(reason, detail);
-        initCause(cause);
+    private final Reason reason;
+    private final DetailKind detailKind;
+    private final String detail;
+
+    public DocxTemplateException(Reason reason, String message) {
+        this(reason, DetailKind.NONE, "", message, null);
+    }
+
+    public DocxTemplateException(Reason reason, String message, Throwable cause) {
+        this(reason, DetailKind.NONE, "", message, cause);
+    }
+
+    public DocxTemplateException(Reason reason, DetailKind detailKind, String detail, String message) {
+        this(reason, detailKind, detail, message, null);
+    }
+
+    public DocxTemplateException(Reason reason, DetailKind detailKind, String detail, String message, Throwable cause) {
+        super("Mẫu DOCX không hợp lệ (" + reason.name() + "): " + message);
+        this.reason = Objects.requireNonNull(reason);
+        this.detailKind = Objects.requireNonNull(detailKind);
+        this.detail = detail == null ? "" : detail;
+        if (cause != null) {
+            initCause(cause);
+        }
     }
 
     public Reason reason() {
         return reason;
+    }
+
+    public DetailKind detailKind() {
+        return detailKind;
+    }
+
+    /** Chi tiết máy đọc được (không phải câu tiếng Việt); rỗng khi {@link #detailKind()} là {@code NONE}. */
+    public String detail() {
+        return detail;
     }
 }

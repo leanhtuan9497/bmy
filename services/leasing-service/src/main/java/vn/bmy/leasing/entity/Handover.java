@@ -75,6 +75,13 @@ public class Handover extends Auditable {
     @Column(name = "readings_revision", nullable = false)
     private int readingsRevision;
 
+    /**
+     * Biên bản nhận phòng bổ sung của hợp đồng nhập (kế hoạch 2e, việc 3; Q-33): ghi chú bắt buộc, không mang chỉ số
+     * đồng hồ. Chỉ biên bản chính loại nhận phòng.
+     */
+    @Column(nullable = false, updatable = false)
+    private boolean supplementary;
+
     @Version
     private Long version;
 
@@ -91,6 +98,22 @@ public class Handover extends Auditable {
         this.kind = kind;
         this.parentId = parentId;
         this.performedOn = performedOn;
+    }
+
+    /**
+     * Biên bản nhận phòng bổ sung (chính, loại nhận phòng) của hợp đồng nhập, với ghi chú {@code notes} không trống
+     * (người gọi đã kiểm; {@code handover_supplementary_note_ck} giữ lần cuối).
+     */
+    public static Handover supplementaryCheckIn(UUID contractId, LocalDate performedOn, String notes) {
+        Handover handover = new Handover(contractId, HandoverKind.CHECK_IN, null, performedOn);
+        handover.supplementary = true;
+        handover.notes = notes.strip();
+        return handover;
+    }
+
+    /** Ghi chú lúc lập (biên bản thường; trống thì không lưu). */
+    public void initialNotes(String notes) {
+        this.notes = notes == null || notes.isBlank() ? null : notes.strip();
     }
 
     /** Điền hạng mục lúc tạo, giữ thứ tự. */
@@ -161,6 +184,7 @@ public class Handover extends Auditable {
     public Instant getLockedAt() { return lockedAt; }
     public String getLockedBy() { return lockedBy; }
     public String getLockNote() { return lockNote; }
+    public boolean isSupplementary() { return supplementary; }
     public Long getVersion() { return version; }
     public List<HandoverItem> getItems() { return List.copyOf(items); }
 }

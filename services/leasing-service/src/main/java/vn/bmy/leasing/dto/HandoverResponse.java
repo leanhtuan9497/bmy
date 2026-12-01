@@ -17,8 +17,10 @@ import vn.bmy.leasing.entity.StoredFile;
 /**
  * Biên bản bàn giao kèm hạng mục, ảnh theo khu vực, chữ ký, chỉ số đồng hồ và phụ lục (phụ lục không có phụ lục nên
  * danh sách đó rỗng, và không có chỉ số: chỉ số thuộc biên bản chính). Ảnh gom theo khu vực, theo thứ tự tải lên.
+ * {@code supplementary}: biên bản nhận phòng bổ sung của hợp đồng nhập (Q-33), không có chỉ số.
  */
-public record HandoverResponse(UUID id, UUID contractId, HandoverKind kind, UUID parentId, HandoverStatus status,
+public record HandoverResponse(UUID id, UUID contractId, HandoverKind kind, boolean supplementary, UUID parentId,
+        HandoverStatus status,
         LocalDate performedOn, String notes, Instant lockedAt, String lockedBy, String lockNote, Long version,
         UUID signatureFileId, List<Item> items, List<AreaPhotos> photos, List<HandoverReadingResponse> readings,
         List<HandoverResponse> appendices) {
@@ -50,6 +52,7 @@ public record HandoverResponse(UUID id, UUID contractId, HandoverKind kind, UUID
     public static HandoverResponse of(Handover handover, List<Handover> appendices,
             Map<UUID, List<StoredFile>> photosByHandover, List<HandoverReadingResponse> readings) {
         return new HandoverResponse(handover.getId(), handover.getContractId(), handover.getKind(),
+                handover.isSupplementary(),
                 handover.getParentId(), handover.getStatus(), handover.getPerformedOn(), handover.getNotes(),
                 handover.getLockedAt(), handover.getLockedBy(), handover.getLockNote(), handover.getVersion(),
                 handover.getSignatureFileId(), handover.getItems().stream().map(Item::of).toList(),

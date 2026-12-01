@@ -1472,3 +1472,26 @@ Q-32, Q-34. **Đã làm:**
 - Giai đoạn giá sau giai đoạn đầu phải bắt đầu ở ngày đầu một tháng tiền thuê (cùng quy tắc với thêm giai đoạn giá).
 
 **Còn treo:** T chưa nối vào bộ tính (việc 3); sửa, hủy số dư, phát lại, biên bản bổ sung (việc 4); chưa chặn mốc tiền thuê đã trả nằm sau ngày kết thúc hợp đồng.
+
+## Kế hoạch 2e, việc 3: hợp đồng nhập trong chốt kỳ và quyết toán, biên bản bổ sung (2026-12-01)
+
+Q-31, Q-33, Q-12, Q-51; bản thiết kế 8.1b (thêm trước khi sửa mã các điều chốt của việc 2 và 3, ghi là mặc định của nhóm xây). **Đã làm:**
+- **T ở một chỗ:** `ReceivableRepository.rentCalculatedThrough` thành phương thức mặc định = ngày lớn hơn giữa `maxRentLineTo` (truy vấn cũ) và `openingRentPaidThrough` (mốc của số dư `ACTIVE`). Đã rà mọi nơi gọi: `PeriodInputAssembler.assemble` và `assembleAsOf`, `PeriodCloseService` (`goesToSettlement` và cột `rent_through_before` lấy từ đầu vào đã gom), `ContractService.shorten`, `SettlementInputAssembler.assemble` (con trỏ lưu trên bản tính quyết toán); không nơi nào tính T cách khác. `findRentLinesEndingAfter` chỉ đọc dòng cho gợi ý hoàn.
+- **Gợi ý hoàn:** `SettlementInput` thêm thành phần cuối `rentPaidOutsideThrough` (hàm dựng 14 tham số cũ giữ lại, truyền null; mốc sau T bị từ chối). `SettlementCalculator.refundHint`: ngày có dòng đã lưu theo giá dòng (R5 của 2d); ngày không dòng nào phủ và không sau mốc theo giá hợp đồng tại đầu tháng tiền thuê (không trước ngày bắt đầu), chia theo số ngày của tháng tiền thuê, làm tròn mỗi tháng; còn hở thì vẫn `IllegalStateException`.
+- **Biên bản nhận phòng bổ sung:** `V21__handover_supplementary.sql` (cột `supplementary`, ràng buộc `handover_supplementary_ck`, `handover_supplementary_note_ck`); `HandoverCreateRequest` thêm `notes`; nhận phòng trên hợp đồng nhập là bổ sung, ghi chú bắt buộc khi lập và sửa (400 `SUPPLEMENTARY_NOTE_REQUIRED`), chỉ số 409 `HANDOVER_SUPPLEMENTARY_NO_READINGS`, phản hồi `readings` rỗng; `HandoverResponse.supplementary`.
+- **Phán quyết của người điều phối (rà soát việc 2), mặc định của nhóm xây, chờ chủ dự án duyệt:** R2 mốc không sau ngày kết thúc (400 `RENT_PAID_THROUGH_AFTER_END`; kiểm ở `ContractImportService.requireRentPaidThrough(schedule, start, end, paidThrough)`, tĩnh, phạm vi gói, để việc 4 dùng lại với lịch hiện tại); R3 khách phải có điện thoại hoặc email (409 `CONTRACT_INCOMPLETE`, Q-52); R4 ngày đọc chỉ số mở đầu không sau ngày đọc của kỳ mở sớm nhất mà hợp đồng phải đọc (400 `OPENING_READING_AFTER_PERIOD`; truy vấn cột `BillingPeriodRepository.earliestOpenReadingDateFrom`); R5 con trỏ phí gửi lên không trước mặc định (400 `FEES_CHARGED_THROUGH_TOO_EARLY`; mặc định đọc tháng bằng `latestPeriodMonth`, không nạp thực thể kỳ); R6 `PUT /move-in-readings` trên hợp đồng nhập chỉ quản trị (403), đủ đồng hồ (400 `OPENING_READING_REQUIRED`), ngày theo R4.
+- **Đồng hồ test dời được:** `vn.bmy.leasing.config.MutableTestClock` (một Spring context mới, dùng chung cho mọi test 2e cần dời ngày; mỗi test đặt lại ngày). Không dùng lại đồng hồ cố định cũ được vì P.202 cần nhập ngày 20/09 (con trỏ phí mặc định theo tháng hiện tại) rồi nhập chỉ số ngày 25/09 (không sau hôm nay).
+- `PeriodTestData.importContract`, `openingReading`; tên khách P.202 trong test theo dữ liệu mẫu: "Phạm Quốc Bảo".
+
+**Kiểm:** viết test trước. Đỏ: lần đầu không biên dịch (`SettlementInput` thiếu thành phần mới); sau khi thêm riêng thành phần đó: `ContractImportApiTest` 8 hỏng, `HandoverApiTest` 3, `SettlementCalculatorTest` 3 lỗi, và với T tắt tạm (mốc số dư không đưa vào T) `ImportedContractBillingApiTest` 14/14 hỏng: P.202 kỳ 9 thu tiền thuê tháng 6 đến tháng 10 (30.000.000) thay vì chỉ tháng 10, gợi ý hoàn 500 (`IllegalStateException`), báo trả trước mốc vẫn có hóa đơn kỳ, rút ngắn trước mốc 200. Xanh: trọn module `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 597 test (564 + 33: `ImportedContractBillingApiTest` 14, `ContractImportApiTest` 10, `SettlementCalculatorTest` 6, `HandoverApiTest` 3), libs/events 14, libs/common 138.
+
+**Quyết định (mặc định của nhóm xây, chờ chủ dự án duyệt):**
+- Mốc "tiền thuê đã trả đến" bằng đúng ngày kết thúc giữa tháng là hợp lệ (tháng tiền thuê cuối dừng ở ngày kết thúc).
+- Giá cho ngày đã trả ngoài hệ thống là giá hợp đồng tại đầu tháng tiền thuê (không trước ngày bắt đầu), làm tròn mỗi tháng tiền thuê.
+- Ghi chú lúc lập dùng trường `notes` (cùng tên với thân sửa), không phải `note`; biên bản thường cũng lưu được ghi chú lúc lập.
+- Biên bản bổ sung trả `readings` rỗng (không hiện chỉ số mở đầu như chỉ số của biên bản); phụ lục của biên bản bổ sung không mang cờ bổ sung.
+- `SUPPLEMENTARY_NOTE_REQUIRED` kiểm trước `HANDOVER_EXISTS`.
+
+**Khác kế hoạch:** đề bài nói trường `note`; dùng `notes` như thân sửa đã có. Test đua nhập với kích hoạt (phán quyết của người điều phối): không dựng được ca mà Q-25 đổi kết quả khi đua (hợp đồng vừa nhập hay vừa kích hoạt đều có ngày kết thúc không trước hôm nay, nên không bên nào là "đã hết hạn chưa xử lý"); test kiểm cả hai được, không khóa chéo, hai dòng lịch.
+
+**Còn treo:** hai trường hợp biên của con trỏ phí mặc định (kỳ mở đã cũ; kỳ đầu mở tay cho tháng hiện tại) ghi ở `leasing-service.md`; sửa, hủy số dư và phát lại (việc 4).

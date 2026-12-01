@@ -38,6 +38,7 @@ import vn.bmy.leasing.entity.Meter;
 import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.ReadingKind;
 import vn.bmy.leasing.exception.Constraints;
+import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.MeterReadingRepository;
 import vn.bmy.leasing.repository.MeterRepository;
@@ -63,11 +64,16 @@ public class MeterService {
     private final FileService files;
     private final ReadingService periodReadings;
     private final RecalculationService recalculation;
+    private final BillingPeriodRepository periods;
     private final Clock clock;
+
+    private static final java.time.format.DateTimeFormatter DATE =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public MeterService(MeterRepository meters, MeterReadingRepository readings, ContractRepository contracts,
             UnitCopyRepository units, FileService files, ReadingService periodReadings,
-            RecalculationService recalculation, Clock clock) {
+            RecalculationService recalculation, BillingPeriodRepository periods, Clock clock) {
+        this.periods = periods;
         this.meters = meters;
         this.readings = readings;
         this.contracts = contracts;
@@ -161,7 +167,10 @@ public class MeterService {
      * phủ kỳ đó của một đồng hồ <b>đổi mốc</b> (thêm, sửa, bỏ) đã phát hành thì chỉ quản trị (nhân viên: 403
      * {@code FORBIDDEN}). Ghi xong: lượng dùng của các lần đọc kỳ được tính lại (kể cả kỳ đã chốt; bỏ mốc làm lượng
      * dùng của một lần đọc ở kỳ đã chốt thành null: 409 {@code MOVE_IN_READING_IN_USE}, không đổi gì) và bản tính phủ
-     * kỳ đầu của các đồng hồ đổi mốc được tự tính lại (Q-30).
+     * kỳ đầu của các đồng hồ đổi mốc được tự tính lại (Q-30). Hợp đồng nhập (phán quyết R6 của kế hoạch 2e): chỉ
+     * quản trị (nhân viên: 403 {@code FORBIDDEN}), bộ mới phải đủ mọi đồng hồ đang dùng (400
+     * {@code OPENING_READING_REQUIRED}) và ngày đọc theo {@link #requireOpeningReadingDates} (400
+     * {@code OPENING_READING_AFTER_PERIOD}).
      */
     @Transactional
     public MoveInReadingsResponse replaceMoveIn(UUID contractId, MoveInReadingsRequest request) {
@@ -198,6 +207,11 @@ public class MeterService {
         if (contract.getStatus() != ContractStatus.ACTIVE && contract.getStatus() != ContractStatus.NOTICE_GIVEN) {
             throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
                     "Chỉ nhập chỉ số nhận phòng cho hợp đồng đang có hiệu lực hoặc đã báo trả phòng");
+        }
+        // Phán quyết R6 của 2e: lần đọc nhận phòng của hợp đồng nhập là chỉ số mở đầu (trạng thái mở đầu, Q-39).
+        if (contract.isImported() && !RecalculationService.currentUserIsAdmin()) {
+            throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
+                    "Chỉ số mở đầu của hợp đồng nhập: chỉ quản trị sửa được");
         }
         // Khóa cơ sở và các bản tính trước khi đọc thêm gì (thứ tự khóa của mọi đường tính lại). Quy tắc phát hành xét
         // ở dưới, khi đã biết đồng hồ nào đổi mốc (lần gọi thứ hai không lấy khóa mới: cùng khóa, cùng thứ tự).
@@ -279,9 +293,12 @@ public class MeterService {
      * {@code VALIDATION_FAILED}); đồng hồ phải có (404 {@code METER_NOT_FOUND}), thuộc phòng {@code unitId} và đang dùng
      * (400 {@code METER_NOT_IN_UNIT}); ngày đọc từ 7 ngày trước {@code startDate} đến hôm nay (400
      * {@code VALIDATION_FAILED}); mọi đồng hồ đang dùng của phòng phải có lần đọc (400 {@code OPENING_READING_REQUIRED},
-     * nêu tên đồng hồ thiếu). Phòng không có đồng hồ: danh sách rỗng là đủ. Ghi bằng {@link #recordOpeningReadings}.
+     * nêu tên đồng hồ thiếu); ngày đọc không sau ngày đọc của kỳ đang mở sớm nhất mà hợp đồng phải đọc (400
+     * {@code OPENING_READING_AFTER_PERIOD}, {@link #requireOpeningReadingDates}). Phòng không có đồng hồ: danh sách rỗng
+     * là đủ. Ghi bằng {@link #recordOpeningReadings}. Gọi dưới khóa cơ sở.
      */
-    public void validateOpeningReadings(UUID unitId, LocalDate startDate, List<MoveInReadingsRequest.Item> items) {
+    public void validateOpeningReadings(UUID unitId, UUID propertyId, LocalDate startDate,
+            List<MoveInReadingsRequest.Item> items) {
         LocalDate earliest = startDate.minusDays(MOVE_IN_DAYS_BEFORE_START);
         LocalDate today = LocalDate.now(clock);
         Set<UUID> seen = new HashSet<>();
@@ -295,6 +312,7 @@ public class MeterService {
                         + MOVE_IN_DAYS_BEFORE_START + " ngày trước ngày bắt đầu hợp đồng đến hôm nay");
             }
         }
+        requireOpeningReadingDates(propertyId, startDate, items);
         Map<UUID, Meter> found = new HashMap<>();
         meters.findAllById(seen).forEach(m -> found.put(m.getId(), m));
         for (UUID meterId : seen) {
@@ -307,13 +325,41 @@ public class MeterService {
                         "Đồng hồ không thuộc phòng của hợp đồng, hoặc đã ngừng dùng");
             }
         }
+        requireAllActiveMeters(unitId, seen);
+    }
+
+    /** Mọi đồng hồ đang dùng của phòng có trong {@code meterIds}; thiếu: 400 {@code OPENING_READING_REQUIRED}. */
+    private void requireAllActiveMeters(UUID unitId, Set<UUID> meterIds) {
         for (Meter meter : activeMetersOf(unitId)) {
-            if (!seen.contains(meter.getId())) {
+            if (!meterIds.contains(meter.getId())) {
                 throw new DomainException(HttpStatus.BAD_REQUEST, "OPENING_READING_REQUIRED",
                         "Thiếu chỉ số mở đầu của đồng hồ " + meter.getLabel() + " (" + meter.getType()
                                 + "). Phòng có đồng hồ thì phải nhập chỉ số của lần đọc gần nhất kèm ngày đọc.");
             }
         }
+    }
+
+    /**
+     * Phán quyết R4 của 2e (mặc định của nhóm xây, chờ chủ dự án duyệt): ngày đọc của chỉ số mở đầu không sau ngày đọc
+     * của kỳ {@code OPEN} sớm nhất của cơ sở mà hợp đồng bắt đầu từ {@code startDate} phải đọc (ngày bắt đầu không sau
+     * ngày đọc của kỳ). Đọc sau đó thì chỉ số thật của kỳ sẽ nhỏ hơn mốc và kỳ không chốt đúng được: 400
+     * {@code OPENING_READING_AFTER_PERIOD}, nêu ngày đọc của kỳ. Sau ngày đọc của kỳ đã chốt thì được.
+     */
+    private void requireOpeningReadingDates(UUID propertyId, LocalDate startDate,
+            List<MoveInReadingsRequest.Item> items) {
+        if (items.isEmpty()) {
+            return;
+        }
+        periods.earliestOpenReadingDateFrom(propertyId, startDate).ifPresent(deadline -> {
+            for (MoveInReadingsRequest.Item item : items) {
+                if (item.readingDate().isAfter(deadline)) {
+                    throw new DomainException(HttpStatus.BAD_REQUEST, "OPENING_READING_AFTER_PERIOD",
+                            "Chỉ số mở đầu phải đọc không sau ngày đọc của kỳ đang mở ("
+                                    + DATE.format(deadline) + "): nhập chỉ số của lần đọc gần nhất trước ngày đó, chỉ"
+                                    + " số ngày đọc của kỳ nhập ở màn kỳ.");
+                }
+            }
+        });
     }
 
     /**
@@ -402,6 +448,12 @@ public class MeterService {
                     || !stored.getReadingDate().equals(item.readingDate())) {
                 throw notInUnit();
             }
+        }
+        if (contract.isImported()) {
+            // Phán quyết R6 của 2e: chỉ số mở đầu vẫn phải đủ mọi đồng hồ đang dùng, ngày đọc theo R4 (dưới khóa cơ sở).
+            requireAllActiveMeters(contract.getUnitId(), active.keySet());
+            requireOpeningReadingDates(contract.getPropertyId(), contract.getStartDate(),
+                    new ArrayList<>(active.values()));
         }
         return active;
     }

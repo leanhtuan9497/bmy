@@ -320,6 +320,32 @@ public final class PeriodTestData {
                 periodReceivableOf(contract, p11));
     }
 
+    /**
+     * Nhập một hợp đồng đang chạy qua API (kế hoạch 2e; quản trị): giá {@code rentVnd} từ {@code start}, cọc bằng giá,
+     * nợ 0, tiền thuê đã trả đến {@code paidThrough}. {@code scheduleJson}, {@code readingsJson} (mảng
+     * {@code openingReadings}), {@code feesThrough} ({@code yyyy-MM}) và {@code end} có thể null.
+     */
+    public UUID importContract(UUID unitId, UUID tenantId, String start, String end, long rentVnd, String paidThrough,
+            String scheduleJson, String readingsJson, String feesThrough) throws Exception {
+        String body = "{\"unitId\":\"" + unitId + "\",\"tenantId\":\"" + tenantId + "\",\"startDate\":\"" + start
+                + "\"" + (end == null ? "" : ",\"endDate\":\"" + end + "\"")
+                + ",\"rentPeriods\":[{\"effectiveFrom\":\"" + start + "\",\"rentVnd\":" + rentVnd + "}]"
+                + ",\"openingBalance\":{\"depositHeldVnd\":" + rentVnd + ",\"openingDebtVnd\":0,\"rentPaidThrough\":\""
+                + paidThrough + "\"}"
+                + (scheduleJson == null ? "" : ",\"schedule\":" + scheduleJson)
+                + (readingsJson == null ? "" : ",\"openingReadings\":" + readingsJson)
+                + (feesThrough == null ? "" : ",\"feesChargedThrough\":\"" + feesThrough + "\"") + "}";
+        String json = mvc.perform(post("/v1/contracts/import").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(json, "$.id"));
+    }
+
+    /** Một phần tử của {@code openingReadings} dạng JSON. */
+    public static String openingReading(UUID meterId, long value, String date) {
+        return "{\"meterId\":\"" + meterId + "\",\"value\":" + value + ",\"readingDate\":\"" + date + "\"}";
+    }
+
     /** Hàm nhận một tham số và được ném ngoại lệ (bước dựng dữ liệu gọi MockMvc). */
     @FunctionalInterface
     public interface ThrowingConsumer<T> {

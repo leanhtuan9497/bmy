@@ -44,7 +44,8 @@ import vn.bmy.leasing.service.SettlementInput.PaidRent;
  * Q-24, Q-29; phán quyết R5, R6). Chạy trong giao dịch của người gọi, không ghi gì, không lấy khóa.
  *
  * <ul>
- *   <li>Ba con trỏ: T ({@code period_to} lớn nhất của dòng {@code RENT}), con trỏ phí ({@code contract_billing_state}),
+ *   <li>Ba con trỏ: T ({@link ReceivableRepository#rentCalculatedThrough}: dòng {@code RENT} xa nhất hoặc mốc đã trả
+ *       của số dư mở đầu), con trỏ phí ({@code contract_billing_state}),
  *       kỳ của bản tính {@code PERIOD} mới nhất. Chốt và xem trước dùng con trỏ hiện tại ({@link #assemble}); tính lại
  *       quyết toán dùng con trỏ đã lưu trên bản tính lúc chốt ({@link #reassemble}), vì sau khi chốt T đã gồm dòng tiền
  *       thuê của chính quyết toán và con trỏ phí đã sang tháng chứa ngày ra.</li>
@@ -56,7 +57,8 @@ import vn.bmy.leasing.service.SettlementInput.PaidRent;
  *   <li>Phí tháng, số người, giá thuê: như hóa đơn kỳ. Khoản phát sinh chưa lên hóa đơn: của mọi kỳ (mở hay đã chốt) sau
  *       kỳ của bản tính kỳ mới nhất; khi tính lại: đúng các khoản quyết toán đã thu lúc chốt. Dòng nhập tay theo
  *       {@code position}.</li>
- *   <li>Dòng tiền thuê đã lưu có ngày cuối sau ngày ra, với giá trên dòng: cho gợi ý hoàn.</li>
+ *   <li>Dòng tiền thuê đã lưu có ngày cuối sau ngày ra, với giá trên dòng, và mốc tiền thuê đã trả ngoài hệ thống
+ *       của số dư mở đầu đang hiệu lực (hợp đồng nhập): cho gợi ý hoàn.</li>
  * </ul>
  *
  * <p>Dữ liệu không tính được thì không ném lỗi mà trả {@link Problem} (phán quyết R6; xem trước thành điều kiện chặn,
@@ -182,7 +184,8 @@ public class SettlementInputAssembler {
                 .map(ReceivableLine::toValue).map(SettlementInputAssembler::paidRent).toList();
         SettlementInput input = new SettlementInput(settlementDate, contract.getSchedule(), contract.getStartDate(),
                 contract.getEndDate(), moveOut, pointers.rentThrough(), pointers.feesThrough(), contract::rentAt,
-                1 + contract.getOccupants().size(), utilities, fees.monthlyCharges(), oneOffValues, manual, paidRent);
+                1 + contract.getOccupants().size(), utilities, fees.monthlyCharges(), oneOffValues, manual, paidRent,
+                receivables.openingRentPaidThrough(contractId).orElse(null));
         return new Assembly(input, List.of(), pointers, oneOffIds);
     }
 

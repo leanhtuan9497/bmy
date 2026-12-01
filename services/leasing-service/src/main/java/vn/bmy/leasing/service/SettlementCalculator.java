@@ -26,7 +26,8 @@ import vn.bmy.leasing.service.SettlementResult.RefundHint;
  *       dòng, chia theo số ngày của tháng tiền thuê khi không trọn. X sau ngày kết thúc vẫn tính đến X (Q-26). T ≥ X:
  *       không dòng nào.</li>
  *   <li>Gợi ý hoàn (Q-24, phán quyết R5): T > X thì số ngày X + 1…T và tổng theo từng dòng tiền thuê đã lưu của giá
- *       trên dòng × số ngày chưa ở của dòng ÷ số ngày của tháng tiền thuê, làm tròn từng dòng; không thành dòng.</li>
+ *       trên dòng × số ngày chưa ở của dòng ÷ số ngày của tháng tiền thuê, làm tròn từng dòng; ngày đã trả ngoài hệ
+ *       thống của hợp đồng nhập theo giá hợp đồng, làm tròn mỗi tháng tiền thuê; không thành dòng.</li>
  *   <li>Điện nước (Q-16): mỗi {@link MeterUsage} một nhóm dòng, bậc thang riêng; đoạn cuối ({@code periodMonth} null)
  *       ghi nhãn "… đến ngày trả dd/MM/yyyy". Mỗi đồng hồ các đoạn phải nối nhau (phán quyết R5).</li>
  *   <li>Phí tháng: từ sau con trỏ phí đến tháng chứa X, chia ngày theo phần tháng trong [ngày bắt đầu, X]; đơn giá
@@ -92,7 +93,11 @@ public final class SettlementCalculator {
     /**
      * Q-24, phán quyết R5: ngày X + 1…T đã tính tiền mà không ở, định giá theo chính các dòng tiền thuê đã lưu: mỗi
      * dòng phần sau X là {@code prorate(giá trên dòng, số ngày sau X, số ngày của tháng tiền thuê)}, làm tròn một lần
-     * mỗi dòng. Các dòng phải phủ đúng X + 1…T, không thì {@link IllegalStateException} (bên gom thiếu dòng).
+     * mỗi dòng. Hợp đồng nhập (kế hoạch 2e, việc 3; Q-31): các ngày sau X đến mốc tiền thuê đã trả ngoài hệ thống
+     * ({@link SettlementInput#rentPaidOutsideThrough()}) mà không dòng đã lưu nào phủ được định giá theo giá hợp đồng
+     * tại đầu tháng tiền thuê chứa chúng (không trước ngày bắt đầu), chia theo số ngày của tháng tiền thuê, làm tròn
+     * một lần mỗi tháng tiền thuê. Dòng đã lưu và phần trả ngoài hệ thống cộng lại phải phủ đúng X + 1…T, không thì
+     * {@link IllegalStateException} (bên gom thiếu dòng: một chỗ hở thật).
      */
     private static RefundHint refundHint(SettlementInput in, RentCalendar calendar) {
         LocalDate paidThrough = in.rentCalculatedThrough();
@@ -102,21 +107,52 @@ public final class SettlementCalculator {
         }
         int unusedDays = 0;
         long suggested = 0;
+        List<PaidRent> stored = new ArrayList<>();
         for (PaidRent line : in.paidRent()) {
             if (!line.to().isAfter(moveOut)) {
                 continue;
             }
+            stored.add(line);
             LocalDate from = line.from().isAfter(moveOut) ? line.from() : moveOut.plusDays(1);
             RentMonth month = calendar.monthContaining(from);
             int days = Proration.daysInclusive(from, line.to());
             suggested = Math.addExact(suggested, Proration.prorate(line.monthlyRentVnd(), days, month.days()));
             unusedDays += days;
         }
+        LocalDate outside = in.rentPaidOutsideThrough();
+        if (outside != null && outside.isAfter(moveOut)) {
+            for (RentMonth month = calendar.monthContaining(moveOut.plusDays(1)); !month.from().isAfter(outside);
+                    month = calendar.next(month)) {
+                LocalDate from = month.from().isAfter(moveOut) ? month.from() : moveOut.plusDays(1);
+                LocalDate to = month.to().isBefore(outside) ? month.to() : outside;
+                int days = Proration.daysInclusive(from, to) - coveredDays(stored, from, to);
+                if (days <= 0) {
+                    continue;
+                }
+                LocalDate priceDate = month.from().isBefore(in.startDate()) ? in.startDate() : month.from();
+                suggested = Math.addExact(suggested,
+                        Proration.prorate(in.rentAt().applyAsLong(priceDate), days, month.days()));
+                unusedDays += days;
+            }
+        }
         if (unusedDays != Proration.daysInclusive(moveOut.plusDays(1), paidThrough)) {
             throw new IllegalStateException("Các dòng tiền thuê đã lưu không phủ đúng " + moveOut.plusDays(1) + " – "
                     + paidThrough + " (" + unusedDays + " ngày)");
         }
         return new RefundHint(paidThrough, unusedDays, suggested);
+    }
+
+    /** Số ngày trong [{@code from}, {@code to}] mà các dòng đã lưu {@code lines} phủ. */
+    private static int coveredDays(List<PaidRent> lines, LocalDate from, LocalDate to) {
+        int days = 0;
+        for (PaidRent line : lines) {
+            LocalDate a = line.from().isAfter(from) ? line.from() : from;
+            LocalDate b = line.to().isBefore(to) ? line.to() : to;
+            if (!b.isBefore(a)) {
+                days += Proration.daysInclusive(a, b);
+            }
+        }
+        return days;
     }
 
     /**

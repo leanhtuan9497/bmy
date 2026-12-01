@@ -440,4 +440,86 @@ class HandoverApiTest extends IntegrationTestBase {
         mvc.perform(post("/v1/contracts/" + contractId + "/handovers").with(TestJwt.withRoles("ADMIN"))
                 .contentType(APPLICATION_JSON).content("{\"kind\":\"CHECK_IN\"}")).andExpect(status().isCreated());
     }
+
+    // ---- Biên bản nhận phòng bổ sung của hợp đồng nhập (kế hoạch 2e, việc 3; Q-33) ----
+
+    /** Hợp đồng nhập trên phòng P.202 (bắt đầu 01/06/2026, trả đến 30/11), đồng hồ điện chỉ số mở đầu 3.906. */
+    private record Imported(UUID contractId, UUID meterId) {
+    }
+
+    private Imported imported() throws Exception {
+        UUID property = data.property("Tòa nhập", true);
+        UUID unit = data.unit(property, "P.202");
+        putUnitItems(unit, ITEMS_OF_UNIT);
+        UUID meter = data.meter(unit, "ELECTRICITY");
+        UUID tenant = data.tenant("Phạm Quốc Bảo", "0903000202");
+        UUID contract = data.importContract(unit, tenant, "2026-06-01", "2027-05-31", 6_000_000, "2026-11-30", null,
+                "[" + PeriodTestData.openingReading(meter, 3906, "2026-11-25") + "]", null);
+        return new Imported(contract, meter);
+    }
+
+    private ResultActions createWithNotes(UUID contract, String performedOn, String notes) throws Exception {
+        String body = "{\"kind\":\"CHECK_IN\",\"performedOn\":\"" + performedOn + "\""
+                + (notes == null ? "" : ",\"notes\":\"" + notes + "\"") + "}";
+        return mvc.perform(post("/v1/contracts/" + contract + "/handovers").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content(body));
+    }
+
+    @Test void supplementaryCheckInIsMarkedAndNeedsNote() throws Exception {
+        Imported imported = imported();
+        expectBadRequest(createWithNotes(imported.contractId(), "2026-12-02", null), "SUPPLEMENTARY_NOTE_REQUIRED");
+        expectBadRequest(createWithNotes(imported.contractId(), "2026-12-02", "  "), "SUPPLEMENTARY_NOTE_REQUIRED");
+        expectBadRequest(createWithNotes(imported.contractId(), "2026-12-05", "Lập bổ sung"), "VALIDATION_FAILED");
+        assertThat(data.count("select count(*) from handover")).isZero();
+
+        String json = createWithNotes(imported.contractId(), "2026-12-02", "Lập bổ sung sau khi nhập hợp đồng")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kind").value("CHECK_IN"))
+                .andExpect(jsonPath("$.supplementary").value(true))
+                .andExpect(jsonPath("$.performedOn").value("2026-12-02"))
+                .andExpect(jsonPath("$.notes").value("Lập bổ sung sau khi nhập hợp đồng"))
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.readings").isEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(json, "$.id");
+
+        // Sửa bỏ ghi chú: 400, không ghi; giữ ghi chú thì sửa, khóa như biên bản thường.
+        expectBadRequest(mvc.perform(put("/v1/handovers/" + id).with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"performedOn\":\"2026-12-02\",\"notes\":\" \",\"items\":[],"
+                        + "\"version\":0}")), "SUPPLEMENTARY_NOTE_REQUIRED");
+        assertThat(handoverVersion(id)).isZero();
+        edit(id, "[" + item("Phòng ngủ", "Giường đôi", 1, "Cũ") + "]", 0).andExpect(status().isOk())
+           .andExpect(jsonPath("$.supplementary").value(true));
+        lock(id, "Khách không ký", handoverVersion(id)).andExpect(status().isOk())
+           .andExpect(jsonPath("$.status").value("LOCKED"));
+        appendix(id).andExpect(status().isCreated()).andExpect(jsonPath("$.supplementary").value(false));
+    }
+
+    @Test void supplementaryCheckInRejectsReadings() throws Exception {
+        Imported imported = imported();
+        String id = JsonPath.read(createWithNotes(imported.contractId(), "2026-12-02", "Lập bổ sung")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+
+        expectConflict(mvc.perform(put("/v1/handovers/" + id + "/readings").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"readings\":[{\"meterId\":\"" + imported.meterId() + "\",\"value\":4000}],\"version\":0}")),
+                "HANDOVER_SUPPLEMENTARY_NO_READINGS");
+        assertThat(handoverVersion(id)).isZero();
+        // Chỉ số mở đầu (lần đọc nhận phòng) giữ nguyên, vẫn không gắn biên bản nào.
+        assertThat(jdbc.queryForMap("select value, handover_id from meter_reading where contract_id = ? and kind ="
+                + " 'MOVE_IN'", imported.contractId())).containsEntry("value", 3906L).containsEntry("handover_id", null);
+    }
+
+    @Test void regularContractCheckInIsNotSupplementary() throws Exception {
+        create(contractId, "CHECK_IN", "2026-12-01")
+           .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.supplementary").value(false))
+           .andExpect(jsonPath("$.notes").doesNotExist());
+        // Ghi chú lúc lập của hợp đồng thường được giữ, không bắt buộc.
+        jdbc.update("delete from handover");
+        createWithNotes(contractId, "2026-12-01", "Khách nhận phòng buổi tối")
+           .andExpect(status().isCreated())
+           .andExpect(jsonPath("$.supplementary").value(false))
+           .andExpect(jsonPath("$.notes").value("Khách nhận phòng buổi tối"));
+    }
 }

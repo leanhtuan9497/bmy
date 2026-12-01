@@ -52,7 +52,8 @@ import vn.bmy.leasing.service.PeriodInput.OneOff;
  * gọi, không ghi gì.
  *
  * <ul>
- *   <li>T: {@code period_to} lớn nhất của dòng {@code RENT} (cả khi tính lại, phán quyết R6); con trỏ phí:
+ *   <li>T: {@link ReceivableRepository#rentCalculatedThrough} ({@code period_to} lớn nhất của dòng {@code RENT}, hoặc
+ *       mốc "tiền thuê đã trả đến" của số dư mở đầu nếu xa hơn; cả khi tính lại, phán quyết R6); con trỏ phí:
  *       {@code contract_billing_state} (tính lại: {@code fees_through_before} của bản tính).</li>
  *   <li>Điện nước và khoản phát sinh chưa lên hóa đơn (Q-16, Q-21, Q-25): của các kỳ sau kỳ của bản tính
  *       {@code PERIOD} mới nhất của hợp đồng (chưa có thì mọi kỳ) đến hết kỳ đang tính.</li>

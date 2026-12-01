@@ -67,6 +67,8 @@ public class HandoverService {
     static final String HANDOVER_LOCK_NOTE_REQUIRED = "HANDOVER_LOCK_NOTE_REQUIRED";
 
     static final String HANDOVER_INCOMPLETE = "HANDOVER_INCOMPLETE";
+    static final String SUPPLEMENTARY_NOTE_REQUIRED = "SUPPLEMENTARY_NOTE_REQUIRED";
+    static final String HANDOVER_SUPPLEMENTARY_NO_READINGS = "HANDOVER_SUPPLEMENTARY_NO_READINGS";
 
     private final HandoverRepository handovers;
     private final ContractRepository contracts;
@@ -88,7 +90,9 @@ public class HandoverService {
     /**
      * Lập biên bản chính. Hạng mục: nhận phòng chép từ bản sao đồ đạc của phòng (không có bản sao thì rỗng); trả phòng
      * chép từ biên bản nhận phòng đã khóa của hợp đồng nếu có, không thì từ bản sao đồ đạc. Đã có biên bản chính cùng
-     * loại: 409 {@code HANDOVER_EXISTS} (cả khi hai yêu cầu đua nhau: ràng buộc {@code handover_main_uq}).
+     * loại: 409 {@code HANDOVER_EXISTS} (cả khi hai yêu cầu đua nhau: ràng buộc {@code handover_main_uq}). Nhận phòng
+     * trên hợp đồng nhập là biên bản bổ sung (kế hoạch 2e, việc 3; Q-33): ghi chú bắt buộc (400
+     * {@code SUPPLEMENTARY_NOTE_REQUIRED}, kiểm trước {@code HANDOVER_EXISTS}), không nhận chỉ số.
      */
     @Transactional
     public HandoverResponse create(UUID contractId, HandoverCreateRequest request) {
@@ -96,10 +100,20 @@ public class HandoverService {
                 HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
         requireStatusFor(contract, request.kind());
         LocalDate performedOn = performedOn(request.performedOn());
+        boolean supplementary = contract.isImported() && request.kind() == HandoverKind.CHECK_IN;
+        if (supplementary) {
+            requireSupplementaryNote(request.notes());
+        }
         if (handovers.existsByContractIdAndKindAndParentIdIsNull(contractId, request.kind())) {
             throw exists();
         }
-        Handover handover = new Handover(contractId, request.kind(), null, performedOn);
+        Handover handover;
+        if (supplementary) {
+            handover = Handover.supplementaryCheckIn(contractId, performedOn, request.notes());
+        } else {
+            handover = new Handover(contractId, request.kind(), null, performedOn);
+            handover.initialNotes(request.notes());
+        }
         handover.addItems(initialItems(contract, request.kind()));
         try {
             handovers.saveAndFlush(handover);
@@ -123,6 +137,9 @@ public class HandoverService {
         requireVersion(handover, request.version());
         requireDraft(handover);
         LocalDate performedOn = performedOn(request.performedOn());
+        if (handover.isSupplementary()) {
+            requireSupplementaryNote(request.notes());
+        }
         List<HandoverItem.Value> values = request.items().stream().map(HandoverItemRequest::toValue).toList();
         if (handover.apply(performedOn, request.notes(), values)) {
             handovers.flush();
@@ -193,6 +210,11 @@ public class HandoverService {
         if (handover.getParentId() != null) {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
                     "Chỉ số đồng hồ ghi trên biên bản chính, không ghi trên phụ lục");
+        }
+        if (handover.isSupplementary()) {
+            throw new DomainException(HttpStatus.CONFLICT, HANDOVER_SUPPLEMENTARY_NO_READINGS,
+                    "Biên bản nhận phòng bổ sung không ghi chỉ số: chỉ số mở đầu của hợp đồng nhập là mốc tính tiền,"
+                            + " sửa ở số dư mở đầu");
         }
         if (handover.getKind() == HandoverKind.CHECK_IN) {
             if (request.readings().stream().anyMatch(r -> r.replaced() != null || r.oldFinalValue() != null
@@ -358,6 +380,14 @@ public class HandoverService {
         }
     }
 
+    /** Biên bản bổ sung (Q-33): ghi chú không trống, không thì 400 {@code SUPPLEMENTARY_NOTE_REQUIRED}. */
+    private static void requireSupplementaryNote(String notes) {
+        if (notes == null || notes.isBlank()) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, SUPPLEMENTARY_NOTE_REQUIRED,
+                    "Biên bản nhận phòng bổ sung của hợp đồng nhập phải có ghi chú (vì sao lập sau, tình trạng lúc lập)");
+        }
+    }
+
     /** Ngày lập: bỏ trống là hôm nay; sau hôm nay: 400 {@code VALIDATION_FAILED}. */
     private LocalDate performedOn(LocalDate requested) {
         LocalDate today = LocalDate.now(clock);
@@ -383,8 +413,9 @@ public class HandoverService {
         List<UUID> ids = new ArrayList<>();
         ids.add(handover.getId());
         appendices.forEach(a -> ids.add(a.getId()));
-        List<HandoverReadingResponse> readings = handover.getParentId() != null ? List.of()
-                : meters.readingsOfHandover(handover.getContractId(), handover.getKind());
+        // Biên bản bổ sung không mang chỉ số: lần đọc nhận phòng của hợp đồng nhập là chỉ số mở đầu, không thuộc nó.
+        List<HandoverReadingResponse> readings = handover.getParentId() != null || handover.isSupplementary()
+                ? List.of() : meters.readingsOfHandover(handover.getContractId(), handover.getKind());
         return HandoverResponse.of(handover, appendices, files.attachedPhotosOfHandovers(ids), readings);
     }
 

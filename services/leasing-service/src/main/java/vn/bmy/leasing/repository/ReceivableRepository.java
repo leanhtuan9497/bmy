@@ -44,9 +44,32 @@ public interface ReceivableRepository extends JpaRepository<Receivable, UUID> {
     /** Bản tính loại {@code kind} không có kỳ (hóa đơn đầu, quyết toán) của hợp đồng; tối đa một (Q-06). */
     Optional<Receivable> findByContractIdAndKindAndPeriodIdIsNull(UUID contractId, ReceivableKind kind);
 
-    /** T của hợp đồng: ngày cuối cùng đã tính tiền thuê ({@code period_to} lớn nhất của dòng {@code RENT}); null nếu chưa có. */
+    /**
+     * T của hợp đồng (Q-12, Q-31): ngày cuối cùng tiền thuê đã được thu, là ngày lớn hơn giữa {@code period_to} lớn
+     * nhất của dòng {@code RENT} và mốc "tiền thuê đã trả đến" của số dư mở đầu đang hiệu lực (hợp đồng nhập, kế hoạch
+     * 2e việc 3); null nếu chưa có cả hai. Nơi duy nhất tính T: chốt kỳ, tính lại, rút ngắn, quyết toán đều gọi hàm này.
+     */
+    default LocalDate rentCalculatedThrough(UUID contractId) {
+        LocalDate lines = maxRentLineTo(contractId);
+        LocalDate opening = openingRentPaidThrough(contractId).orElse(null);
+        if (lines == null) {
+            return opening;
+        }
+        return opening != null && opening.isAfter(lines) ? opening : lines;
+    }
+
+    /** {@code period_to} lớn nhất của dòng {@code RENT} của hợp đồng; null nếu chưa có. Dùng qua {@link #rentCalculatedThrough}. */
     @Query("select max(l.periodTo) from ReceivableLine l where l.contractId = :contractId and l.type = 'RENT'")
-    LocalDate rentCalculatedThrough(@Param("contractId") UUID contractId);
+    LocalDate maxRentLineTo(@Param("contractId") UUID contractId);
+
+    /**
+     * Mốc "tiền thuê đã trả đến" của số dư mở đầu {@code ACTIVE} của hợp đồng (tiền thuê đã trả ngoài hệ thống, Q-31);
+     * rỗng nếu hợp đồng không phải hợp đồng nhập hoặc số dư đã hủy.
+     */
+    @Query("""
+            select o.rentPaidThrough from OpeningBalance o
+            where o.contractId = :contractId and o.status = vn.bmy.leasing.entity.OpeningBalanceStatus.ACTIVE""")
+    Optional<LocalDate> openingRentPaidThrough(@Param("contractId") UUID contractId);
 
     /**
      * Kỳ (dạng {@code 2026-11}) của bản tính {@code PERIOD} mới nhất của hợp đồng; null nếu chưa có. Điện nước và khoản

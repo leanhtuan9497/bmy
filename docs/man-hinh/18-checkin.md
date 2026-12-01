@@ -61,6 +61,11 @@ Ghi lại tình trạng phòng lúc giao cho khách: đồ đạc và ảnh theo
   - Chỉ số đầu: `PUT /v1/handovers/{id}/readings` ghi **lần đọc nhận phòng của hợp đồng** với ngày đọc là ngày lập biên bản, đúng đường và quy tắc của `PUT /v1/contracts/{id}/move-in-readings` (hợp đồng phải `ACTIVE` hoặc `NOTICE_GIVEN`, nên nhập muộn sau khi khách đã báo trả vẫn được; ngày đọc từ 7 ngày trước ngày bắt đầu hợp đồng; sửa chỉ số làm tính lại điện nước kỳ đầu, và nếu hóa đơn kỳ đó đã phát hành thì chỉ quản trị sửa được). Biên bản nhận phòng không đòi chỉ số khi khóa. Ảnh đồng hồ xin qua `POST /v1/meter-readings/{id}/photo` với `id` của lần đọc trong biên bản.
   - Đã khóa: không thêm, không xóa ảnh hay chữ ký (kể cả quản trị); bổ sung bằng phụ lục.
 - Vật giao khách (chìa khóa, thẻ từ, điều khiển): chưa có ở API.
+- **Biên bản nhận phòng bổ sung của hợp đồng nhập** (kế hoạch 2e, việc 3; Q-33; chi tiết là mặc định của nhóm xây, chờ chủ dự án duyệt): hợp đồng nhập từ trước khi có hệ thống không bắt buộc có biên bản nhận phòng; lập sau thì biên bản là "bổ sung" (`supplementary = true` trong phản hồi). Màn nên hiện nhãn "Bổ sung" ở đầu biên bản.
+  - Ngày lập là ngày lập thật (không sau hôm nay), không phải ngày khách vào ở.
+  - Ghi chú bắt buộc khi lập và khi sửa (vì sao lập sau, tình trạng lúc lập): thiếu thì 400 `SUPPLEMENTARY_NOTE_REQUIRED`. Thân lập biên bản nhận thêm `notes`.
+  - Không có khối chỉ số: gửi chỉ số bị 409 `HANDOVER_SUPPLEMENTARY_NO_READINGS`, phản hồi có `readings` rỗng. Chỉ số mở đầu nhập lúc nhập hợp đồng là mốc tính tiền (sửa ở màn Nhập hợp đồng, chỉ quản trị). Màn ẩn khối chỉ số và có thể hiện chỉ số mở đầu chỉ để xem, lấy từ `GET /v1/contracts/{id}/move-in-readings`.
+  - Hạng mục, ảnh theo khu vực, chữ ký, khóa, phụ lục và so sánh khi trả phòng như biên bản thường. Không lập biên bản bổ sung thì khi trả phòng vẫn lập được biên bản trả phòng (hạng mục chép từ danh mục đồ đạc của phòng), so sánh chỉ hiện một phía.
 
 ## Trạng thái lỗi và trống
 

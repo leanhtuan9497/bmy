@@ -63,6 +63,7 @@ API chốt ở kế hoạch 2e, việc 2 (thân yêu cầu, thứ tự kiểm v�
 - "Tiền thuê đã trả đến hết ngày" không phải ngày cuối một tháng tiền thuê theo lịch đã chọn (hay ngày liền trước ngày bắt đầu): 400 `RENT_PAID_THROUGH_NOT_MONTH_END`; thông báo nêu hai ngày hợp lệ gần nhất, phần lệch cộng vào số còn nợ (Q-31).
 - Có số còn nợ mà không có diễn giải: 400 `OPENING_DEBT_DESCRIPTION_REQUIRED`.
 - Phòng có đồng hồ mà thiếu chỉ số của một đồng hồ: 400 `OPENING_READING_REQUIRED`, thông báo nêu tên đồng hồ.
+- Thêm ở kế hoạch 2e, việc 3 (mặc định của nhóm xây, chờ chủ dự án duyệt): "Tiền thuê đã trả đến" sau ngày kết thúc: 400 `RENT_PAID_THROUGH_AFTER_END` (bằng đúng ngày kết thúc thì được); khách không có điện thoại lẫn email: 409 `CONTRACT_INCOMPLETE`; ngày đọc chỉ số mở đầu sau ngày đọc của kỳ đang mở mà hợp đồng phải đọc: 400 `OPENING_READING_AFTER_PERIOD`, thông báo nêu ngày đọc của kỳ; "phí đã tính đến tháng" trước giá trị hệ thống tự lấy: 400 `FEES_CHARGED_THROUGH_TOO_EARLY` (không thu lùi phí; ô này chỉ cho chọn từ giá trị tự lấy đến tháng hiện tại). Sửa chỉ số mở đầu sau khi nhập: chỉ quản trị, phải đủ mọi đồng hồ.
 - Phòng đã có hợp đồng chồng ngày: 409 `OCCUPANCY_OVERLAP`, giữ dữ liệu đã nhập. Phòng còn hợp đồng đã hết hạn chưa xử lý: 409 `UNIT_HAS_EXPIRED_CONTRACT`. Phòng đã ngừng dùng: 409 `UNIT_INACTIVE`.
 - Dịch vụ không trả lời: giữ dữ liệu đã nhập, cho thử lại. Lưu lại hai lần không được tạo hai hợp đồng.
 - Không đủ quyền (nhân viên): 403 `FORBIDDEN`; ẩn nút nhập với nhân viên.

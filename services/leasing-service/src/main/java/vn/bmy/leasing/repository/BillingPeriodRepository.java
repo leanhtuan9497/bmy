@@ -1,5 +1,6 @@
 package vn.bmy.leasing.repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,22 @@ public interface BillingPeriodRepository extends JpaRepository<BillingPeriod, UU
     /** Mã kỳ (dạng {@code 2026-11}) của các kỳ có trạng thái {@code status} của một cơ sở. */
     @Query("select b.periodMonth from BillingPeriod b where b.propertyId = :propertyId and b.status = :status")
     List<String> findPeriodMonths(@Param("propertyId") UUID propertyId, @Param("status") PeriodStatus status);
+
+    /** Tháng (dạng {@code 2026-11}) của kỳ mới nhất của cơ sở, mọi trạng thái; null nếu chưa có kỳ nào. */
+    @Query("select max(b.periodMonth) from BillingPeriod b where b.propertyId = :propertyId")
+    String latestPeriodMonth(@Param("propertyId") UUID propertyId);
+
+    /**
+     * Ngày đọc của kỳ {@code OPEN} sớm nhất của cơ sở có ngày đọc không trước {@code from} (kỳ mà hợp đồng bắt đầu từ
+     * {@code from} phải đọc); rỗng nếu không có. Chỉ đọc cột, không nạp thực thể kỳ.
+     */
+    @Query("""
+            select b.readingDate from BillingPeriod b
+            where b.propertyId = :propertyId and b.status = vn.bmy.leasing.entity.PeriodStatus.OPEN
+              and b.readingDate >= :from
+            order by b.periodMonth limit 1""")
+    Optional<LocalDate> earliestOpenReadingDateFrom(@Param("propertyId") UUID propertyId,
+            @Param("from") LocalDate from);
 
     /** Kỳ {@code periodMonth} (dạng {@code 2026-11}) của cơ sở. */
     Optional<BillingPeriod> findByPropertyIdAndPeriodMonth(UUID propertyId, String periodMonth);

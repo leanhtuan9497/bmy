@@ -64,6 +64,15 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
   - Cọc của hợp đồng bằng cọc đang giữ. Có thể nhập nhiều giai đoạn giá; giai đoạn đầu bắt đầu đúng ngày bắt đầu, giai đoạn sau bắt đầu ở ngày đầu một tháng tiền thuê.
   - "Phí đã tính đến tháng" nhập được; bỏ trống thì là tháng liền trước kỳ đang mở sớm nhất của cơ sở, hoặc tháng của kỳ mới nhất nếu cơ sở chỉ có kỳ đã chốt, hoặc tháng liền trước tháng hiện tại nếu cơ sở chưa có kỳ nào (Q-33).
   - Sự kiện số dư mở đầu của lần nhập mang phiên bản 0 (bộ đếm bắt đầu từ 0 như hợp đồng; phán quyết R1 của kế hoạch 2e); mỗi lần sửa hoặc hủy tăng 1. Luôn phát, kể cả cọc và nợ đều 0.
+- Các điều chốt ở kế hoạch 2e, việc 3 (hợp đồng nhập trong chu kỳ hằng tháng và khi trả phòng; bản thiết kế 8.1b), mặc định của nhóm xây, chờ chủ dự án duyệt:
+  - Mốc "tiền thuê đã trả đến" không được sau ngày kết thúc khi hợp đồng có ngày kết thúc (`RENT_PAID_THROUGH_AFTER_END`, phán quyết R2); bằng đúng ngày kết thúc thì được (tháng tiền thuê cuối dừng ở đó); hợp đồng không thời hạn không có cận trên.
+  - T của hợp đồng là ngày lớn hơn giữa dòng tiền thuê xa nhất và mốc "tiền thuê đã trả đến" (khi số dư mở đầu còn hiệu lực). Chốt kỳ, tính lại, rút ngắn (không rút ngắn được trước mốc), quyết định "dồn vào quyết toán" của hợp đồng đã báo trả (Q-23) và quyết toán đều dùng T này. Đã trả xa (ví dụ đến 31/12) thì các kỳ trước đó không có dòng tiền thuê; kỳ chỉ còn phí và điện nước, bản tính rỗng thì không tạo (Q-51).
+  - "Phí đã tính đến tháng" nhập tay không được trước giá trị mặc định (`FEES_CHARGED_THROUGH_TOO_EARLY`, phán quyết R5): không thu lùi phí. Hai trường hợp biên cần biết: cơ sở còn một kỳ mở đã cũ thì kỳ đó thu phí từ tháng của nó trở đi; cơ sở chưa có kỳ nào mà kỳ đầu được mở tay cho tháng hiện tại thì theo mặc định tháng đó không thu phí (mặc định là tháng liền trước tháng hiện tại; nhập tay tháng sớm hơn để thu).
+  - Chỉ số mở đầu không được đọc sau ngày đọc của kỳ đang mở sớm nhất mà hợp đồng phải đọc (`OPENING_READING_AFTER_PERIOD`, phán quyết R4): ví dụ nhập ngày 27/09 khi kỳ 9 (ngày đọc 25/09) đang mở thì chỉ số mở đầu phải là chỉ số đọc không sau 25/09. Sau ngày đọc của kỳ đã chốt thì được.
+  - Khách đứng tên phải có điện thoại hoặc email như khi kích hoạt (`CONTRACT_INCOMPLETE`, Q-52, phán quyết R3).
+  - Sửa chỉ số mở đầu bằng đường chỉ số nhận phòng (`PUT /v1/contracts/{id}/move-in-readings`) trên hợp đồng nhập: chỉ quản trị, phải đủ mọi đồng hồ đang dùng, ngày đọc theo phán quyết R4 (phán quyết R6).
+  - Biên bản nhận phòng của hợp đồng nhập luôn là "bổ sung": bắt buộc ghi chú (`SUPPLEMENTARY_NOTE_REQUIRED`), mang ngày lập thật, không nhận chỉ số (`HANDOVER_SUPPLEMENTARY_NO_READINGS`); hạng mục, ảnh, chữ ký, khóa như biên bản thường. Trả phòng không cần biên bản nhận phòng: biên bản trả phòng chép hạng mục từ bản sao đồ đạc của phòng, so sánh hiện một phía.
+  - Trả phòng trước mốc đã trả: gợi ý hoàn tính các ngày đã trả ngoài hệ thống theo giá hợp đồng tại đầu tháng tiền thuê chứa chúng, chia theo số ngày của tháng tiền thuê, làm tròn một lần mỗi tháng; ngày nào có dòng tiền thuê đã lưu thì theo giá của dòng (phán quyết R5 của 2d). Ví dụ: P.202 đã trả đến 31/10, ra 20/10: 6.000.000 × 11 ÷ 31 = 2.129.032. Gợi ý không thành dòng.
 - Hợp đồng nhập mang lịch đóng tiền riêng của nó, và mốc "tiền thuê đã trả đến hết ngày nào" phải cho kết quả đúng với cả trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: hóa đơn tháng đầu tiên trên hệ thống thu tiền thuê bắt đầu từ ngày liền sau mốc đó, không thu lại ngày đã trả và không bỏ sót ngày nào. Với trả trước, mốc thường là cuối tháng tiền thuê hiện tại hoặc xa hơn; với trả sau, mốc là cuối tháng tiền thuê gần nhất đã thu (8.1b, 7.2b; Q-09, Q-31; quyết định 29/11).
 
 ## Sự kiện giữa các dịch vụ
@@ -112,6 +121,12 @@ Hợp đồng nhập không phát sự kiện "Khoản phải thu đã tính" lo
 - Hợp đồng nhập đóng theo ngày bắt đầu (ngày 16), đã trả đến hết ngày 15 tháng sau: hóa đơn kỳ đầu tiên trên hệ thống được tính lúc chốt kỳ được gán, phát hành từ ngày phát hành của nó, và thu tháng tiền thuê kế tiếp, không trùng.
 - Kỳ đầu kiểm tra lệch (số bản tính đã tạo so với số hóa đơn nháp) vẫn khớp khi mọi hợp đồng đều là hợp đồng nhập.
 - Hợp đồng nhập đi hết luồng trả phòng: cọc mở sổ được trừ và hoàn đúng.
+- Trả phòng trước mốc đã trả, không có dòng tiền thuê nào đã lưu: quyết toán không có dòng tiền thuê, gợi ý hoàn theo giá hợp đồng (P.202: 2.129.032); không lỗi.
+- Hợp đồng nhập đã báo trả với ngày ra không sau mốc đã trả: kỳ bỏ qua, mọi khoản dồn vào quyết toán.
+- Rút ngắn hợp đồng nhập về trước mốc đã trả: bị từ chối như hợp đồng thường rút ngắn trước T.
+- Đổi lịch đóng tiền của hợp đồng nhập để mốc không còn là cuối tháng tiền thuê: kỳ đầu thu từ ngày liền sau mốc bằng một dòng chia ngày, không chồng, không hở.
+- Tính lại bản tính kỳ đầu của hợp đồng nhập: không thu lùi tiền thuê trước mốc, điện nước vẫn từ chỉ số mở đầu.
+- Biên bản nhận phòng bổ sung: thiếu ghi chú bị từ chối; gửi chỉ số bị từ chối; hợp đồng thường không bị ảnh hưởng.
 - Tên khách có dấu nguyên vẹn sau khi nhập.
 
 ## Màn hình liên quan

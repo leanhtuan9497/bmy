@@ -24,10 +24,13 @@ import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.ContractBillingState;
 import vn.bmy.leasing.entity.ContractFeeOverride;
 import vn.bmy.leasing.entity.OpeningBalance;
+import vn.bmy.leasing.entity.PaymentSchedule;
 import vn.bmy.leasing.entity.PeriodStatus;
+import vn.bmy.leasing.entity.Tenant;
 import vn.bmy.leasing.repository.BillingPeriodRepository;
 import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.ContractRepository;
+import vn.bmy.leasing.repository.TenantRepository;
 import vn.bmy.leasing.repository.UnitCopyRepository;
 
 /**
@@ -47,7 +50,10 @@ public class ContractImportService {
     static final String IMPORT_ALREADY_ENDED = "IMPORT_ALREADY_ENDED";
     static final String OPENING_DEBT_DESCRIPTION_REQUIRED = "OPENING_DEBT_DESCRIPTION_REQUIRED";
     static final String RENT_PAID_THROUGH_NOT_MONTH_END = "RENT_PAID_THROUGH_NOT_MONTH_END";
+    static final String RENT_PAID_THROUGH_AFTER_END = "RENT_PAID_THROUGH_AFTER_END";
+    static final String FEES_CHARGED_THROUGH_TOO_EARLY = "FEES_CHARGED_THROUGH_TOO_EARLY";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
 
     private final ContractRepository contracts;
     private final UnitCopyRepository units;
@@ -59,13 +65,15 @@ public class ContractImportService {
     private final ContractEvents contractEvents;
     private final OpeningBalanceEvents openingBalanceEvents;
     private final PropertyLock propertyLock;
+    private final TenantRepository tenants;
     private final Clock clock;
 
     public ContractImportService(ContractRepository contracts, UnitCopyRepository units,
             BillingPeriodRepository periods, ContractBillingStateRepository billingStates,
             ContractService contractService, ActivationService activations, MeterService meters,
             ContractEvents contractEvents, OpeningBalanceEvents openingBalanceEvents, PropertyLock propertyLock,
-            Clock clock) {
+            TenantRepository tenants, Clock clock) {
+        this.tenants = tenants;
         this.contracts = contracts;
         this.units = units;
         this.periods = periods;
@@ -85,11 +93,13 @@ public class ContractImportService {
      * {@code OPENING_DEBT_DESCRIPTION_REQUIRED}); giai đoạn giá đầu bắt đầu đúng ngày bắt đầu, không trùng ngày (400
      * {@code VALIDATION_FAILED}), trong thời hạn (400 {@code RENT_PERIOD_OUT_OF_RANGE}); tạm trú (400); con trỏ phí gửi
      * lên trong khoảng (400). Khóa dòng bản sao phòng: phòng có (404 {@code UNIT_NOT_FOUND}), đang dùng (409
-     * {@code UNIT_INACTIVE}). Phòng, khách, lịch như nháp; mốc tiền thuê đã trả theo lịch vừa nhập (400
-     * {@code RENT_PAID_THROUGH_NOT_MONTH_END}); giai đoạn giá sau là ngày đầu một tháng tiền thuê (400
-     * {@code RENT_PERIOD_NOT_MONTH_START}); ghi đè phí như nháp. Khóa cơ sở. Phòng không còn hợp đồng hết hạn chưa xử lý
-     * (409 {@code UNIT_HAS_EXPIRED_CONTRACT}); chỉ số mở đầu (400 {@code OPENING_READING_REQUIRED} …); lịch không chồng
-     * (409 {@code OCCUPANCY_OVERLAP}).
+     * {@code UNIT_INACTIVE}). Phòng, khách, lịch như nháp; khách có điện thoại hoặc email (409
+     * {@code CONTRACT_INCOMPLETE}; phán quyết R3 của 2e, Q-52); mốc tiền thuê đã trả ({@link #requireRentPaidThrough}:
+     * 400 {@code RENT_PAID_THROUGH_AFTER_END}, {@code RENT_PAID_THROUGH_NOT_MONTH_END}); giai đoạn giá sau là ngày đầu
+     * một tháng tiền thuê (400 {@code RENT_PERIOD_NOT_MONTH_START}); ghi đè phí như nháp. Khóa cơ sở. Phòng không còn
+     * hợp đồng hết hạn chưa xử lý (409 {@code UNIT_HAS_EXPIRED_CONTRACT}); chỉ số mở đầu (400
+     * {@code OPENING_READING_REQUIRED}, {@code OPENING_READING_AFTER_PERIOD} …); con trỏ phí gửi lên không trước mặc
+     * định (400 {@code FEES_CHARGED_THROUGH_TOO_EARLY}; phán quyết R5); lịch không chồng (409 {@code OCCUPANCY_OVERLAP}).
      */
     @Transactional
     public ContractImportResponse importContract(ContractImportRequest request) {
@@ -132,8 +142,16 @@ public class ContractImportService {
         }
         Contract.Terms terms = contractService.terms(unit.id(), request.tenantId(), start, request.endDate(),
                 opening.depositHeldVnd(), request.schedule());
+        // Phán quyết R3 (2e; Q-52): như kích hoạt, khách đứng tên phải có điện thoại hoặc email. Dòng khách đã được
+        // terms khóa chia sẻ và nạp vào phiên.
+        Tenant tenant = tenants.findById(request.tenantId()).orElseThrow(
+                () -> new IllegalStateException("Khách vừa kiểm đã không còn: " + request.tenantId()));
+        if (tenant.getPhone() == null && tenant.getEmail() == null) {
+            throw new DomainException(HttpStatus.CONFLICT, ActivationService.CONTRACT_INCOMPLETE,
+                    "Khách đứng tên chưa có số điện thoại hoặc email");
+        }
         RentCalendar calendar = new RentCalendar(terms.schedule(), start);
-        requireRentPaidThrough(calendar, start, opening.rentPaidThrough());
+        requireRentPaidThrough(terms.schedule(), start, request.endDate(), opening.rentPaidThrough());
         rentPeriods.stream().skip(1)
                 .forEach(p -> ContractService.requireRentMonthStart(calendar, p.effectiveFrom()));
         List<ContractFeeOverride.Value> overrides = contractService.feeOverrides(request.feeOverridesOrEmpty(),
@@ -142,9 +160,15 @@ public class ContractImportService {
         propertyLock.acquire(unit.propertyId());
         Contract contract = new Contract(terms);
         activations.requireNoExpiredContract(contract, today);
-        meters.validateOpeningReadings(unit.id(), start, request.openingReadingsOrEmpty());
-        YearMonth feesThrough = requestedFees != null ? requestedFees : defaultFeesChargedThrough(unit.propertyId(),
-                today);
+        meters.validateOpeningReadings(unit.id(), unit.propertyId(), start, request.openingReadingsOrEmpty());
+        YearMonth defaultFees = defaultFeesChargedThrough(unit.propertyId(), today);
+        if (requestedFees != null && requestedFees.isBefore(defaultFees)) {
+            // Phán quyết R5 (2e; Q-33): không thu lùi phí; các tháng trước đã xử lý ngoài hệ thống, thiếu thì vào nợ.
+            throw badRequest(FEES_CHARGED_THROUGH_TOO_EARLY, "Phí đã tính đến tháng không được trước "
+                    + defaultFees.format(MONTH) + " (phí các tháng trước đó coi như đã xử lý ngoài hệ thống; phần còn"
+                    + " thiếu cộng vào số còn nợ mở đầu)");
+        }
+        YearMonth feesThrough = requestedFees != null ? requestedFees : defaultFees;
 
         contract.replaceOccupants(request.occupantsOrEmpty().stream().map(OccupantRequest::toValue).toList());
         contract.setInitialRent(rentPeriods.get(0).rentVnd());
@@ -193,13 +217,22 @@ public class ContractImportService {
     }
 
     /**
-     * Q-31: mốc tiền thuê đã trả là ngày liền trước ngày bắt đầu (chưa trả tháng nào) hoặc ngày cuối một tháng tiền thuê
-     * theo lịch vừa nhập. Sai: 400 {@code RENT_PAID_THROUGH_NOT_MONTH_END}, nêu hai ngày hợp lệ gần nhất (trước và
-     * sau ngày gửi lên).
+     * Kiểm mốc "tiền thuê đã trả đến" theo lịch {@code schedule} (lúc nhập: lịch vừa nhập; sửa số dư mở đầu ở việc 4:
+     * lịch hiện tại của hợp đồng). Thứ tự: không sau ngày kết thúc {@code end} khi có (400
+     * {@code RENT_PAID_THROUGH_AFTER_END}; phán quyết R2 của 2e; hợp đồng không thời hạn không có cận trên); rồi
+     * (Q-31) là ngày liền trước ngày bắt đầu (chưa trả tháng nào), ngày cuối một tháng tiền thuê, hoặc đúng ngày kết
+     * thúc (tháng tiền thuê cuối dừng ở ngày kết thúc; mặc định của nhóm xây). Sai: 400
+     * {@code RENT_PAID_THROUGH_NOT_MONTH_END}, nêu hai ngày hợp lệ gần nhất (trước và sau ngày gửi lên).
      */
-    private static void requireRentPaidThrough(RentCalendar calendar, LocalDate start, LocalDate paidThrough) {
+    static void requireRentPaidThrough(PaymentSchedule schedule, LocalDate start, LocalDate end,
+            LocalDate paidThrough) {
+        if (end != null && paidThrough.isAfter(end)) {
+            throw badRequest(RENT_PAID_THROUGH_AFTER_END, "Tiền thuê đã trả đến không được sau ngày kết thúc hợp đồng ("
+                    + DATE.format(end) + "). Phần trả dư xử lý ngoài hệ thống.");
+        }
+        RentCalendar calendar = new RentCalendar(schedule, start);
         LocalDate dayBeforeStart = start.minusDays(1);
-        if (paidThrough.equals(dayBeforeStart)) {
+        if (paidThrough.equals(dayBeforeStart) || paidThrough.equals(end)) {
             return;
         }
         LocalDate before;
@@ -227,13 +260,13 @@ public class ContractImportService {
     /**
      * Q-33 (mặc định của nhóm xây, chờ chủ dự án duyệt ở trường hợp chỉ có kỳ đã chốt): tháng liền trước tháng của kỳ
      * đang mở sớm nhất của cơ sở; không có kỳ mở mà có kỳ đã chốt thì tháng của kỳ mới nhất (kỳ kế tiếp sẽ thu phí từ
-     * tháng sau nó); cơ sở chưa có kỳ nào thì tháng liền trước tháng hiện tại. Gọi dưới khóa cơ sở.
+     * tháng sau nó); cơ sở chưa có kỳ nào thì tháng liền trước tháng hiện tại. Gọi dưới khóa cơ sở. Chỉ đọc cột tháng,
+     * không nạp thực thể kỳ. Đây cũng là cận dưới của giá trị gửi lên (phán quyết R5 của 2e).
      */
-    private YearMonth defaultFeesChargedThrough(UUID propertyId, LocalDate today) {
+    YearMonth defaultFeesChargedThrough(UUID propertyId, LocalDate today) {
         return periods.findPeriodMonths(propertyId, PeriodStatus.OPEN).stream().map(YearMonth::parse)
                 .min(Comparator.naturalOrder()).map(m -> m.minusMonths(1))
-                .or(() -> periods.findFirstByPropertyIdOrderByPeriodMonthDesc(propertyId)
-                        .map(p -> p.getPeriodMonth()))
+                .or(() -> java.util.Optional.ofNullable(periods.latestPeriodMonth(propertyId)).map(YearMonth::parse))
                 .orElse(YearMonth.from(today).minusMonths(1));
     }
 

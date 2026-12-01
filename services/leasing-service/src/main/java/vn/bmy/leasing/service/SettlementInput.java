@@ -32,6 +32,9 @@ import vn.bmy.leasing.entity.PaymentSchedule;
  * @param paidRent              các dòng tiền thuê đã lưu có ngày cuối sau ngày ra (phủ X + 1…T), giá trọn tháng như
  *                              lưu trên dòng; dùng cho gợi ý hoàn (phán quyết R5). Dòng nào kết thúc không sau X thì
  *                              bị bỏ qua
+ * @param rentPaidOutsideThrough tiền thuê đã trả ngoài hệ thống đến hết ngày này (mốc của số dư mở đầu đang hiệu
+ *                              lực của hợp đồng nhập, Q-31; kế hoạch 2e việc 3); {@code null}: không có. Không sau
+ *                              T. Các ngày (X, mốc này] không có dòng đã lưu phủ được định giá theo giá hợp đồng
  */
 public record SettlementInput(
         LocalDate settlementDate,
@@ -42,7 +45,8 @@ public record SettlementInput(
         List<PeriodInput.FeeCharge> monthlyFees,
         List<PeriodInput.OneOff> oneOffs,
         List<ManualLine> manualLines,
-        List<PaidRent> paidRent) {
+        List<PaidRent> paidRent,
+        LocalDate rentPaidOutsideThrough) {
 
     public SettlementInput {
         Objects.requireNonNull(settlementDate, "settlementDate");
@@ -60,6 +64,11 @@ public record SettlementInput(
             throw new IllegalArgumentException("Ngày đã tính tiền thuê trước ngày bắt đầu − 1: " + startDate + " – "
                     + rentCalculatedThrough);
         }
+        if (rentPaidOutsideThrough != null
+                && (rentCalculatedThrough == null || rentPaidOutsideThrough.isAfter(rentCalculatedThrough))) {
+            throw new IllegalArgumentException("Mốc tiền thuê đã trả ngoài hệ thống sau T: " + rentPaidOutsideThrough
+                    + " – " + rentCalculatedThrough);
+        }
         if (heads < 0) {
             throw new IllegalArgumentException("Số người âm: " + heads);
         }
@@ -68,6 +77,16 @@ public record SettlementInput(
         oneOffs = oneOffs == null ? List.of() : List.copyOf(oneOffs);
         manualLines = manualLines == null ? List.of() : List.copyOf(manualLines);
         paidRent = paidRent == null ? List.of() : List.copyOf(paidRent);
+    }
+
+    /** Hợp đồng không có tiền thuê trả ngoài hệ thống (không phải hợp đồng nhập). */
+    public SettlementInput(LocalDate settlementDate, PaymentSchedule schedule, LocalDate startDate, LocalDate endDate,
+            LocalDate moveOutDate, LocalDate rentCalculatedThrough, YearMonth feesChargedThrough,
+            ToLongFunction<LocalDate> rentAt, int heads, List<PeriodInput.MeterUsage> utilities,
+            List<PeriodInput.FeeCharge> monthlyFees, List<PeriodInput.OneOff> oneOffs, List<ManualLine> manualLines,
+            List<PaidRent> paidRent) {
+        this(settlementDate, schedule, startDate, endDate, moveOutDate, rentCalculatedThrough, feesChargedThrough,
+                rentAt, heads, utilities, monthlyFees, oneOffs, manualLines, paidRent, null);
     }
 
     /**

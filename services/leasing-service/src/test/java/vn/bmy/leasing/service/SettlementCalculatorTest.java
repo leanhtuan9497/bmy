@@ -63,6 +63,8 @@ class SettlementCalculatorTest {
         List<OneOff> oneOffs = new ArrayList<>();
         List<ManualLine> manualLines = new ArrayList<>();
         List<PaidRent> paidRent = new ArrayList<>();
+        /** Tiền thuê đã trả ngoài hệ thống đến hết ngày này (số dư mở đầu của hợp đồng nhập); null: không có. */
+        LocalDate paidOutside;
 
         In(LocalDate start, LocalDate end, LocalDate moveOut, long rent, LocalDate t, YearMonth fees) {
             this.start = start;
@@ -76,7 +78,7 @@ class SettlementCalculatorTest {
 
         SettlementInput build() {
             return new SettlementInput(settlementDate, schedule, start, end, moveOut, t, fees, rentAt, heads,
-                    utilities, monthlyFees, oneOffs, manualLines, paidRent);
+                    utilities, monthlyFees, oneOffs, manualLines, paidRent, paidOutside);
         }
 
         /** Thêm một dòng tiền thuê đã lưu (giá trọn tháng như lưu trên dòng). */
@@ -398,6 +400,69 @@ class SettlementCalculatorTest {
         In in = new In(d(2026, 3, 1), d(2027, 2, 28), d(2026, 12, 20), 6_000_000, d(2027, 1, 31), P11)
                 .paid(d(2026, 12, 1), d(2026, 12, 31), 6_000_000);
         assertThatThrownBy(in::calc).isInstanceOf(IllegalStateException.class);
+    }
+
+    // ---- Hợp đồng nhập: tiền thuê đã trả ngoài hệ thống (kế hoạch 2e, việc 3; Q-31) ----
+
+    @Test void refundHintPricesDaysPaidOutsideTheSystemAtContractRent() {
+        // P.202 nhập với tiền thuê đã trả đến 31/10, ra 20/10, không có dòng tiền thuê nào đã lưu: 11 ngày theo giá
+        // hợp đồng tại đầu tháng tiền thuê 10: 6.000.000 × 11 ÷ 31 = 2.129.032. Không có dòng tiền thuê.
+        In in = new In(d(2026, 6, 1), d(2027, 5, 31), d(2026, 10, 20), 6_000_000, d(2026, 10, 31),
+                YearMonth.of(2026, 9));
+        in.paidOutside = d(2026, 10, 31);
+        SettlementResult r = in.calc();
+
+        assertThat(ofType(r, "RENT")).isEmpty();
+        assertThat(r.refundHint()).isEqualTo(new RefundHint(d(2026, 10, 31), 11, 2_129_032));
+        assertThat(r.rentCalculatedThrough()).isEqualTo(d(2026, 10, 31));
+    }
+
+    @Test void refundHintMixesDaysPaidOutsideAndStoredLines() {
+        // Đã trả ngoài hệ thống đến 30/09; kỳ 9 thu tháng 10 bằng dòng đã lưu giá 6.300.000 (giá lưu trên dòng, R5).
+        // Ra 20/09: 10 ngày tháng 9 theo giá hợp đồng đầu tháng 9 (6.000.000 × 10 ÷ 30 = 2.000.000), 31 ngày tháng 10
+        // theo dòng (6.300.000 × 31 ÷ 31). Mỗi tháng tiền thuê làm tròn một lần.
+        In in = new In(d(2026, 6, 1), d(2027, 5, 31), d(2026, 9, 20), 6_000_000, d(2026, 10, 31),
+                YearMonth.of(2026, 9)).paid(d(2026, 10, 1), d(2026, 10, 31), 6_300_000);
+        in.paidOutside = d(2026, 9, 30);
+        SettlementResult r = in.calc();
+
+        assertThat(r.refundHint()).isEqualTo(new RefundHint(d(2026, 10, 31), 41, 8_300_000));
+    }
+
+    @Test void refundHintForDaysPaidOutsideUsesRentAtStartOfEachRentMonthAndRoundsPerMonth() {
+        // Đã trả ngoài hệ thống đến 30/11, giá đổi từ 01/11 (6.000.000 → 6.600.000). Ra 10/10: tháng 10 có 21 ngày
+        // theo 6.000.000 (6.000.000 × 21 ÷ 31 = 4.064.516,1 → 4.064.516), tháng 11 trọn 6.600.000.
+        In in = new In(d(2026, 6, 1), null, d(2026, 10, 10), 6_000_000, d(2026, 11, 30), YearMonth.of(2026, 9));
+        in.rentAt = x -> x.isBefore(d(2026, 11, 1)) ? 6_000_000L : 6_600_000L;
+        in.paidOutside = d(2026, 11, 30);
+        SettlementResult r = in.calc();
+
+        assertThat(r.refundHint()).isEqualTo(new RefundHint(d(2026, 11, 30), 51, 10_664_516));
+    }
+
+    @Test void refundHintStillRejectsAHoleAfterTheDaysPaidOutside() {
+        // Trả ngoài hệ thống đến 30/09, T 30/11 nhưng chỉ có dòng tháng 11: tháng 10 hở thật (không phải tiền đã trả
+        // ngoài hệ thống), bên gom thiếu dòng.
+        In in = new In(d(2026, 6, 1), null, d(2026, 9, 20), 6_000_000, d(2026, 11, 30), YearMonth.of(2026, 9))
+                .paid(d(2026, 11, 1), d(2026, 11, 30), 6_000_000);
+        in.paidOutside = d(2026, 9, 30);
+        assertThatThrownBy(in::calc).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void importedWithNothingPaidHasTAtDayBeforeStart() {
+        // Nhập với "đã trả đến" = ngày liền trước ngày bắt đầu: T = start − 1 hợp lệ, tiền thuê thu từ ngày bắt đầu.
+        In in = new In(d(2026, 6, 1), null, d(2026, 6, 10), 6_000_000, d(2026, 5, 31), YearMonth.of(2026, 5));
+        in.paidOutside = d(2026, 5, 31);
+        SettlementResult r = in.calc();
+
+        assertThat(ofType(r, "RENT")).extracting(ReceivableLine.Value::periodFrom).containsExactly(d(2026, 6, 1));
+        assertThat(r.refundHint()).isNull();
+    }
+
+    @Test void paidOutsideAfterTIsRejected() {
+        In in = new In(d(2026, 6, 1), null, d(2026, 9, 20), 6_000_000, d(2026, 9, 30), YearMonth.of(2026, 9));
+        in.paidOutside = d(2026, 10, 31);
+        assertThatThrownBy(in::build).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test void utilitiesMustChainPerMeter() {

@@ -1540,3 +1540,18 @@ Q-31, Q-33, Q-12, Q-51; bản thiết kế 8.1b (thêm trước khi sửa mã c�
 **Quyết định kỹ thuật (mặc định của nhóm xây, chờ chủ dự án duyệt):** hủy chặn thay vì xóa kèm khoản phát sinh (người vận hành xóa khoản của kỳ đang mở trước); kiểm lại trạng thái hợp đồng chỉ ở đường thêm vào kỳ đang mở (đường thêm vào kỳ đã chốt khóa dòng hợp đồng sẵn).
 
 **Còn treo (cho kế hoạch 3):** sửa chỉ con trỏ phí phát `OpeningBalanceUpserted` phiên bản cao hơn với thân giống hệt; Tài chính không được ghi đảo rồi ghi lại khi số tiền không đổi.
+
+## Kế hoạch 2e, việc 5, vòng sửa 1: bộ điền mẫu DOCX an toàn hơn và tuyến tính (2026-12-01)
+
+**Đã làm (theo rà soát của b96983e, không có lỗi nghiêm trọng, bốn lỗi quan trọng, các lỗi nhỏ):**
+- I1: từ chối quan hệ ra ngoài không phải liên kết (`EXTERNAL_RELATIONSHIP`: mẫu đính kèm, ảnh liên kết, khung, tài liệu con, liên kết OLE) và nội dung chủ động (`ACTIVE_CONTENT`: quan hệ `oleObject`, `package`, `control`, `aFChunk`; loại nội dung `oleObject`/`activeX`; trường DDE, DDEAUTO, INCLUDEPICTURE, INCLUDETEXT, IMPORT trong `w:instrText` gom theo trường, kể cả trường lồng, và `w:fldSimple/@w:instr`, ở mọi phần XML).
+- I2: `NOT_DOCUMENT` khi `_rels/.rels` không trỏ phần chính tới `word/document.xml` hoặc loại nội dung của nó (Override trước, Default `xml` sau) không phải tài liệu Word (`.dotx` đổi đuôi, phần chính đặt chỗ khác).
+- I3: kiểm ranh giới bằng tìm nhị phân, điền bằng hai con trỏ; đoạn 50.000 đoạn chữ `{{a}}` (có hoặc không có `w:tab`): trước 6,5 đến 7,8 s và 35 s, sau khoảng 0,4 s.
+- I4: mọi phần XML đọc luồng (SAX) một lượt; chỉ phần được tìm chỗ điền được dựng cây DOM, tối đa 5 MB mỗi phần (`TOO_LARGE`).
+- M1: mỗi phần một bộ đọc mới (không `reset()`), bộ báo lỗi và bộ giải thực thể luôn đặt. M2: chữ trong `w:del`/`w:moveFrom` không bị lưới an toàn báo. M3: tên mục so không phân biệt hoa thường (trùng tên, `[Content_Types].xml`, `word/document.xml`, phần vba). M4: chỉ `DocxTemplateException` thoát ra với đầu vào hỏng; `jdk.xml.maxElementDepth` 100 và `jdk.xml.elementAttributeLimit` đặt tường minh. M5: tập `malformed` trong `Inspection`. M6: `fill` ném `UNFILLABLE_PLACEHOLDER` khi mẫu có chỗ không điền được hoặc sai dạng. M7: thêm test. M8: tài liệu.
+
+**Kiểm:** test viết trước. Đỏ: biên dịch hỏng (mã lý do và `malformed()` chưa có); thêm riêng mã lý do và `malformed` luôn rỗng rồi chạy: `DocxTemplateTest` 39 test, 14 hỏng (hai test thời gian quá 5 s: 6,5 s và 34,6 s; các test I1, I2, I4, M2, M3, M5, M6). Các test khác của M7 xanh ngay (ghim hành vi đã đúng), kể cả `deeplyNestedXmlIsInvalidNotStackOverflow` (JDK đang chạy đã giới hạn độ sâu; nay đặt tường minh). Xanh: `./mvnw -B -pl services/leasing-service -am clean verify`: libs/events 14, libs/common 138, leasing-service 710 (681 + 29: `DocxTemplateTest` 18 lên 39, `VietnameseAmountWordsTest` 32 lên 40). Không có dòng `[Fatal Error]` trong nhật ký chạy. Tệp ra vẫn chỉ được kiểm về cấu trúc (nay thêm đọc lại bằng `ZipFile` theo thư mục trung tâm, kiểm kích thước và CRC); **chưa mở bằng Word**.
+
+**Quyết định kỹ thuật (mặc định của nhóm xây theo phán quyết của người điều phối, chờ chủ dự án duyệt):** danh sách quan hệ và trường bị cấm như trên; độ sâu tối đa 100 tầng; phần được tìm chỗ điền tối đa 5 MB.
+
+**Còn treo:** tài liệu Word tạo từ mẫu riêng trên máy người soạn thường có quan hệ `attachedTemplate` ra ngoài và sẽ bị từ chối (người soạn gỡ mẫu đính kèm rồi lưu lại; có thể cân nhắc bỏ quan hệ này thay vì từ chối); chưa mở tệp sinh ra bằng Word.

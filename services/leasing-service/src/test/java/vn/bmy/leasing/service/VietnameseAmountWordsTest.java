@@ -27,6 +27,14 @@ class VietnameseAmountWordsTest {
             105          | Một trăm linh năm đồng
             101          | Một trăm linh một đồng
             114          | Một trăm mười bốn đồng
+            110          | Một trăm mười đồng
+            111          | Một trăm mười một đồng
+            115          | Một trăm mười lăm đồng
+            121          | Một trăm hai mươi mốt đồng
+            1100         | Một nghìn một trăm đồng
+            10005        | Mười nghìn không trăm linh năm đồng
+            100000       | Một trăm nghìn đồng
+            2500000      | Hai triệu năm trăm nghìn đồng
             1000         | Một nghìn đồng
             1001         | Một nghìn không trăm linh một đồng
             1010         | Một nghìn không trăm mười đồng

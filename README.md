@@ -32,14 +32,14 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 - Docker Desktop (hoặc Docker Engine) có Compose 2.20 trở lên. Đã chạy với Docker 29.8, Compose 5.5.
 - Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, ba dịch vụ) có tổng giới hạn 5 GB (5 120 MiB); cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
 - JDK 25 để dựng và chạy test ngoài Docker (`JAVA_HOME` trỏ tới JDK 25). Không cần cài Maven.
-- Bash, curl và coreutils (`od`, `date`) để chạy `infra/smoke.sh` (trên Windows: Git Bash).
+- Bash, curl, coreutils (`od`, `date`), `gzip` và `unzip` để chạy `infra/smoke.sh` (trên Windows: Git Bash, có sẵn cả bốn; không cần `zip` hay `python3`).
 
 ## Chạy toàn bộ
 
 ```bash
 cp infra/.env.example infra/.env        # rồi thay mọi CHANGE_ME
 docker compose -f infra/docker-compose.yml up -d --build --wait
-bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng, từ tạo chủ nhà đến kích hoạt hợp đồng, mở kỳ, chốt kỳ, sửa chỉ số kỳ đã chốt, rồi báo trả, biên bản trả phòng, chốt quyết toán và kết thúc hợp đồng (bước 28; dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE; cần cổng MinIO 9000 và cổng quản trị RabbitMQ 15672 trên máy)
+bash infra/smoke.sh                      # in OK khi luồng chính chạy đúng, từ tạo chủ nhà đến kích hoạt hợp đồng, mở kỳ, chốt kỳ, sửa chỉ số kỳ đã chốt, rồi báo trả, biên bản trả phòng, chốt quyết toán và kết thúc hợp đồng, rồi nhập hợp đồng đang chạy, sửa số dư mở đầu, tải mẫu hợp đồng và sinh tệp hợp đồng, hủy và nhập lại (bước 32; dừng và bật lại leasing-service; cụm tên dự án khác: đặt BMY_COMPOSE; cần cổng MinIO 9000 và cổng quản trị RabbitMQ 15672 trên máy)
 docker compose -f infra/docker-compose.yml down       # dừng, giữ dữ liệu
 docker compose -f infra/docker-compose.yml down -v    # dừng và xóa dữ liệu
 ```

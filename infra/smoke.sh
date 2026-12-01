@@ -5,8 +5,10 @@
 #   phòng đang có hợp đồng (bước 14 đến 18); rồi vòng tính tiền hằng tháng: khoản phí và đồng hồ, lần đọc nhận phòng,
 #   mở kỳ và nhập chỉ số, chốt kỳ (tin và tổng), sửa chỉ số kỳ đã chốt (bước 19 đến 23); rồi trả phòng: báo trả, biên bản
 #   trả phòng, xem trước và chốt quyết toán, Tài chính (tin gửi tay qua API quản trị RabbitMQ) báo hóa đơn đã phát hành
-#   và cọc đã xử lý xong, hợp đồng kết thúc, ngừng dùng phòng được (bước 24 đến 28).
-# Chạy: bash infra/smoke.sh   (từ thư mục gốc kho mã hay bất kỳ đâu; cần bash, curl và od, không cần jq).
+#   và cọc đã xử lý xong, hợp đồng kết thúc, ngừng dùng phòng được (bước 24 đến 28); rồi nhập hợp đồng đang chạy, sửa số
+#   dư mở đầu, tải mẫu hợp đồng lên và sinh tệp hợp đồng, hủy hợp đồng nhập và nhập lại (bước 29 đến 32).
+# Chạy: bash infra/smoke.sh   (từ thư mục gốc kho mã hay bất kỳ đâu; cần bash, curl, od, gzip và unzip, không cần jq).
+# Đặt BMY_SMOKE_SAVE_DIR=<thư mục có sẵn> để giữ lại mẫu thử và tệp hợp đồng sinh ở bước 31 (mặc định không giữ).
 # Ngày lấy từ ngày chạy (giờ Việt Nam), không gắn cứng: chạy ngày nào trong tháng cũng được.
 # In "OK" và thoát mã 0 khi mọi bước đạt; bước nào sai thì in lý do và thoát mã khác 0.
 # Bước 12, 13 dừng và bật lại leasing-service qua $BMY_COMPOSE (mặc định: docker compose -f infra/docker-compose.yml);
@@ -43,6 +45,11 @@ fail() {
 step() { echo "== $*"; }
 
 command -v curl >/dev/null 2>&1 || fail "cần curl"
+# Bước 31 dựng tệp DOCX bằng gzip (không cần zip hay python3, đều không chắc có trong Git Bash) và đọc tệp sinh ra bằng unzip.
+for tool in gzip unzip; do
+    command -v "$tool" >/dev/null 2>&1 || fail "cần $tool cho bước 31 (dựng mẫu hợp đồng thử và đọc tệp hợp đồng sinh ra)"
+done
+if [ -n "${BMY_SMOKE_SAVE_DIR:-}" ] && [ ! -d "$BMY_SMOKE_SAVE_DIR" ]; then fail "BMY_SMOKE_SAVE_DIR không phải thư mục có sẵn: $BMY_SMOKE_SAVE_DIR"; fi
 [ -f "$ENV_FILE" ] || fail "không thấy $ENV_FILE (sao từ infra/.env.example rồi điền mật khẩu)"
 
 # Đọc mật khẩu từ infra/.env mà không chạy tệp như mã shell; bỏ \r nếu tệp có xuống dòng kiểu Windows.
@@ -100,6 +107,25 @@ expect_status() {
 # thông báo "fail ..." ở bước kiểm ngay sau không bao giờ được in.
 json_string() { { grep -o "\"$1\" *: *\"[^\"]*\"" "$TMP/body" || true; } | head -n 1 | sed 's/.*: *"\(.*\)"/\1/'; }
 json_number() { { grep -o "\"$1\" *: *[0-9]*" "$TMP/body" || true; } | head -n 1 | sed 's/.*: *//'; }
+
+# put_upload TỆP NHÃN: thân phản hồi hiện tại là một vé tải lên {fileId, url, headers}; PUT tệp lên đường đã ký với mọi
+# tiêu đề trả về trừ content-length (curl tự đặt theo thân gửi đi), đòi HTTP 200 từ kho tệp.
+put_upload() {
+    local file="$1" label="$2" url line hname hvalue code
+    url="$(json_string url)"
+    [ -n "$(json_string fileId)" ] && [ -n "$url" ] || fail "$label: thiếu fileId hay url: $(body)"
+    { grep -o '"headers" *: *{[^}]*}' "$TMP/body" || true; } | sed 's/^"headers" *: *{//; s/}$//; s/","/"\n"/g' > "$TMP/hdr-lines"
+    local headers=()
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        hname="$(printf '%s' "$line" | sed 's/^"\([^"]*\)" *: *".*/\1/')"
+        hvalue="$(printf '%s' "$line" | sed 's/^"[^"]*" *: *"\(.*\)"$/\1/')"
+        [ "$(printf '%s' "$hname" | tr 'A-Z' 'a-z')" = content-length ] || headers+=(-H "$hname: $hvalue")
+    done < "$TMP/hdr-lines"
+    [ "${#headers[@]}" -gt 0 ] || fail "$label: phản hồi không có tiêu đề để gửi kèm: $(body)"
+    code="$(curl -s -o "$TMP/put-body" -w '%{http_code}' -X PUT "${headers[@]}" --data-binary "@$file" "$url")" || code="000"
+    [ "$code" = 200 ] || fail "$label: PUT lên kho tệp mong HTTP 200, nhận $code. Thân: $(head -c 500 "$TMP/put-body" 2>/dev/null)"
+}
 
 token_for() {
     local user="$1" password="$2"
@@ -364,20 +390,8 @@ PHOTO_SIZE="$(wc -c < "$PHOTO" | tr -d ' ')"
 http POST "$GATEWAY/api/leasing/v1/tenants/$TENANT_ID/id-photos" "$ADMIN_TOKEN" \
     "{\"contentType\":\"image/jpeg\",\"sizeBytes\":$PHOTO_SIZE}"
 expect_status 201 "bước 15 (xin đường tải lên)"
-FILE_ID="$(json_string fileId)"; UPLOAD_URL="$(json_string url)"
-[ -n "$FILE_ID" ] && [ -n "$UPLOAD_URL" ] || fail "bước 15: thiếu fileId hay url: $(body)"
-# Mọi tiêu đề trả về trừ content-length (curl tự đặt theo thân gửi đi).
-{ grep -o '"headers" *: *{[^}]*}' "$TMP/body" || true; } | sed 's/^"headers" *: *{//; s/}$//; s/","/"\n"/g' > "$TMP/hdr-lines"
-UPLOAD_HEADERS=()
-while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    hname="$(printf '%s' "$line" | sed 's/^"\([^"]*\)" *: *".*/\1/')"
-    hvalue="$(printf '%s' "$line" | sed 's/^"[^"]*" *: *"\(.*\)"$/\1/')"
-    [ "$(printf '%s' "$hname" | tr 'A-Z' 'a-z')" = content-length ] || UPLOAD_HEADERS+=(-H "$hname: $hvalue")
-done < "$TMP/hdr-lines"
-[ "${#UPLOAD_HEADERS[@]}" -gt 0 ] || fail "bước 15: phản hồi không có tiêu đề để gửi kèm: $(body)"
-code="$(curl -s -o "$TMP/put-body" -w '%{http_code}' -X PUT "${UPLOAD_HEADERS[@]}" --data-binary "@$PHOTO" "$UPLOAD_URL")" || code="000"
-[ "$code" = 200 ] || fail "bước 15: PUT lên kho tệp mong HTTP 200, nhận $code. Thân: $(head -c 500 "$TMP/put-body" 2>/dev/null)"
+FILE_ID="$(json_string fileId)"
+put_upload "$PHOTO" "bước 15"
 http POST "$GATEWAY/api/leasing/v1/files/$FILE_ID/complete" "$ADMIN_TOKEN"
 expect_status 200 "bước 15 (báo xong)"
 http GET "$GATEWAY/api/leasing/v1/tenants/$TENANT_ID" "$ADMIN_TOKEN"
@@ -806,6 +820,224 @@ while :; do
 done
 expect_status 200 "bước 28 (ngừng dùng phòng P.102 sau khi hợp đồng kết thúc)"
 body | tr -d ' ' | grep -qF '"active":false' || fail "bước 28: phòng P.102 phải ngừng dùng: $(body)"
+
+# ---------------------------------------------------------------------------------------------------
+# Bước 29 đến 32: nhập hợp đồng đang chạy và mẫu hợp đồng (kế hoạch 2e), trên phòng P.201 của cơ sở thứ hai (bước 12, 13).
+# Cơ sở này mới mỗi lần chạy, chưa có kỳ nào và phòng không có đồng hồ: không cần chỉ số mở đầu (phán quyết R4 không chạm),
+# con trỏ phí mặc định là tháng trước, và sửa, hủy chạy khi hợp đồng chưa có bản tính nào (có thì 409 OPENING_BALANCE_LOCKED).
+# Hợp đồng nhập bắt đầu ngày 1 tháng trước (không bao giờ sau hôm nay), lịch mặc định của cơ sở (hạn ngày 5, trả trước: tháng
+# tiền thuê là tháng lịch), tiền thuê đã trả đến cuối tháng này (ngày cuối một tháng tiền thuê, Q-31), cọc đang giữ 6.000.000,
+# nợ mở đầu là tiền điện nước, không phải tiền thuê (phán quyết R8: tiền thuê thu từ ngày sau mốc, nên tiền thuê không được nằm
+# thêm trong nợ). Phiên bản của số dư mở đầu bắt đầu từ 0 (phán quyết R1): nhập 0, sửa 1, hủy 2.
+if [ "$CUR_MONTH" = 1 ]; then PREV_YEAR=$((CUR_YEAR - 1)); PREV_MONTH=12; else PREV_YEAR=$CUR_YEAR; PREV_MONTH=$((CUR_MONTH - 1)); fi
+PREV_PERIOD="$(printf '%04d-%02d' "$PREV_YEAR" "$PREV_MONTH")"
+IMPORT_START="$PREV_PERIOD-01"
+PAID_THROUGH="$(printf '%s-%02d' "$CUR_PERIOD" "$DIM_CUR")"
+IMPORT_RENT=6000000; DEPOSIT_HELD=6000000; OPENING_DEBT=1500000; OPENING_DEBT2=2000000
+DEBT_NOTE="Tiền điện nước tháng $PREV_MONTH/$PREV_YEAR chưa trả"
+TENANT2_NAME="Trần Thị Ánh Nguyệt"
+DOCX_TYPE="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+# Trường $1 của khối "openingBalance" (khối phẳng) trong thân phản hồi; không có thì in rỗng.
+ob_field() {
+    { grep -o '"openingBalance" *: *{[^}]*}' "$TMP/body" || true; } > "$TMP/ob"
+    { grep -oE "\"$1\" *: *(\"[^\"]*\"|-?[0-9]+)" "$TMP/ob" || true; } | head -n 1 | sed -E 's/^[^:]*: *"?([^"]*)"?$/\1/'
+}
+# Phong bì của từng tin khóa $1 trong $TMP/payloads (các tin vừa lấy ở expect_messages; JSON nằm trong chuỗi nên dấu nháy là \"),
+# mỗi tin một dòng.
+envelopes_of() {
+    { grep -oE '"payload":"([^"\\]|\\.)*"' "$TMP/payloads" || true; } | { grep -E "\\\\\"type\\\\\": *\\\\\"$1\\\\\"" || true; }
+}
+# Biểu thức (grep -E) cho một trường số / chuỗi trong phong bì đã thoát dấu nháy.
+ev_num() { printf '\\\\"%s\\\\": *%s[,}]' "$1" "$2"; }
+ev_str() { printf '\\\\"%s\\\\": *\\\\"%s\\\\"' "$1" "$2"; }
+# expect_envelope KHÓA NHÃN BIỂU_THỨC...: trong các tin vừa lấy có đúng một tin khóa KHÓA, và phong bì của nó khớp mọi biểu thức.
+expect_envelope() {
+    local key="$1" label="$2" re; shift 2
+    envelopes_of "$key" > "$TMP/envelopes"
+    [ "$(wc -l < "$TMP/envelopes" | tr -d ' ')" = 1 ] || fail "$label: mong đúng một tin $key: $(head -c 1200 "$TMP/envelopes")"
+    for re in "$@"; do
+        grep -qE "$re" "$TMP/envelopes" || fail "$label: tin $key không khớp /$re/: $(head -c 1500 "$TMP/envelopes")"
+    done
+}
+
+# Viết số nguyên không dấu dạng little-endian 2 / 4 byte (cho đầu mục zip).
+le16() { printf "\\$(printf '%03o' $(( $1 & 255 )))\\$(printf '%03o' $(( ($1 >> 8) & 255 )))"; }
+le32() { le16 $(( $1 & 65535 )); le16 $(( ($1 >> 16) & 65535 )); }
+# zip_deflate TỆP_RA THƯ_MỤC TÊN...: tệp zip (nén DEFLATE) gồm các tệp TÊN trong THƯ_MỤC, đúng thứ tự truyền vào, không mục thư
+# mục, không trường thêm, không data descriptor. Dữ liệu nén và CRC-32 lấy từ gzip (gzip -n: đầu 10 byte, cuối là CRC-32 và cỡ
+# gốc, cả hai little-endian như zip), nên chỉ cần gzip, có sẵn trong Git Bash lẫn trên máy CI (zip và python3 thì không chắc).
+zip_deflate() {
+    local out="$1" dir="$2"; shift 2
+    local gz="$TMP/zip-entry.gz" cd="$TMP/zip-cd" offset=0 count=0 name size csize cdsize
+    : > "$out"; : > "$cd"
+    for name in "$@"; do
+        gzip -n -c "$dir/$name" > "$gz"
+        size="$(wc -c < "$dir/$name" | tr -d ' ')"
+        csize=$(( $(wc -c < "$gz" | tr -d ' ') - 18 ))
+        tail -c 8 "$gz" | head -c 4 > "$TMP/zip-crc"
+        # Đầu mục cục bộ: chữ ký, cần bản 2.0, không cờ, DEFLATE, giờ 00:00 ngày 01/01/1980, CRC, cỡ nén, cỡ gốc, độ dài tên, 0.
+        { printf 'PK\003\004\024\000\000\000\010\000\000\000\041\000'; cat "$TMP/zip-crc"; le32 "$csize"; le32 "$size"
+          le16 "${#name}"; le16 0; printf '%s' "$name"; tail -c +11 "$gz" | head -c "$csize"; } >> "$out"
+        # Mục thư mục trung tâm: như trên, thêm độ dài chú thích, đĩa, thuộc tính (đều 0) và vị trí đầu mục cục bộ.
+        { printf 'PK\001\002\024\000\024\000\000\000\010\000\000\000\041\000'; cat "$TMP/zip-crc"; le32 "$csize"; le32 "$size"
+          le16 "${#name}"; le16 0; le16 0; le16 0; le16 0; le32 0; le32 "$offset"; printf '%s' "$name"; } >> "$cd"
+        offset="$(wc -c < "$out" | tr -d ' ')"; count=$((count + 1))
+    done
+    cdsize="$(wc -c < "$cd" | tr -d ' ')"
+    cat "$cd" >> "$out"
+    { printf 'PK\005\006\000\000\000\000'; le16 "$count"; le16 "$count"; le32 "$cdsize"; le32 "$offset"; le16 0; } >> "$out"
+}
+# make_docx TỆP_RA CHỮ: tài liệu Word tối thiểu (ba phần, [Content_Types].xml đứng đầu); mỗi dòng của CHỮ là một đoạn văn trong
+# đúng một <w:t>, nên chỗ điền {{...}} không bị tách. CHỮ không chứa &, < hay >.
+make_docx() {
+    local out="$1" text="$2" dir="$TMP/docx-src" line
+    rm -rf "$dir"; mkdir -p "$dir/_rels" "$dir/word"
+    printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' > "$dir/[Content_Types].xml"
+    printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' > "$dir/_rels/.rels"
+    { printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+      while IFS= read -r line; do printf '<w:p><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>' "$line"; done <<< "$text"
+      printf '%s' '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>'
+    } > "$dir/word/document.xml"
+    zip_deflate "$out" "$dir" '[Content_Types].xml' _rels/.rels word/document.xml
+    unzip -tq "$out" >/dev/null 2>&1 || fail "bước 31: lỗi kịch bản, tệp mẫu thử dựng ra không phải zip hợp lệ (unzip -t)"
+}
+# upload_template TỆP TÊN_TỆP NHÃN: xin vé tải mẫu hợp đồng của cơ sở thứ hai lên (đúng cỡ, kiểu DOCX), PUT lên kho, báo xong;
+# mã HTTP của lần báo xong để lại ở STATUS, thân ở $TMP/body.
+upload_template() {
+    local file="$1" name="$2" label="$3" size
+    size="$(wc -c < "$file" | tr -d ' ')"
+    http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY2_ID/contract-template" "$ADMIN_TOKEN" \
+        "{\"fileName\":\"$name\",\"contentType\":\"$DOCX_TYPE\",\"sizeBytes\":$size}"
+    expect_status 201 "$label (xin đường tải mẫu lên)"
+    TEMPLATE_FILE_ID="$(json_string fileId)"
+    put_upload "$file" "$label"
+    http POST "$GATEWAY/api/leasing/v1/files/$TEMPLATE_FILE_ID/complete" "$ADMIN_TOKEN"
+}
+
+IMPORT_BODY="{\"unitId\":\"$UNIT2_ID\",\"tenantId\":\"__TENANT__\",\"startDate\":\"$IMPORT_START\",\"rentPeriods\":[{\"effectiveFrom\":\"$IMPORT_START\",\"rentVnd\":$IMPORT_RENT}],\"openingBalance\":{\"depositHeldVnd\":$DEPOSIT_HELD,\"openingDebtVnd\":$OPENING_DEBT,\"debtDescription\":\"$DEBT_NOTE\",\"rentPaidThrough\":\"$PAID_THROUGH\"}}"
+step "29. Nhập hợp đồng đang chạy P.201 (từ $IMPORT_START, đã trả đến $PAID_THROUGH, cọc $DEPOSIT_HELD, nợ $OPENING_DEBT): staff 403, quản trị 201, hai tin phiên bản 0"
+# Bỏ tin của property-service tới sau bước 28 (phòng P.102 ngừng dùng), để các phép đếm tin từ đây chỉ thấy tin của leasing.
+sleep 3; drain_queue
+http POST "$GATEWAY/api/leasing/v1/tenants" "$ADMIN_TOKEN" "{\"fullName\":\"$TENANT2_NAME\",\"phone\":\"0912345678\"}"
+expect_status 201 "bước 29 (tạo khách)"
+TENANT2_ID="$(json_string id)"
+[ -n "$TENANT2_ID" ] || fail "bước 29: phản hồi không có id: $(body)"
+IMPORT_BODY="${IMPORT_BODY/__TENANT__/$TENANT2_ID}"
+# Một khoản phí của cơ sở thứ hai, để dòng phí của tệp hợp đồng ở bước 31 có nội dung (nhập không tính tiền).
+http POST "$GATEWAY/api/leasing/v1/properties/$PROPERTY2_ID/fees" "$ADMIN_TOKEN" \
+    "{\"name\":\"Phí dịch vụ\",\"kind\":\"FIXED\",\"defaultQuantity\":1,\"rate\":{\"effectiveFrom\":\"$FEE_FROM\",\"unitPriceVnd\":$FEE_PRICE}}"
+expect_status 201 "bước 29 (phí dịch vụ của cơ sở thứ hai)"
+http POST "$GATEWAY/api/leasing/v1/contracts/import" "$STAFF_TOKEN" "$IMPORT_BODY"
+expect_status 403 "bước 29 (nhân viên nhập hợp đồng)"
+http POST "$GATEWAY/api/leasing/v1/contracts/import" "$ADMIN_TOKEN" "$IMPORT_BODY"
+expect_status 201 "bước 29 (nhập hợp đồng)"
+IMPORT_ID="$(json_string id)"
+[ -n "$IMPORT_ID" ] || fail "bước 29: phản hồi không có id: $(body)"
+[ "$(json_string status)" = ACTIVE ] && body | tr -d ' ' | grep -qF '"imported":true' || fail "bước 29: mong hợp đồng ACTIVE, imported true: $(body)"
+[ "$(json_last_number version)" = 0 ] || fail "bước 29: mong phiên bản hợp đồng 0: $(body)"
+[ "$(ob_field version)" = 0 ] && [ "$(ob_field status)" = ACTIVE ] && [ "$(ob_field depositHeldVnd)" = "$DEPOSIT_HELD" ] \
+    && [ "$(ob_field openingDebtVnd)" = "$OPENING_DEBT" ] && [ "$(ob_field rentPaidThrough)" = "$PAID_THROUGH" ] \
+    && [ "$(ob_field debtDescription)" = "$DEBT_NOTE" ] \
+    || fail "bước 29: mong số dư mở đầu phiên bản 0, ACTIVE, cọc $DEPOSIT_HELD, nợ $OPENING_DEBT \"$DEBT_NOTE\", mốc $PAID_THROUGH: $(body)"
+[ "$(json_string feesChargedThrough)" = "$PREV_PERIOD" ] || fail "bước 29: mong con trỏ phí mặc định $PREV_PERIOD (cơ sở chưa có kỳ nào): $(body)"
+expect_messages 2 "bước 29 (sự kiện nhập)" leasing.contract.upserted.v1=1 leasing.opening-balance.upserted.v1=1
+expect_envelope leasing.opening-balance.upserted.v1 "bước 29" "$(ev_num aggregateVersion 0)" "$(ev_str contractId "$IMPORT_ID")" \
+    "$(ev_num depositHeldVnd "$DEPOSIT_HELD")" "$(ev_num openingDebtVnd "$OPENING_DEBT")" \
+    "$(ev_str rentPaidThrough "$PAID_THROUGH")" "$(ev_str status ACTIVE)" "$(ev_str tenantName "$TENANT2_NAME")"
+expect_envelope leasing.contract.upserted.v1 "bước 29" "$(ev_num aggregateVersion 0)" "$(ev_str status ACTIVE)"
+
+step "30. Sửa số dư mở đầu (nợ $OPENING_DEBT -> $OPENING_DEBT2): 200, một tin phiên bản 1; gửi lại y hệt: 200, không tin nào"
+edit_body() { echo "{\"depositHeldVnd\":$DEPOSIT_HELD,\"openingDebtVnd\":$OPENING_DEBT2,\"debtDescription\":\"$DEBT_NOTE\",\"rentPaidThrough\":\"$PAID_THROUGH\",\"version\":$1}"; }
+http PUT "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/opening-balance" "$ADMIN_TOKEN" "$(edit_body 0)"
+expect_status 200 "bước 30 (sửa số dư mở đầu)"
+[ "$(ob_field version)" = 1 ] && [ "$(ob_field openingDebtVnd)" = "$OPENING_DEBT2" ] \
+    || fail "bước 30: mong số dư mở đầu phiên bản 1, nợ $OPENING_DEBT2: $(body)"
+[ "$(json_last_number version)" = 0 ] || fail "bước 30: cọc không đổi nên hợp đồng giữ phiên bản 0: $(body)"
+# Cọc không đổi: không có ContractUpserted, chỉ một OpeningBalanceUpserted.
+expect_messages 1 "bước 30 (sự kiện sửa)" leasing.opening-balance.upserted.v1=1
+expect_envelope leasing.opening-balance.upserted.v1 "bước 30" "$(ev_num aggregateVersion 1)" \
+    "$(ev_num openingDebtVnd "$OPENING_DEBT2")" "$(ev_str status ACTIVE)"
+http PUT "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/opening-balance" "$ADMIN_TOKEN" "$(edit_body 1)"
+expect_status 200 "bước 30 (gửi lại y hệt)"
+[ "$(ob_field version)" = 1 ] || fail "bước 30: gửi lại y hệt không được tăng phiên bản: $(body)"
+expect_messages 0 "bước 30 (gửi lại y hệt không phát gì)"
+
+step "31. Mẫu hợp đồng của cơ sở thứ hai: mẫu có trường lạ 422 TEMPLATE_INVALID; mẫu thử được nhận; sinh hợp đồng P.201 (DOCX đủ chữ)"
+# Mẫu dùng các trường thật của danh sách (GET /v1/contract-template/fields); mỗi chỗ điền nằm trọn trong một <w:t>.
+TEMPLATE_TEXT="HỢP ĐỒNG THUÊ PHÒNG (mẫu thử của smoke.sh)
+Bên cho thuê: {{ten_chu_nha}}
+Cơ sở: {{ten_co_so}}, {{dia_chi_co_so}}
+Phòng: {{ma_phong}} ({{ten_phong}})
+Bên thuê: {{ten_khach}}, điện thoại {{dien_thoai}}
+Thời hạn: từ {{ngay_bat_dau}} đến {{ngay_ket_thuc}}
+Giá thuê: {{tien_thue}} đồng ({{tien_thue_bang_chu}})
+Tiền cọc: {{tien_coc}} đồng ({{tien_coc_bang_chu}})
+Lịch đóng tiền: {{lich_dong_tien}}
+Các khoản phí: {{cac_khoan_phi}}
+Lập {{ngay_lap_chu}} ({{ngay_lap}})"
+BAD_TEMPLATE="$TMP/mau-sai.docx"; TEMPLATE="$TMP/mau-hop-dong-thu.docx"; DOCUMENT="$TMP/hop-dong.docx"
+make_docx "$BAD_TEMPLATE" "Bên thuê: {{ten_khach}}
+Ghi chú: {{truong_khong_co}}"
+upload_template "$BAD_TEMPLATE" "mau-sai.docx" "bước 31 (mẫu có trường lạ)"
+expect_status 422 "bước 31 (báo xong mẫu có trường lạ)"
+[ "$(json_string code)" = TEMPLATE_INVALID ] && [ "$(json_string reason)" = UNKNOWN_FIELD ] && grep -qF truong_khong_co "$TMP/body" \
+    || fail "bước 31: mong TEMPLATE_INVALID, reason UNKNOWN_FIELD nêu truong_khong_co: $(body)"
+make_docx "$TEMPLATE" "$TEMPLATE_TEXT"
+TEMPLATE_NAME="Mẫu hợp đồng thử.docx"
+upload_template "$TEMPLATE" "$TEMPLATE_NAME" "bước 31 (mẫu thử)"
+expect_status 200 "bước 31 (báo xong mẫu thử)"
+http GET "$GATEWAY/api/leasing/v1/properties/$PROPERTY2_ID/contract-template" "$ADMIN_TOKEN"
+expect_status 200 "bước 31 (xem mẫu của cơ sở)"
+[ "$(json_string fileId)" = "$TEMPLATE_FILE_ID" ] && [ "$(json_string fileName)" = "$TEMPLATE_NAME" ] \
+    && grep -qF '"ten_khach"' "$TMP/body" && grep -qF '"tien_thue_bang_chu"' "$TMP/body" \
+    || fail "bước 31: mong mẫu hiện hành $TEMPLATE_FILE_ID \"$TEMPLATE_NAME\" dùng ten_khach, tien_thue_bang_chu: $(body)"
+# Sinh tệp với Accept mặc định của curl (*/*); thân là tệp DOCX, tiêu đề ghi riêng.
+code="$(curl -s -D "$TMP/doc-headers" -o "$DOCUMENT" -w '%{http_code}' -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+    "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/document")" || code="000"
+[ "$code" = 200 ] || fail "bước 31 (sinh hợp đồng): mong HTTP 200, nhận $code. Thân: $(head -c 800 "$DOCUMENT" 2>/dev/null)"
+tr -d '\r' < "$TMP/doc-headers" > "$TMP/doc-headers.txt"
+DOC_NAME="hop-dong-P.201-$(printf '%04d%02d01' "$PREV_YEAR" "$PREV_MONTH").docx"
+grep -qiE '^cache-control: *no-store' "$TMP/doc-headers.txt" || fail "bước 31: mong Cache-Control: no-store: $(cat "$TMP/doc-headers.txt")"
+grep -qiF "content-type: $DOCX_TYPE" "$TMP/doc-headers.txt" || fail "bước 31: mong Content-Type $DOCX_TYPE: $(cat "$TMP/doc-headers.txt")"
+grep -qiE "^content-disposition: *attachment;.*filename\\*=UTF-8''$DOC_NAME" "$TMP/doc-headers.txt" \
+    || fail "bước 31: mong Content-Disposition attachment với filename*=UTF-8''$DOC_NAME: $(cat "$TMP/doc-headers.txt")"
+unzip -tq "$DOCUMENT" >/dev/null 2>&1 || fail "bước 31: tệp hợp đồng sinh ra không phải zip hợp lệ (unzip -t)"
+unzip -p "$DOCUMENT" word/document.xml > "$TMP/hop-dong.xml" 2>/dev/null || fail "bước 31: tệp hợp đồng không có word/document.xml"
+for want in "Bên thuê: $TENANT2_NAME, điện thoại 0912345678" "Phòng: P.201 (Phòng 201)" \
+    "Giá thuê: 6.000.000 đồng (Sáu triệu đồng)" "Tiền cọc: 6.000.000 đồng (Sáu triệu đồng)" \
+    "Thời hạn: từ 01/$(printf '%02d' "$PREV_MONTH")/$PREV_YEAR đến không thời hạn" \
+    "Lịch đóng tiền: Trả trước, hạn đóng ngày 5 hằng tháng" "Các khoản phí: Phí dịch vụ: 300.000 đồng/tháng" \
+    "Bên cho thuê: $OWNER_NAME"; do
+    grep -qF "$want" "$TMP/hop-dong.xml" || fail "bước 31: word/document.xml thiếu \"$want\": $(head -c 3000 "$TMP/hop-dong.xml")"
+done
+! grep -qF '{{' "$TMP/hop-dong.xml" || fail "bước 31: word/document.xml còn chỗ điền {{: $(head -c 3000 "$TMP/hop-dong.xml")"
+if [ -n "${BMY_SMOKE_SAVE_DIR:-}" ]; then
+    cp "$TEMPLATE" "$BMY_SMOKE_SAVE_DIR/mau-hop-dong-thu.docx" && cp "$DOCUMENT" "$BMY_SMOKE_SAVE_DIR/hop-dong-mau-thu.docx" \
+        || fail "bước 31: không chép được mẫu thử và tệp hợp đồng vào $BMY_SMOKE_SAVE_DIR"
+    echo "   (đã giữ mẫu thử và tệp hợp đồng sinh ra ở $BMY_SMOKE_SAVE_DIR)"
+fi
+
+step "32. Hủy hợp đồng nhập: 200, CANCELLED, tin số dư mở đầu CANCELLED phiên bản 2; sinh hợp đồng đã hủy 409; nhập lại P.201: 201"
+http GET "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID" "$ADMIN_TOKEN"
+expect_status 200 "bước 32 (đọc lại hợp đồng nhập)"
+IMPORT_VERSION="$(json_last_number version)"
+http POST "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/import/cancel" "$ADMIN_TOKEN" "{\"version\":$IMPORT_VERSION}"
+expect_status 200 "bước 32 (hủy hợp đồng nhập)"
+[ "$(json_string status)" = CANCELLED ] && [ "$(ob_field status)" = CANCELLED ] && [ "$(ob_field version)" = 2 ] \
+    || fail "bước 32: mong hợp đồng CANCELLED, số dư mở đầu CANCELLED phiên bản 2: $(body)"
+expect_messages 2 "bước 32 (sự kiện hủy)" leasing.contract.upserted.v1=1 leasing.opening-balance.upserted.v1=1
+expect_envelope leasing.opening-balance.upserted.v1 "bước 32" "$(ev_num aggregateVersion 2)" "$(ev_str status CANCELLED)"
+expect_envelope leasing.contract.upserted.v1 "bước 32" "$(ev_num aggregateVersion $((IMPORT_VERSION + 1)))" "$(ev_str status CANCELLED)"
+http POST "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/document" "$ADMIN_TOKEN"
+expect_status 409 "bước 32 (sinh hợp đồng đã hủy)"
+[ "$(json_string code)" = CONTRACT_CANCELLED ] || fail "bước 32: mong code CONTRACT_CANCELLED: $(body)"
+http POST "$GATEWAY/api/leasing/v1/contracts/import" "$ADMIN_TOKEN" "$IMPORT_BODY"
+expect_status 201 "bước 32 (nhập lại cùng phòng)"
+REIMPORT_ID="$(json_string id)"
+[ -n "$REIMPORT_ID" ] && [ "$REIMPORT_ID" != "$IMPORT_ID" ] && [ "$(ob_field version)" = 0 ] \
+    || fail "bước 32: mong hợp đồng nhập mới, số dư phiên bản 0: $(body)"
+expect_messages 2 "bước 32 (sự kiện nhập lại)" leasing.contract.upserted.v1=1 leasing.opening-balance.upserted.v1=1
 
 # Mọi bước so ngày với TODAY chốt lúc đầu; qua nửa đêm giữa chừng thì kết quả không chắc: chạy lại.
 [ "$(vn_today)" = "$TODAY" ] || fail "lần chạy bắt đầu ngày $TODAY nhưng kết thúc ngày $(vn_today) (giờ Việt Nam): chạy lại smoke.sh"

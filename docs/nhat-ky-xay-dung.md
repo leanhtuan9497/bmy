@@ -1598,3 +1598,97 @@ Q-31, Q-33, Q-12, Q-51; bản thiết kế 8.1b (thêm trước khi sửa mã c�
 **Câu hỏi cho chủ dự án (chưa quyết):** (1) hợp đồng nhập in giá thuê tại ngày bắt đầu hay giá đang áp dụng; (2) dòng phí theo đầu người chỉ in đơn giá, không in số người; (3) mỗi lần sinh tệp dùng mẫu hiện hành của cơ sở, kể cả cho hợp đồng ký theo mẫu cũ.
 
 **Còn treo:** chưa mở tệp sinh ra bằng Word; chưa đo lại heap với giới hạn 100.000 (ước khoảng một nửa của 128 MB).
+
+## Kế hoạch 2e, việc 7: `smoke.sh` qua nhập hợp đồng, sửa và hủy số dư mở đầu, mẫu và sinh tệp hợp đồng; tài liệu tổng (2026-12-01)
+
+**Đã làm:**
+- `infra/smoke.sh` bước 29 đến 32 trên phòng `P.201` của cơ sở thứ hai (bước 12, 13; mới mỗi lần chạy, chưa có kỳ nào, phòng không đồng hồ):
+  - 29: khách `Trần Thị Ánh Nguyệt` có điện thoại (R3), một phí dịch vụ cố định cho cơ sở; nhập hợp đồng bắt đầu ngày 1 tháng trước, giá 6.000.000, lịch mặc định, mốc cuối tháng này, cọc 6.000.000, nợ 1.500.000 là tiền điện nước (R8: không phải tiền thuê). Nhân viên 403, quản trị 201; hợp đồng `ACTIVE`, `imported`, phiên bản 0; số dư phiên bản 0, đủ số, diễn giải nguyên dấu; con trỏ phí mặc định là tháng trước. Đúng hai tin: `ContractUpserted` phiên bản 0 `ACTIVE`, `OpeningBalanceUpserted` `aggregateVersion` 0 với mã hợp đồng, cọc, nợ, mốc, `ACTIVE`, tên khách nguyên dấu.
+  - 30: sửa nợ thành 2.000.000: 200, số dư phiên bản 1, hợp đồng giữ phiên bản 0; đúng một tin `aggregateVersion` 1. Gửi lại y hệt: 200, phiên bản giữ 1, không tin nào.
+  - 31: mẫu có `{{truong_khong_co}}`: 422 `TEMPLATE_INVALID`, `UNKNOWN_FIELD`. Mẫu thử (17 trong 23 trường, tên tệp `Mẫu hợp đồng thử.docx`): 200; `GET` mẫu đúng tệp, tên nguyên dấu. Sinh tệp với `Accept` mặc định: 200, kiểu DOCX, `Cache-Control: no-store`, `filename*=UTF-8''hop-dong-P.201-<ngày bắt đầu>.docx`; `unzip -t` qua; `word/document.xml` có tên khách có dấu, "Giá thuê: 6.000.000 đồng (Sáu triệu đồng)", câu lịch đóng tiền, dòng phí, tên chủ nhà, không còn `{{`.
+  - 32: hủy: 200, hợp đồng và số dư `CANCELLED`, số dư phiên bản 2; đúng hai tin (`ContractUpserted` `CANCELLED` phiên bản 1, số dư `aggregateVersion` 2 `CANCELLED`); sinh tệp cho hợp đồng đã hủy 409 `CONTRACT_CANCELLED`; nhập lại cùng phòng: 201, số dư phiên bản 0, hai tin.
+- Tệp DOCX của mẫu thử dựng tại chỗ bằng hàm `zip_deflate` của kịch bản: dữ liệu nén và CRC-32 lấy từ `gzip -n`, đầu mục zip viết bằng `printf`. Không có tệp nhị phân trong kho.
+- Hàm `put_upload` (PUT lên kho với mọi tiêu đề của vé trừ `content-length`) tách từ bước 15 và dùng lại ở bước 31. Kiểm phong bì từng tin bằng `envelopes_of`/`expect_envelope`. Biến `BMY_SMOKE_SAVE_DIR` (tùy chọn) giữ lại mẫu thử và tệp sinh ra.
+- Tài liệu: `leasing-service.md` (đoạn đầu, bảng cấu trúc mã thêm các lớp còn thiếu, thứ tự khóa của 2e trong thứ tự đầy đủ, dòng thứ tự khóa của hủy thêm dòng kỳ `OPEN`, giới hạn 100.000 phần tử ở "Hạn của mẫu", số test từng lớp đếm lại, đoạn `smoke.sh`), `nghiep-vu/02` (kiểm thử đã có, ghi chú R8 ở điểm 3, điểm còn mở sau 2e), `ha-tang.md`, `ci.md`, `README.md`, `CLAUDE.md`, mục "Kế hoạch 2e, còn treo" dưới đây.
+
+**Cách chạy và kiểm:**
+- `./mvnw -B clean verify` toàn kho, xanh: `libs/events` 14, `libs/common` 139, property-service 91, leasing-service 782, gateway 37. Property-service và gateway dựng lại lần đầu từ khi `FileStorage.read` được thêm vào `libs/common`: vẫn biên dịch và xanh.
+- Cụm riêng `-p bmy2e` dựng mới (`up -d --build --wait`), `smoke.sh` in `OK` hai lần liên tiếp (mỗi lần khoảng 2 phút 16 giây), ngày chạy 01/12/2026 (trường hợp đầu tháng: hợp đồng P.102 và ngày ra cùng ngày 1, hợp đồng nhập bắt đầu 01/11), rồi `down -v`. Lần thứ hai đặt `BMY_SMOKE_SAVE_DIR` để giữ mẫu thử và tệp sinh ra trong thư mục làm việc không đưa vào kho.
+- Cố ý làm hỏng bốn chỗ (mỗi lần một bản sao tạm của kịch bản, chạy trên cùng cụm):
+  - bước 29 đòi `aggregateVersion` 1 cho tin nhập: bước 29 đỏ, in phong bì thật (phiên bản 0);
+  - bước 31 đòi tên khách không dấu "Tran Thi Anh Nguyet": bước 31 đỏ, in `word/document.xml`;
+  - bỏ lần tải mẫu thử: bước 31 đỏ (xem mẫu của cơ sở: 404 `TEMPLATE_NOT_FOUND`, vì mẫu có trường lạ đã bị từ chối);
+  - bước 32 đòi số dư phiên bản 1 sau khi hủy: bước 32 đỏ.
+
+**Quyết định (khác brief):**
+1. **Dựng DOCX bằng `gzip`, không bằng `zip` hay `python3`.** Git Bash trên máy phát triển không có `zip`, và `python3` ở đó là lối tắt tới Microsoft Store (không chạy). Brief cho phép dùng tệp mẫu có sẵn trong `infra/` khi thiếu `zip`; người điều phối cấm đưa tệp nhị phân vào kho. `gzip` có trong Git Bash và trên `ubuntu-latest`, nên kịch bản chỉ có một đường dựng, chạy giống nhau ở hai nơi. Thiếu `gzip` hay `unzip` thì kịch bản dừng ngay từ đầu, nêu tên công cụ.
+2. **Dùng cơ sở thứ hai và phòng `P.201`** thay vì một cơ sở mới: cơ sở này mới mỗi lần chạy, chưa có kỳ nào và không có đồng hồ, nên R4 không chạm và sửa, hủy luôn trước mọi bản tính.
+3. **Thêm vài phép kiểm ngoài brief:** sinh tệp cho hợp đồng đã hủy 409 `CONTRACT_CANCELLED`; nhập lại phát lại đúng hai tin phiên bản 0.
+
+**Còn treo:** chưa có lần CI nào chạy bước 29 đến 32 (`unzip` trên `ubuntu-latest` theo danh sách gói của ảnh, chưa thấy tận mắt); **chưa ai mở tệp sinh ra bằng Word**.
+
+## Kế hoạch 2e, còn treo (2026-12-01)
+
+Gom từ sổ theo dõi của người điều phối (phán quyết R1 đến R12, các lượt rà soát) và mục "Còn treo" của từng việc. Không mục nào được chủ dự án duyệt; chỉ ghi sự thật. Lượt rà soát lại chung của vòng sửa việc 5 và 6 (commit `4d4b33b`) còn đang chạy khi việc 7 viết mục này.
+
+### Cần chủ dự án xác nhận trước: R8 sửa ví dụ đã duyệt của Q-31
+- **R8:** ví dụ của Q-31 mà chủ dự án đã duyệt, "khách trả đến 15/09: nhập mốc 31/08 + nợ 3.000.000", **thu tiền thuê hai lần**: hệ thống thu tiền thuê từ mốc + 1, nên kỳ 9 thu cả tháng 9 (6.000.000) trong khi nợ mở đầu đã có 3.000.000 của nửa sau tháng 9; khách bị đòi 9.000.000.
+- Cách hệ thống làm theo R8: mốc là **ngày cuối của tháng tiền thuê đang trả dở** (30/09), nợ mở đầu chỉ là **phần chưa trả của tháng đó** (3.000.000 cho 16–30/09); chưa trả tháng nào thì mốc là ngày liền trước ngày bắt đầu và không ghi tiền thuê vào nợ. Thông báo lỗi của `RENT_PAID_THROUGH_NOT_MONTH_END`, bản thiết kế 8.1b, `nghiep-vu/02`, `man-hinh/17` và `leasing-service.md` đã theo cách này, ghi là chờ chủ dự án xác nhận.
+- **Tài liệu quyết định (`docs/superpowers/specs/2026-11-29-quyet-dinh-truoc-ke-hoach-2.md`) vẫn mang ví dụ cũ**, chưa sửa vì là chỗ chủ dự án đã duyệt. Cần chủ dự án xác nhận để sửa nó.
+
+### Phán quyết của người điều phối (mặc định của nhóm xây, chủ dự án chưa duyệt)
+- **R1:** phiên bản số dư mở đầu bắt đầu từ 0 (`@Version` thường như hợp đồng): nhập 0, sửa đầu 1, hủy sau đó 2; bên nhận phải coi 0 là phiên bản đầu hợp lệ.
+- **R2:** mốc tiền thuê đã trả không sau ngày kết thúc khi hợp đồng có ngày kết thúc (400 `RENT_PAID_THROUGH_AFTER_END`); hợp đồng không thời hạn không có cận trên.
+- **R3:** nhập đòi khách có điện thoại hoặc email như kích hoạt (409 `CONTRACT_INCOMPLETE`, Q-52).
+- **R4:** ngày đọc chỉ số mở đầu không sau ngày đọc của kỳ `OPEN` sớm nhất mà hợp đồng phải đọc (400 `OPENING_READING_AFTER_PERIOD`).
+- **R5:** `feesChargedThrough` gửi lên không trước giá trị mặc định (không thu lùi phí; 400 `FEES_CHARGED_THROUGH_TOO_EARLY`), không sau tháng hiện tại.
+- **R6:** sửa chỉ số mở đầu qua `PUT .../move-in-readings` của hợp đồng nhập: chỉ quản trị, không để đồng hồ đang dùng nào thiếu chỉ số, theo R4.
+- **R7:** mốc tiền thuê bằng đúng ngày kết thúc vẫn hợp lệ dù ngày đó giữa tháng tiền thuê.
+- **R8:** xem mục trên.
+- **R9:** hủy hợp đồng nhập khóa các biên bản của hợp đồng trước dòng hợp đồng; khóa biên bản khóa dòng hợp đồng với mọi biên bản và từ chối hợp đồng `CANCELLED`.
+- **R10:** hủy hợp đồng nhập khóa các dòng kỳ `OPEN` của cơ sở sau khóa cơ sở và từ chối khi hợp đồng còn khoản phát sinh (409 `IMPORT_HAS_CHARGES`; người vận hành xóa khoản trước); lần đọc kỳ của hợp đồng đã hủy được giữ.
+- **R11:** mẫu có quan hệ `attachedTemplate` ra ngoài bị từ chối (`EXTERNAL_RELATIONSHIP`), lời nhắn chỉ cách gỡ trong Word; tự bỏ quan hệ thay vì từ chối là việc chủ dự án quyết.
+- **R12:** bộ điền mẫu nhận tối đa 100.000 phần tử XML trong thân, đầu trang, chân trang (hạ từ 200.000 để hai lượt điền cùng lúc vừa heap 384 MB); bước kiểm khi tải mẫu lên đi qua `FillPermits`.
+
+### Câu hỏi cho chủ dự án
+- Tệp hợp đồng của hợp đồng nhập (và mọi hợp đồng có giai đoạn giá sau) in giá thuê tại ngày bắt đầu hay giá đang áp dụng. Hiện in giá tại ngày bắt đầu.
+- Dòng phí theo đầu người (`PER_HEAD`) trong tệp hợp đồng chỉ in đơn giá, không in số người.
+- Mỗi lần sinh tệp dùng mẫu hiện hành của cơ sở, kể cả cho hợp đồng đã ký theo mẫu cũ.
+- Mẫu có `attachedTemplate`: từ chối (hiện tại, R11) hay tự bỏ quan hệ đó rồi nhận.
+- Cách đọc số tiền bằng chữ: "linh" (không "lẻ"), "nghìn" (không "ngàn"), "tư" sau hàng chục từ 2.
+- Danh sách 23 trường của mẫu là đề xuất của nhóm xây; chốt lại khi chủ dự án gửi mẫu hợp đồng thật.
+- Mặc định của `feesChargedThrough`: tháng liền trước kỳ `OPEN` sớm nhất; không có kỳ mở mà có kỳ đã chốt thì tháng của kỳ mới nhất; chưa có kỳ nào thì tháng liền trước tháng hiện tại. Hai trường hợp biên: cơ sở còn một kỳ mở đã cũ thì kỳ đó thu phí từ tháng của nó trở đi; cơ sở chưa có kỳ nào mà kỳ đầu được mở tay cho tháng hiện tại thì theo mặc định tháng đó không thu phí (phải nhập tay tháng sớm hơn).
+- Biên bản nhận phòng bổ sung không nhận chỉ số (chỉ số mở đầu sửa qua đường nhận phòng của hợp đồng, R6).
+- Gợi ý hoàn ở quyết toán cho các ngày đã trả ngoài hệ thống (không có dòng tiền thuê đã lưu) tính theo giá hợp đồng tại đầu tháng tiền thuê chứa chúng, chia theo số ngày của tháng tiền thuê.
+
+### Kiểm mẫu từ chối nhầm (biết trước, đã ghi ở `leasing-service.md` và `man-hinh/11-settings.md`)
+- Số trang đặt trong hộp chữ (Word lưu trong `mc:AlternateContent`).
+- Trường `IF`, và mọi trường ngoài danh sách cho phép.
+- Công thức có trường lồng (`= { NUMPAGES } - 1`).
+- Biểu đồ Word và đối tượng nhúng (quan hệ `package`).
+- Ảnh SVG có `DOCTYPE`.
+- Tài liệu có mẫu đính kèm ngoài (`attachedTemplate`, R11).
+- Quy tắc lỗi gõ: `{{ten}` hay `{ten}}` ở bất kỳ đâu trong chữ thường cũng chặn mẫu.
+
+### Ứng viên sửa (FIX-CANDIDATE) và minor để lại
+- **Rà soát lại việc 4 (FIX-CANDIDATE):** `HandoverService.update` nạp biên bản không khóa, nên có thể khóa chéo với hủy hợp đồng nhập (kết thúc thành 409 qua bộ xử lý tranh chấp, không hỏng dữ liệu): nên nạp bằng `findForUpdate`; chưa có test tất định cho nhánh "danh sách biên bản đọc lại khác" của hủy; các test giữ khóa có thể kiểm việc chờ qua `pg_stat_activity`. (Dòng thứ tự khóa của hủy thiếu "dòng kỳ `OPEN`" ở `leasing-service.md`: đã sửa ở việc 7.)
+- **Việc 3:** gợi ý hoàn cho quãng trả ngoài hệ thống dùng ranh giới tháng của lịch hiện tại; `SUPPLEMENTARY_NOTE_REQUIRED` kiểm trước `HANDOVER_EXISTS`; `MutableTestClock.withZone` trả bản chụp đứng yên.
+- **Việc 4:** các test đua là xác suất; xóa tệp trên kho nằm trong giao dịch database (như các đường sẵn có).
+- **Việc 6:** `GET .../contract-template` đọc lại và phân tích tệp mỗi lần xem, trong `FillPermits` (nên lưu danh sách trường lúc báo xong); tệp mẫu cũ xóa trên kho sau khi xác nhận, lỗi kho để lại tệp mồ côi (có `WARN`); tìm lại mẫu khi tệp mẫu vừa bị thay (m4) không có test tất định; chưa đo lại heap ở giới hạn 100.000 phần tử; chưa có mẫu phụ lục gia hạn (màn Chi tiết hợp đồng còn nút "phụ lục gia hạn từ mẫu").
+- **Hủy hợp đồng nhập:** lần đọc kỳ đã nhập cho hợp đồng ở kỳ đang mở được giữ, thành "của khách trước" với hợp đồng sau (phải nhập lại).
+
+### Cho kế hoạch 3 (Tài chính)
+- Phiên bản 0 là phiên bản đầu hợp lệ của `OpeningBalanceUpserted` (R1).
+- Sửa chỉ con trỏ phí phát `OpeningBalanceUpserted` phiên bản cao hơn với thân giống hệt bản trước: Tài chính không được ghi đảo rồi ghi lại khi số tiền không đổi.
+- Từ kế hoạch 2d: "phát lại toàn bộ" của Tài chính phải phát lại `DepositSettled` cho mọi cọc đã xử lý.
+- Bút toán mở sổ, hóa đơn "nợ mở sổ", ghi đảo khi sửa hay hủy (các dòng kiểm thử còn lại của `nghiep-vu/02`).
+
+### Tệp hợp đồng sinh ra
+- **Chưa ai mở một tệp sinh ra bằng Word** (hay LibreOffice, Word trên điện thoại). Các test và `smoke.sh` bước 31 chỉ kiểm cấu trúc zip và chữ trong `word/document.xml`. Việc 7 để lại một mẫu thử và một tệp sinh từ nó (dữ liệu thử, không có dữ liệu thật) trong thư mục làm việc không đưa vào kho, để chủ dự án mở thử; cần một lần thử với mẫu thật.
+
+### Để lại có chủ ý (theo kế hoạch 2e)
+- Phía Tài chính của số dư mở đầu: kế hoạch 3.
+- Nhập hàng loạt từ tệp; tiến độ nhập của cơ sở (suy ra ở giao diện).
+- Nhập hợp đồng đã hết hạn hoặc đã kết thúc.
+- Lặp dòng bảng trong mẫu DOCX; chuyển PDF; lưu tệp đã sinh.
+- Các điểm của "Kế hoạch 2d, còn treo" không thuộc phạm vi 2e.

@@ -96,7 +96,10 @@ public class HandoverService {
      */
     @Transactional
     public HandoverResponse create(UUID contractId, HandoverCreateRequest request) {
-        Contract contract = contracts.findById(contractId).orElseThrow(() -> new DomainException(
+        // Khóa dòng hợp đồng (lần nạp đầu; chưa giữ khóa biên bản nào nên hợp đồng trước là đúng thứ tự): lập biên bản
+        // chạy lần lượt với hủy hợp đồng nhập, không lọt biên bản lên hợp đồng đang bị hủy (kế hoạch 2e, việc 4, vòng
+        // sửa 1). Sau đó chỉ chèn biên bản mới, không khóa biên bản có sẵn nào.
+        Contract contract = contracts.findForUpdate(contractId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "CONTRACT_NOT_FOUND", "Không tìm thấy hợp đồng"));
         requireStatusFor(contract, request.kind());
         LocalDate performedOn = performedOn(request.performedOn());

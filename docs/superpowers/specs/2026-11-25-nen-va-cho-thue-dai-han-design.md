@@ -311,7 +311,7 @@ Sửa và hủy số dư mở đầu (kế hoạch 2e, việc 4; Q-32), **mặc 
 - "Chưa có bản tính kỳ nào" được hiểu chặt hơn: hợp đồng **chưa có bản tính nào, mọi loại, kể cả bản đã hủy**, nên cũng chưa có dòng tiền thuê nào. Lý do: nâng mốc lên trên dòng tiền thuê đã lưu thì thu trùng; hạ xuống dưới thì để hở; hủy khi đã có bản tính thì T lùi về ngày bắt đầu và tính lại từ đầu.
 - Chỉ sửa, hủy khi hợp đồng nhập đang có hiệu lực; đã báo trả thì hủy báo trả trước.
 - Sửa kiểm như lúc nhập, theo lịch và ngày kết thúc **hiện tại** của hợp đồng, nhưng mốc "tiền thuê đã trả đến" và con trỏ phí chỉ bị kiểm khi giá trị đổi (đổi lịch sau khi nhập có thể làm mốc cũ không còn là cuối tháng tiền thuê; sửa riêng số nợ không bị chặn vì thế). Cọc của hợp đồng theo cọc đang giữ.
-- Hủy: hợp đồng sang "đã hủy", bỏ dòng lịch (phòng nhập lại được ngay), chỉ số mở đầu và ảnh, biên bản nháp và tệp của nó, con trỏ phí; số dư sang "đã hủy". Có biên bản đã khóa (chứng cứ đã ký) thì không hủy được.
+- Hủy: hợp đồng sang "đã hủy", bỏ dòng lịch (phòng nhập lại được ngay), chỉ số mở đầu và ảnh, biên bản nháp và tệp của nó, con trỏ phí; số dư sang "đã hủy". Có biên bản đã khóa (chứng cứ đã ký) thì không hủy được. Còn khoản phát sinh thì không hủy được, xóa khoản trước (phán quyết R10: khoản của hợp đồng đã hủy không lên hóa đơn nào). Lần đọc kỳ đã nhập ở kỳ đang mở được giữ; với hợp đồng sau trên phòng chúng là lần đọc của khách trước, phải nhập lại.
 - Phát lại toàn bộ (Q-38) gồm mọi số dư mở đầu, cả bản đã hủy, với phiên bản đang lưu.
 
 ### 8.2 Chu kỳ hàng tháng

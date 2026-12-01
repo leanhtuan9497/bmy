@@ -25,6 +25,13 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     @Query("select c from Contract c where c.id = :id")
     Optional<Contract> findForUpdate(@Param("id") UUID id);
 
+    /**
+     * Trạng thái hợp đồng đọc thẳng từ database (truy vấn giá trị, không lấy bản đã nạp trong phiên): kiểm lại sau khi
+     * chờ một khóa (thêm khoản phát sinh chờ dòng kỳ mà hủy hợp đồng nhập đang giữ; phán quyết R10 của 2e).
+     */
+    @Query("select c.status from Contract c where c.id = :id")
+    Optional<ContractStatus> findStatus(@Param("id") UUID id);
+
     /** Hợp đồng của khách đứng tên {@code tenantId} có trạng thái ngoài {@code statuses}, theo mã (thứ tự khóa cố định). */
     List<Contract> findByTenantIdAndStatusNotInOrderById(UUID tenantId, Collection<ContractStatus> statuses);
 

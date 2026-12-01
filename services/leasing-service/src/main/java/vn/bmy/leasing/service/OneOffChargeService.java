@@ -79,6 +79,7 @@ public class OneOffChargeService {
                     "Chỉ thêm được khoản phát sinh cho hợp đồng đang có hiệu lực");
         }
         BillingPeriod period = lockLatestOpenPeriod(contract.getPropertyId());
+        requireStillActive(contractId);
         OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
                 value.description(), value.amountVnd(), value.reason(), value.ticketId()));
         return OneOffChargeResponse.of(charge);
@@ -113,6 +114,8 @@ public class OneOffChargeService {
                         "Kỳ đã chốt mà hợp đồng không có hóa đơn kỳ đó; hãy thêm khoản vào kỳ đang mở");
             }
             recalculation.lockForPeriodData(contract, Set.of(period.getPeriodMonth()));
+        } else {
+            requireStillActive(contractId);
         }
         OneOffCharge charge = charges.saveAndFlush(new OneOffCharge(contractId, period.getId(), value.kind(),
                 value.description(), value.amountVnd(), value.reason(), value.ticketId()));
@@ -180,6 +183,18 @@ public class OneOffChargeService {
             return OneOffChargeResponse.of(charge, unit == null ? null : unit.code(),
                     tenant == null ? null : tenant.getFullName());
         }).toList();
+    }
+
+    /**
+     * Kỳ đang mở đã giữ khóa chia sẻ: đọc lại trạng thái hợp đồng từ database (hợp đồng đọc lúc đầu không khóa). Hủy hợp
+     * đồng nhập khóa ghi các dòng kỳ đang mở trước khi kiểm khoản phát sinh; lần thêm chờ dòng kỳ đó thì sau khi hủy
+     * xác nhận thấy hợp đồng đã hủy: 409 {@code CONTRACT_NOT_ACTIVE}, không chèn (phán quyết R10 của 2e).
+     */
+    private void requireStillActive(UUID contractId) {
+        if (contracts.findStatus(contractId).orElse(null) != ContractStatus.ACTIVE) {
+            throw new DomainException(HttpStatus.CONFLICT, "CONTRACT_NOT_ACTIVE",
+                    "Chỉ thêm được khoản phát sinh cho hợp đồng đang có hiệu lực");
+        }
     }
 
     /**

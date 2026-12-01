@@ -598,6 +598,168 @@ class OpeningBalanceApiTest extends IntegrationTestBase {
         }
     }
 
+    // ---- Vòng sửa 1 (phán quyết R10, minor 1, minor 2) ----
+
+    private ResultActions addCharge(UUID contract) throws Exception {
+        return mvc.perform(post("/v1/contracts/" + contract + "/one-off-charges").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"kind\":\"ONE_OFF\",\"description\":\"Thay bóng đèn\",\"amountVnd\":50000}"));
+    }
+
+    @Test void cancelWithOneOffChargeIs409() throws Exception {
+        // R10: khoản phát sinh của hợp đồng bị hủy không lên bản tính nào; người vận hành xóa khoản trước.
+        UUID contract = importP202();
+        data.openPeriod(property, "2026-09");
+        String charge = JsonPath.read(addCharge(contract).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString(), "$.id");
+
+        cancel("ADMIN", contract, 0)
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IMPORT_HAS_CHARGES"));
+        assertThat(jdbc.queryForObject("select status from contract where id = ?", String.class, contract))
+                .isEqualTo("ACTIVE");
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                "/v1/one-off-charges/" + charge).param("version", "0").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isNoContent());
+        cancel("ADMIN", contract, 0).andExpect(status().isOk());
+    }
+
+    @Test void cancelWaitsForOpenPeriodChargeWriterAndSeesItsCharge() throws Exception {
+        // Một kết nối riêng giữ khóa chia sẻ dòng kỳ đang mở (như thêm khoản phát sinh) và chèn một khoản cho hợp đồng
+        // trong cùng giao dịch. Hủy phải chờ; nhả ra thì hủy thấy khoản đó và 409.
+        UUID contract = importP202();
+        UUID p9 = data.openPeriod(property, "2026-09");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (java.sql.Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from billing_period where id = '" + p9 + "' for share");
+                st.execute("""
+                        insert into one_off_charge (id, contract_id, period_id, kind, description, amount_vnd, version,
+                                                    created_at, created_by, updated_at, updated_by)
+                        values ('%s', '%s', '%s', 'ONE_OFF', 'Thay bóng đèn', 50000, 0, now(), 't', now(), 't')"""
+                        .formatted(UUID.randomUUID(), contract, p9));
+            }
+            Future<MockHttpServletResponse> running = pool.submit(() -> cancel("ADMIN", contract, 0).andReturn()
+                    .getResponse());
+            try {
+                running.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                throw new AssertionError("Hủy phải chờ khóa của kỳ đang mở, nhưng đã xong");
+            } catch (java.util.concurrent.TimeoutException waiting) {
+                // đúng: đang chờ
+            }
+            holder.commit();
+            assertThat(outcome(running.get(30, java.util.concurrent.TimeUnit.SECONDS)))
+                    .isEqualTo("409 IMPORT_HAS_CHARGES");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("select status from contract where id = ?", String.class, contract))
+                .isEqualTo("ACTIVE");
+    }
+
+    @Test void chargeAddedAfterWaitingOnCancelledContractIs409() throws Exception {
+        // Mặt kia của R10: một kết nối riêng làm như hủy (khóa ghi dòng kỳ đang mở, đổi hợp đồng sang CANCELLED). Thêm
+        // khoản đã đọc hợp đồng còn ACTIVE rồi chờ dòng kỳ; nhả ra thì phải 409 CONTRACT_NOT_ACTIVE, không chèn.
+        UUID contract = importP202();
+        UUID p9 = data.openPeriod(property, "2026-09");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (java.sql.Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from billing_period where id = '" + p9 + "' for no key update");
+            }
+            Future<MockHttpServletResponse> running = pool.submit(() -> addCharge(contract).andReturn().getResponse());
+            try {
+                running.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                throw new AssertionError("Thêm khoản phải chờ khóa của kỳ đang mở, nhưng đã xong");
+            } catch (java.util.concurrent.TimeoutException waiting) {
+                // đúng: đang chờ
+            }
+            try (var st = holder.createStatement()) {
+                st.execute("update contract set status = 'CANCELLED', version = version + 1 where id = '" + contract
+                        + "'");
+            }
+            holder.commit();
+            assertThat(outcome(running.get(30, java.util.concurrent.TimeUnit.SECONDS)))
+                    .isEqualTo("409 CONTRACT_NOT_ACTIVE");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(data.count("select count(*) from one_off_charge where contract_id = ?", contract)).isZero();
+    }
+
+    @Test void chargeRacingCancelNeverLeavesChargeOnCancelledContract() throws Exception {
+        UUID contract = importP202();
+        data.openPeriod(property, "2026-09");
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        String added;
+        String cancelled;
+        try {
+            Future<String> adding = pool.submit(() -> {
+                go.await();
+                return outcome(addCharge(contract).andReturn().getResponse());
+            });
+            Future<String> cancelling = pool.submit(() -> {
+                go.await();
+                return outcome(cancel("ADMIN", contract, 0).andReturn().getResponse());
+            });
+            go.countDown();
+            added = adding.get();
+            cancelled = cancelling.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(added + " / " + cancelled).isIn("201 / 409 IMPORT_HAS_CHARGES",
+                "409 CONTRACT_NOT_ACTIVE / 200");
+        String status = jdbc.queryForObject("select status from contract where id = ?", String.class, contract);
+        long charges = data.count("select count(*) from one_off_charge where contract_id = ?", contract);
+        assertThat(status.equals("CANCELLED") && charges > 0).as("hợp đồng đã hủy còn khoản phát sinh").isFalse();
+    }
+
+    @Test void handoverCreateRacingCancelNeverLeavesHandoverOnCancelledContract() throws Exception {
+        UUID contract = importP202();
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        String created;
+        String cancelled;
+        try {
+            Future<String> creating = pool.submit(() -> {
+                go.await();
+                return outcome(mvc.perform(post("/v1/contracts/" + contract + "/handovers")
+                        .with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                        .content("{\"kind\":\"CHECK_IN\",\"performedOn\":\"2026-09-20\",\"notes\":\"Lập bổ sung\"}"))
+                        .andReturn().getResponse());
+            });
+            Future<String> cancelling = pool.submit(() -> {
+                go.await();
+                return outcome(cancel("ADMIN", contract, 0).andReturn().getResponse());
+            });
+            go.countDown();
+            created = creating.get();
+            cancelled = cancelling.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(created).isIn("201", "409 CONTRACT_NOT_ACTIVE");
+        assertThat(cancelled).isIn("200", "409 CONCURRENT_UPDATE");
+        String status = jdbc.queryForObject("select status from contract where id = ?", String.class, contract);
+        long handovers = data.count("select count(*) from handover where contract_id = ?", contract);
+        assertThat(status.equals("CANCELLED") && handovers > 0).as("hợp đồng đã hủy còn biên bản").isFalse();
+    }
+
+    @Test void editWithOldBalanceVersionAfterFeesOnlyEditIs409() throws Exception {
+        UUID contract = importP202();
+        edit("ADMIN", contract, balance(6_000_000, 0, null, "2026-09-30", "2026-09", 0))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.openingBalance.version").value(1));
+
+        edit("ADMIN", contract, balance(5_000_000, 0, null, "2026-09-30", null, 0))
+           .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"));
+        assertThat(jdbc.queryForObject("select deposit_vnd from contract where id = ?", Long.class, contract))
+                .isEqualTo(6_000_000);
+    }
+
     // ---- Phát lại (Q-38) ----
 
     @Test void republishIncludesOpeningBalances() throws Exception {

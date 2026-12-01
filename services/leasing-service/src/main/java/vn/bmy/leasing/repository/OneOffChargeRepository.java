@@ -11,6 +11,12 @@ import vn.bmy.leasing.entity.OneOffCharge;
 
 public interface OneOffChargeRepository extends JpaRepository<OneOffCharge, UUID> {
 
+    /**
+     * Hợp đồng có khoản phát sinh nào chưa (mọi kỳ). Hủy hợp đồng nhập gọi sau khi khóa ghi các dòng kỳ đang mở, nên
+     * không lọt lần thêm đang chạy (phán quyết R10 của 2e).
+     */
+    boolean existsByContractId(UUID contractId);
+
     /** Khoản phát sinh của một kỳ, theo thứ tự nhập. */
     List<OneOffCharge> findByPeriodIdOrderByCreatedAtAscIdAsc(UUID periodId);
 

@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,6 +44,7 @@ import vn.bmy.leasing.repository.ContractBillingStateRepository;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.HandoverRepository;
 import vn.bmy.leasing.repository.OccupancyRepository;
+import vn.bmy.leasing.repository.OneOffChargeRepository;
 import vn.bmy.leasing.repository.OpeningBalanceRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.StoredFileRepository;
@@ -71,6 +73,7 @@ public class ContractImportService {
     static final String CONTRACT_NOT_IMPORTED = "CONTRACT_NOT_IMPORTED";
     static final String OPENING_BALANCE_LOCKED = "OPENING_BALANCE_LOCKED";
     static final String IMPORT_HAS_LOCKED_HANDOVER = "IMPORT_HAS_LOCKED_HANDOVER";
+    static final String IMPORT_HAS_CHARGES = "IMPORT_HAS_CHARGES";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
 
@@ -92,6 +95,7 @@ public class ContractImportService {
     private final StoredFileRepository storedFiles;
     private final FileService files;
     private final EntityManager entityManager;
+    private final OneOffChargeRepository oneOffCharges;
     private final Clock clock;
 
     public ContractImportService(ContractRepository contracts, UnitCopyRepository units,
@@ -100,7 +104,8 @@ public class ContractImportService {
             ContractEvents contractEvents, OpeningBalanceEvents openingBalanceEvents, PropertyLock propertyLock,
             TenantRepository tenants, OpeningBalanceRepository openingBalances, ReceivableRepository receivables,
             HandoverRepository handovers, OccupancyRepository occupancies, StoredFileRepository storedFiles,
-            FileService files, EntityManager entityManager, Clock clock) {
+            FileService files, EntityManager entityManager, OneOffChargeRepository oneOffCharges, Clock clock) {
+        this.oneOffCharges = oneOffCharges;
         this.openingBalances = openingBalances;
         this.receivables = receivables;
         this.handovers = handovers;
@@ -283,11 +288,11 @@ public class ContractImportService {
 
         boolean balanceChanged = balance.set(request.depositHeldVnd(), request.openingDebtVnd(), description,
                 paidThrough);
-        boolean depositChanged = contract.changeDeposit(request.depositHeldVnd());
         if (!balanceChanged && !feesChanged) {
             return new ContractImportResponse(contractService.view(contractId), state.getFeesChargedThrough()
                     .toString());
         }
+        boolean depositChanged = contract.changeDeposit(request.depositHeldVnd());
         if (feesChanged) {
             state.chargeFeesThrough(requestedFees);
             billingStates.flush();
@@ -306,21 +311,27 @@ public class ContractImportService {
     /**
      * Hủy hợp đồng nhập (kế hoạch 2e, việc 4; Q-32): nhập nhầm cả hợp đồng. Khóa: các dòng biên bản của hợp đồng (theo
      * mã; thứ tự chung biên bản → hợp đồng, như khóa biên bản) rồi dòng hợp đồng (lần nạp đầu) → bản sao phòng → khóa
-     * cơ sở → tệp → lần đọc. Thứ tự kiểm: có (404), phiên bản hợp đồng (409 {@code CONCURRENT_UPDATE}), là hợp đồng
-     * nhập (409 {@code CONTRACT_NOT_IMPORTED}), {@code ACTIVE} (409 {@code CONTRACT_NOT_ACTIVE}), chưa có bản tính nào
-     * (409 {@code OPENING_BALANCE_LOCKED}), không có biên bản đã khóa (409 {@code IMPORT_HAS_LOCKED_HANDOVER}). Rồi xóa
+     * cơ sở → các dòng kỳ đang mở theo tháng (phán quyết R10) → tệp → lần đọc. Thứ tự kiểm: có (404), phiên bản hợp
+     * đồng hoặc danh sách biên bản đã đổi sau khi khóa (409 {@code CONCURRENT_UPDATE}), là hợp đồng nhập (409
+     * {@code CONTRACT_NOT_IMPORTED}), {@code ACTIVE} (409 {@code CONTRACT_NOT_ACTIVE}), chưa có bản tính nào (409
+     * {@code OPENING_BALANCE_LOCKED}), không có biên bản đã khóa (409 {@code IMPORT_HAS_LOCKED_HANDOVER}), không có
+     * khoản phát sinh nào (409 {@code IMPORT_HAS_CHARGES}). Rồi xóa
      * dòng lịch, lần đọc nhận phòng cùng ảnh, biên bản nháp cùng tệp, dòng con trỏ phí; hợp đồng → {@code CANCELLED}
      * (một {@code ContractUpserted}); số dư → {@code CANCELLED}, phiên bản + 1 (một {@code OpeningBalanceUpserted}).
      * Phòng nhập lại được ngay.
      */
     @Transactional
     public ContractResponse cancelImport(UUID contractId, long version) {
+        List<UUID> lockedIds = handovers.findIdsByContractId(contractId);
         List<Handover> handoverRows = new ArrayList<>();
-        for (UUID handoverId : handovers.findIdsByContractId(contractId)) {
+        for (UUID handoverId : lockedIds) {
             handovers.findForUpdate(handoverId).ifPresent(handoverRows::add);
         }
         Contract contract = contracts.findForUpdate(contractId).orElseThrow(ContractImportService::contractNotFound);
-        if (contract.getVersion() != version) {
+        if (contract.getVersion() != version
+                || !new HashSet<>(handovers.findIdsByContractId(contractId)).equals(new HashSet<>(lockedIds))) {
+            // Vòng sửa 1, minor 1: biên bản lập (hay bị xóa) giữa lúc đọc danh sách và lúc khóa hợp đồng; lập biên bản
+            // khóa dòng hợp đồng nên sau khóa này danh sách không đổi nữa.
             throw new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
                     Problems.concurrentUpdate().getDetail());
         }
@@ -328,9 +339,17 @@ public class ContractImportService {
         OpeningBalance balance = balanceOf(contract);
         requireActive(contract, balance);
         lockUnitAndPropertyAndRequireNoReceivable(contract);
+        // Phán quyết R10: khóa ghi các dòng kỳ đang mở theo tháng (như chốt quyết toán): chờ mọi lần thêm khoản phát
+        // sinh đang giữ khóa chia sẻ xác nhận xong, và lần thêm mới sẽ thấy hợp đồng đã hủy.
+        periods.lockOpenOfProperty(contract.getPropertyId());
         if (handoverRows.stream().anyMatch(h -> h.getStatus() != HandoverStatus.DRAFT)) {
             throw new DomainException(HttpStatus.CONFLICT, IMPORT_HAS_LOCKED_HANDOVER,
                     "Hợp đồng đã có biên bản bàn giao đã khóa (chứng cứ đã ký), không hủy nhập được");
+        }
+        if (oneOffCharges.existsByContractId(contractId)) {
+            throw new DomainException(HttpStatus.CONFLICT, IMPORT_HAS_CHARGES,
+                    "Hợp đồng còn khoản phát sinh: xóa các khoản đó trước rồi hủy (khoản của hợp đồng đã hủy không lên"
+                            + " hóa đơn nào)");
         }
 
         // Tệp trước, lần đọc sau: khóa một lượt (theo mã) mọi tệp sắp xóa, của biên bản nháp và ảnh đồng hồ.

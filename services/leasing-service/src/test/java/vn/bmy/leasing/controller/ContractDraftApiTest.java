@@ -201,6 +201,7 @@ class ContractDraftApiTest extends IntegrationTestBase {
            .andExpect(jsonPath("$.schedule.issueDay").value(1))
            .andExpect(jsonPath("$.scheduleCustomized").value(false))
            .andExpect(jsonPath("$.feesCustomized").value(false))
+           .andExpect(jsonPath("$.imported").value(false))
            .andExpect(jsonPath("$.rentPeriods.length()").value(1))
            .andExpect(jsonPath("$.rentPeriods[0].effectiveFrom").value("2026-12-10"))
            .andExpect(jsonPath("$.rentPeriods[0].rentVnd").value(7_000_000))

@@ -18,6 +18,13 @@ public final class Constraints {
     /** {@code handover} (V15): mỗi hợp đồng một biên bản chính mỗi loại (nhận phòng, trả phòng). */
     public static final String HANDOVER_MAIN = "handover_main_uq";
 
+    /** {@code opening_balance} (V20): cọc đang giữ không âm. */
+    public static final String OPENING_BALANCE_DEPOSIT = "opening_balance_deposit_ck";
+    /** {@code opening_balance} (V20): nợ tồn đầu kỳ không âm. */
+    public static final String OPENING_BALANCE_DEBT = "opening_balance_debt_ck";
+    /** {@code opening_balance} (V20): có nợ thì bắt buộc có diễn giải. */
+    public static final String OPENING_BALANCE_DEBT_DESCRIPTION = "opening_balance_debt_description_ck";
+
     private Constraints() {
     }
 

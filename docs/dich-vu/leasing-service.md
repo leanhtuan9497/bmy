@@ -35,7 +35,7 @@ Giống `property-service`, trừ tên, cổng và database; có phần JPA (t�
 | `bmy.leasing.period-open-cron` | lịch mở kỳ (`PeriodOpener`, mục "Kỳ và chỉ số"), mặc định `0 5 0 * * *` (00:05 giờ `Asia/Ho_Chi_Minh`); `-` là tắt (test đặt `-` trong `src/test/resources/application.properties`) |
 | `management.*` | chỉ mở `/actuator/health`; dấu vết và số đo xuất OTLP khi `BMY_OTLP_ENABLED=true` (`BMY_OTLP_URL`, mặc định `http://localhost:4318`) |
 
-Bảo mật, bảng chờ gửi, bảng `processed_event`, lượt Flyway chung, kiểm tra cấu hình RabbitMQ và số đo hàng đợi lỗi đến từ `bmy-common` (xem `libs-common.md`): mọi đường dẫn bị từ chối với vai trò không phải `ADMIN`/`STAFF`, trừ `/public/**` và `/actuator/health/**`. Khi khởi động, lượt Flyway chung áp 3 migration của `libs/common`; lượt của dịch vụ áp mười chín migration `V1__property_copies` đến `V19__contract_ended_on` (V7 mở đầu bằng `create extension if not exists btree_gist`): V1 bản sao Tài sản, V2 khách, V3 tệp, V4 cài đặt và phí, V5 hợp đồng, V6 kỳ, V7 lịch chiếm chỗ và bản tính, V8 đồng hồ và lần đọc, V9 khoản phát sinh, V10 con trỏ phí (`contract_billing_state`) và con trỏ đầu vào của bản tính, V11 trạng thái hóa đơn, V12 phiên bản hóa đơn, V13 cờ và lý do tính lại, V14 báo trả phòng, V15 biên bản bàn giao, V16 ảnh, chữ ký và chỉ số của biên bản, V17 dòng nhập tay của quyết toán, V18 chốt quyết toán (con trỏ của bản tính quyết toán, khoản phát sinh đã lên quyết toán), V19 ngày kết thúc thật của hợp đồng (`ended_on`). Kế hoạch 2d việc 9 không thêm migration.
+Bảo mật, bảng chờ gửi, bảng `processed_event`, lượt Flyway chung, kiểm tra cấu hình RabbitMQ và số đo hàng đợi lỗi đến từ `bmy-common` (xem `libs-common.md`): mọi đường dẫn bị từ chối với vai trò không phải `ADMIN`/`STAFF`, trừ `/public/**` và `/actuator/health/**`. Khi khởi động, lượt Flyway chung áp 3 migration của `libs/common`; lượt của dịch vụ áp hai mươi migration `V1__property_copies` đến `V20__opening_balance` (V7 mở đầu bằng `create extension if not exists btree_gist`): V1 bản sao Tài sản, V2 khách, V3 tệp, V4 cài đặt và phí, V5 hợp đồng, V6 kỳ, V7 lịch chiếm chỗ và bản tính, V8 đồng hồ và lần đọc, V9 khoản phát sinh, V10 con trỏ phí (`contract_billing_state`) và con trỏ đầu vào của bản tính, V11 trạng thái hóa đơn, V12 phiên bản hóa đơn, V13 cờ và lý do tính lại, V14 báo trả phòng, V15 biên bản bàn giao, V16 ảnh, chữ ký và chỉ số của biên bản, V17 dòng nhập tay của quyết toán, V18 chốt quyết toán (con trỏ của bản tính quyết toán, khoản phát sinh đã lên quyết toán), V19 ngày kết thúc thật của hợp đồng (`ended_on`), V20 số dư mở đầu và cờ `contract.imported` (kế hoạch 2e, việc 1). Kế hoạch 2d việc 9 không thêm migration.
 
 Compose (`infra/docker-compose.yml`): container `leasing-service`, `mem_limit: 512m`, healthcheck `/actuator/health`, phụ thuộc PostgreSQL, RabbitMQ, Keycloak, MinIO, bộ thu OTLP. Gateway nhận `BMY_LEASING_URL=http://leasing-service:8102`. Ảnh CI: `ghcr.io/<chủ kho>/bmy-leasing-service` (xem `ci.md`).
 
@@ -228,7 +228,7 @@ Bản thiết kế 7.2, 7.2b, 7.3; Q-01, Q-02, Q-17, Q-34, Q-39, Q-41, Q-44. Nh�
 | `GET /v1/contracts/{id}` | ADMIN, STAFF | hợp đồng đầy đủ (dưới đây) |
 | `GET /v1/contracts?propertyId=&status=&q=&page=&size=` | ADMIN, STAFF | trang (`content`, `page`) các `{id, unitId, unitCode, unitName, propertyId, tenantId, tenantName, status, startDate, endDate, rentVnd, depositVnd, version}`; mới bắt đầu sau lên trước; `size` 1–100, mặc định 20 |
 
-Hợp đồng đầy đủ: `{id, status, unit{id, code, name}, propertyId, ownerId, tenant{id, fullName, phone}, startDate, endDate, moveOutDate, noticeGivenOn, endedOn, depositVnd, rentPeriods[{effectiveFrom, rentVnd}], occupants[{fullName, idNumber, relation}], schedule{kind, dueDay, timing, issueDay}, scheduleCustomized, feesCustomized, fees[...], residence{status, registeredOn}, activatedAt, version}`. Khách chỉ có tên và điện thoại; số giấy tờ, ngày sinh của khách xem ở `/v1/tenants/{id}`. `unit.code`, `unit.name` từ bản sao phòng (null nếu bản sao không còn). `fees`: mỗi khoản đang áp dụng của cơ sở (chưa ngừng tính đến hôm nay, R7) là `{feeItemId, name, kind, meterType, quantity, rate, overridden, excluded, overrideRates}`; `quantity` chỉ với kiểu `FIXED` (của ghi đè nếu có, không thì mặc định của khoản); `rate` là đơn giá hiệu lực tại ngày bắt đầu hợp đồng hoặc hôm nay, ngày nào sau hơn: đơn giá ghi đè nếu đã có hiệu lực, không thì của cơ sở. Danh sách tìm (`q`) theo tên hoặc điện thoại của khách đứng tên, không dấu, không phân biệt hoa thường; `rentVnd` là giá áp dụng hôm nay (hoặc giá đầu nếu chưa bắt đầu).
+Hợp đồng đầy đủ: `{id, status, unit{id, code, name}, propertyId, ownerId, tenant{id, fullName, phone}, startDate, endDate, moveOutDate, noticeGivenOn, endedOn, depositVnd, rentPeriods[{effectiveFrom, rentVnd}], occupants[{fullName, idNumber, relation}], schedule{kind, dueDay, timing, issueDay}, scheduleCustomized, feesCustomized, imported, fees[...], residence{status, registeredOn}, activatedAt, version}`. Khách chỉ có tên và điện thoại; số giấy tờ, ngày sinh của khách xem ở `/v1/tenants/{id}`. `unit.code`, `unit.name` từ bản sao phòng (null nếu bản sao không còn). `fees`: mỗi khoản đang áp dụng của cơ sở (chưa ngừng tính đến hôm nay, R7) là `{feeItemId, name, kind, meterType, quantity, rate, overridden, excluded, overrideRates}`; `quantity` chỉ với kiểu `FIXED` (của ghi đè nếu có, không thì mặc định của khoản); `rate` là đơn giá hiệu lực tại ngày bắt đầu hợp đồng hoặc hôm nay, ngày nào sau hơn: đơn giá ghi đè nếu đã có hiệu lực, không thì của cơ sở. Danh sách tìm (`q`) theo tên hoặc điện thoại của khách đứng tên, không dấu, không phân biệt hoa thường; `rentVnd` là giá áp dụng hôm nay (hoặc giá đầu nếu chưa bắt đầu).
 
 ### Quy tắc
 
@@ -476,6 +476,24 @@ Mã lỗi mới: `CONTRACT_NOT_ACTIVE` (409), `CONTRACT_OPEN_ENDED` (409), `END_
 ## Tệp đính kèm của hợp đồng và lịch phòng (kế hoạch 2b, việc 11)
 
 Q-49, Q-43; bản thiết kế 7.2 ("Lịch chiếm chỗ"). Không có bảng hay migration mới. Sinh tệp từ mẫu hợp đồng để kế hoạch 2e.
+
+## Số dư mở đầu của hợp đồng nhập (kế hoạch 2e, việc 1)
+
+Q-32, Q-34. Mới có nền dữ liệu và sự kiện; API nhập hợp đồng đang chạy ở các việc sau của kế hoạch 2e.
+
+### Bảng (`V20__opening_balance.sql`)
+
+| Bảng | Cột | Ràng buộc |
+|---|---|---|
+| `opening_balance` | `contract_id` (khóa chính, khóa ngoại sang `contract`), `deposit_held_vnd`, `opening_debt_vnd`, `debt_description` (`varchar(500)`), `rent_paid_through` (date), `status` (`ACTIVE`/`CANCELLED`), `version`, kiểm toán | `opening_balance_deposit_ck` (cọc >= 0), `opening_balance_debt_ck` (nợ >= 0), `opening_balance_debt_description_ck` (nợ > 0 thì diễn giải không rỗng), `opening_balance_status_ck`; tên ràng buộc có ở `Constraints` |
+
+V20 cũng thêm cột `contract.imported boolean not null default false` (cùng migration, không tách V21). `Contract.isImported()`, `markImported()`; `ContractResponse` có thêm `imported`. `ContractUpserted` không đổi.
+
+### Sự kiện
+
+`OpeningBalanceEvents.publish(balance, contract)` ghi đúng một `OpeningBalanceUpserted` (`leasing.opening-balance.upserted.v1`, `aggregateId` = mã hợp đồng, `aggregateVersion` = `opening_balance.version`, bộ đếm riêng bắt đầu ở 0) vào bảng chờ gửi trong giao dịch hiện tại; gọi sau flush. Thân tin: xem `libs-events.md`; chỉ có tên khách, không số giấy tờ, ngày sinh.
+
+**Test:** `OpeningBalanceEventsTest` (5 test): một dòng outbox với phiên bản và thân tin, không dữ liệu cá nhân; hủy tăng phiên bản; nợ không diễn giải và số âm vi phạm đúng ràng buộc đặt tên; `imported` mặc định `false`. Các test dọn dữ liệu của việc sau phải xóa `opening_balance` trước `contract`.
 
 ### Tệp đính kèm (Q-49)
 

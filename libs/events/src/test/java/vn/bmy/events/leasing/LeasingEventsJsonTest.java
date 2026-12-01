@@ -116,7 +116,32 @@ class LeasingEventsJsonTest {
     }
 
     @Test
+    void openingBalanceUpsertedRoundTripsWithVietnameseText() throws Exception {
+        var payload = new OpeningBalanceUpserted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), 7_000_000L, 1_250_000L, "Nợ điện nước tháng 11 chưa đóng",
+                LocalDate.parse("2026-11-30"), "ACTIVE", "Nguyễn Văn Ánh");
+        var env = envelope(RoutingKeys.OPENING_BALANCE_UPSERTED, payload.contractId(), payload);
+        String json = EventJson.mapper().writeValueAsString(env);
+        var back = EventJson.mapper().readValue(json,
+                new TypeReference<EventEnvelope<OpeningBalanceUpserted>>() {});
+        assertThat(back).isEqualTo(env);
+        assertThat(json).contains("Nợ điện nước tháng 11 chưa đóng").contains("Nguyễn Văn Ánh");
+        assertThat(json).contains("\"rentPaidThrough\":\"2026-11-30\"");
+        assertThat(keys(EventJson.mapper().valueToTree(payload))).containsExactlyInAnyOrder("contractId", "unitId",
+                "propertyId", "ownerId", "depositHeldVnd", "openingDebtVnd", "debtDescription", "rentPaidThrough",
+                "status", "tenantName");
+
+        var noDebt = new OpeningBalanceUpserted(payload.contractId(), payload.unitId(), payload.propertyId(),
+                payload.ownerId(), 0L, 0L, null, LocalDate.parse("2026-11-30"), "CANCELLED", "Nguyễn Văn Ánh");
+        var back2 = EventJson.mapper().readValue(EventJson.mapper().writeValueAsString(
+                envelope(RoutingKeys.OPENING_BALANCE_UPSERTED, noDebt.contractId(), noDebt)),
+                new TypeReference<EventEnvelope<OpeningBalanceUpserted>>() {});
+        assertThat(back2.payload().debtDescription()).isNull();
+    }
+
+    @Test
     void routingKeysAreAsAgreed() {
+        assertThat(RoutingKeys.OPENING_BALANCE_UPSERTED).isEqualTo("leasing.opening-balance.upserted.v1");
         assertThat(RoutingKeys.BILLING_PERIOD_UPSERTED).isEqualTo("leasing.billing-period.upserted.v1");
         assertThat(RoutingKeys.CONTRACT_UPSERTED).isEqualTo("leasing.contract.upserted.v1");
         assertThat(RoutingKeys.RECEIVABLE_CALCULATED).isEqualTo("leasing.receivable.calculated.v1");

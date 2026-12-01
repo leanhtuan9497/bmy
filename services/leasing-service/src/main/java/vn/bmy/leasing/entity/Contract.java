@@ -98,6 +98,10 @@ public class Contract extends Auditable {
     @Column(name = "residence_status", nullable = false)
     private ResidenceStatus residenceStatus;
 
+    /** Hợp đồng nhập từ bên ngoài (Q-32, kế hoạch 2e): đang chạy trước khi dùng hệ thống; có số dư mở đầu. */
+    @Column(nullable = false)
+    private boolean imported;
+
     @Column(name = "residence_registered_on")
     private LocalDate residenceRegisteredOn;
 
@@ -326,6 +330,10 @@ public class Contract extends Auditable {
     public PaymentSchedule getSchedule() { return schedule.toSchedule(); }
     public boolean isScheduleCustomized() { return scheduleCustomized; }
     public boolean isFeesCustomized() { return feesCustomized; }
+    public boolean isImported() { return imported; }
+
+    /** Đánh dấu hợp đồng nhập từ bên ngoài; chỉ đường nhập hợp đồng đang chạy gọi (việc 2). */
+    public void markImported() { this.imported = true; }
     public ResidenceStatus getResidenceStatus() { return residenceStatus; }
     public LocalDate getResidenceRegisteredOn() { return residenceRegisteredOn; }
     public Instant getActivatedAt() { return activatedAt; }

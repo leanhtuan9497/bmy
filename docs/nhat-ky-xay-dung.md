@@ -1442,3 +1442,14 @@ Gom từ sổ theo dõi của người điều phối (từng việc, phán quy�
 - 2e: nhập hợp đồng và chỉ số mở đầu.
 - Kế hoạch 3: phiếu xử lý cọc, hoàn cọc, ghi đảo hóa đơn đầu khi hủy trước khi vào ở, tên sự kiện của Tài chính.
 - Kế hoạch 4: việc cần chú ý.
+
+## Kế hoạch 2e, việc 1: số dư mở đầu và sự kiện `OpeningBalanceUpserted` (2026-12-01)
+
+Q-32, Q-34. **Đã làm:**
+- `libs/events`: bản ghi `OpeningBalanceUpserted` (`contractId, unitId, propertyId, ownerId, depositHeldVnd, openingDebtVnd, debtDescription, rentPaidThrough, status, tenantName`) và hằng `RoutingKeys.OPENING_BALANCE_UPSERTED` (`leasing.opening-balance.upserted.v1`).
+- `V20__opening_balance.sql`: bảng `opening_balance` (khóa chính là mã hợp đồng, bộ đếm `version` riêng) với các ràng buộc đặt tên `opening_balance_deposit_ck`, `opening_balance_debt_ck`, `opening_balance_debt_description_ck`, `opening_balance_status_ck`; cùng migration thêm `contract.imported boolean not null default false` (không tách V21 vì hai thay đổi đi liền nhau và chưa có dữ liệu thật).
+- `OpeningBalance`, `OpeningBalanceStatus`, `OpeningBalanceRepository`, `OpeningBalanceEvents` (đọc tên khách từ `tenant` trong cùng giao dịch, như `ContractEvents`); `Contract.imported` và `markImported()`; `ContractResponse.imported`; ba hằng mới ở `Constraints`.
+
+**Quyết định:** `tenantName` là dữ liệu cá nhân duy nhất trong sự kiện (Q-34 cho phép). `ContractUpserted` không đổi.
+
+**Còn treo:** chưa có API nhập, sửa, hủy số dư (các việc 2 đến 4); chưa có người nghe ở Tài chính (kế hoạch 3).

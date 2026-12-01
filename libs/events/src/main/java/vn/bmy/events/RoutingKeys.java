@@ -13,6 +13,7 @@ public final class RoutingKeys {
     public static final String CONTRACT_UPSERTED = "leasing.contract.upserted.v1";
     public static final String RECEIVABLE_CALCULATED = "leasing.receivable.calculated.v1";
     public static final String BILLING_PERIOD_UPSERTED = "leasing.billing-period.upserted.v1";
+    public static final String OPENING_BALANCE_UPSERTED = "leasing.opening-balance.upserted.v1";
 
     public static final String INVOICE_UPSERTED = "finance.invoice.upserted.v1";
     public static final String DEPOSIT_SETTLED = "finance.deposit.settled.v1";

@@ -13,13 +13,15 @@ import vn.bmy.leasing.entity.Tenant;
 /**
  * Hợp đồng đầy đủ. Khách chỉ có tên và điện thoại (số giấy tờ, ngày sinh xem ở màn Khách thuê). {@code unit}: mã và
  * tên lấy từ bản sao phòng, null nếu bản sao không còn. {@code fees}: các khoản đang áp dụng của cơ sở đã trộn ghi đè.
- * {@code endedOn}: ngày cọc đã xử lý xong, chỉ có khi {@code ENDED}.
+ * {@code endedOn}: ngày cọc đã xử lý xong, chỉ có khi {@code ENDED}. {@code imported}: hợp đồng nhập từ bên ngoài
+ * (Q-32).
  */
 public record ContractResponse(UUID id, ContractStatus status, Unit unit, UUID propertyId, UUID ownerId,
         TenantRef tenant, LocalDate startDate, LocalDate endDate, LocalDate moveOutDate, LocalDate noticeGivenOn,
         LocalDate endedOn, long depositVnd,
         List<RentPeriod> rentPeriods, List<Occupant> occupants, PaymentScheduleResponse schedule,
-        boolean scheduleCustomized, boolean feesCustomized, List<ContractFeeResponse> fees, Residence residence,
+        boolean scheduleCustomized, boolean feesCustomized, boolean imported, List<ContractFeeResponse> fees,
+        Residence residence,
         Instant activatedAt, Long version) {
 
     public record Unit(UUID id, String code, String name) {
@@ -48,7 +50,8 @@ public record ContractResponse(UUID id, ContractStatus status, Unit unit, UUID p
                 c.getRentPeriods().stream().map(p -> new RentPeriod(p.getEffectiveFrom(), p.getRentVnd())).toList(),
                 c.getOccupants().stream().map(o -> new Occupant(o.getFullName(), o.getIdNumber(), o.getRelation()))
                         .toList(),
-                PaymentScheduleResponse.of(c.getSchedule()), c.isScheduleCustomized(), c.isFeesCustomized(), fees,
+                PaymentScheduleResponse.of(c.getSchedule()), c.isScheduleCustomized(), c.isFeesCustomized(),
+                c.isImported(), fees,
                 new Residence(c.getResidenceStatus(), c.getResidenceRegisteredOn()), c.getActivatedAt(),
                 c.getVersion());
     }

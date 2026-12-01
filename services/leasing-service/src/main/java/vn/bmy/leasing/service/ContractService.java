@@ -56,6 +56,7 @@ import vn.bmy.leasing.exception.OccupancyOverlap;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.FeeItemRepository;
 import vn.bmy.leasing.repository.OccupancyRepository;
+import vn.bmy.leasing.repository.OpeningBalanceRepository;
 import vn.bmy.leasing.repository.PropertySettingsRepository;
 import vn.bmy.leasing.repository.ReceivableRepository;
 import vn.bmy.leasing.repository.TenantRepository;
@@ -100,13 +101,16 @@ public class ContractService {
     private final ContractEvents events;
     private final PropertyLock propertyLock;
     private final RecalculationService recalculation;
+    private final OpeningBalanceRepository openingBalances;
     private final EntityManager entityManager;
     private final Clock clock;
 
     public ContractService(ContractRepository repository, TenantRepository tenants, UnitCopyRepository units,
             PropertySettingsRepository settings, FeeItemRepository feeItems, OccupancyRepository occupancies,
             ReceivableRepository receivables, FeeService fees, ContractEvents events, PropertyLock propertyLock,
-            RecalculationService recalculation, EntityManager entityManager, Clock clock) {
+            RecalculationService recalculation, OpeningBalanceRepository openingBalances,
+            EntityManager entityManager, Clock clock) {
+        this.openingBalances = openingBalances;
         this.repository = repository;
         this.tenants = tenants;
         this.units = units;
@@ -282,13 +286,7 @@ public class ContractService {
             throw new DomainException(HttpStatus.CONFLICT, "RENT_PERIOD_DATE_DUPLICATE",
                     "Đã có giai đoạn giá từ ngày " + DATE.format(effectiveFrom));
         }
-        RentCalendar calendar = new RentCalendar(contract.getSchedule(), start);
-        RentMonth month = calendar.monthContaining(effectiveFrom);
-        if (!month.from().equals(effectiveFrom)) {
-            throw new DomainException(HttpStatus.BAD_REQUEST, "RENT_PERIOD_NOT_MONTH_START",
-                    "Ngày áp dụng phải là ngày đầu một tháng tiền thuê của hợp đồng; hai ngày gần nhất: "
-                            + DATE.format(month.from()) + " và " + DATE.format(calendar.next(month).from()));
-        }
+        requireRentMonthStart(new RentCalendar(contract.getSchedule(), start), effectiveFrom);
         contract.addRentPeriod(effectiveFrom, rentVnd);
         commit(contract, false);
         return recalculate(contract);
@@ -392,8 +390,32 @@ public class ContractService {
     public Contract changeResidence(UUID id, ResidenceStatus status, LocalDate registeredOn, long version) {
         Contract contract = lockForChange(id, version);
         requireRunning(contract);
-        if (status == ResidenceStatus.REGISTERED
-                && (registeredOn == null || registeredOn.isAfter(LocalDate.now(clock)))) {
+        requireValidResidence(status, registeredOn, LocalDate.now(clock));
+        if (!contract.changeResidence(status, registeredOn)) {
+            return contract;
+        }
+        return commit(contract, true);
+    }
+
+    /**
+     * {@code effectiveFrom} phải là ngày đầu một tháng tiền thuê theo {@code calendar}; sai: 400
+     * {@code RENT_PERIOD_NOT_MONTH_START}, nêu hai ngày hợp lệ gần nhất.
+     */
+    static void requireRentMonthStart(RentCalendar calendar, LocalDate effectiveFrom) {
+        RentMonth month = calendar.monthContaining(effectiveFrom);
+        if (!month.from().equals(effectiveFrom)) {
+            throw new DomainException(HttpStatus.BAD_REQUEST, "RENT_PERIOD_NOT_MONTH_START",
+                    "Ngày áp dụng phải là ngày đầu một tháng tiền thuê của hợp đồng; hai ngày gần nhất: "
+                            + DATE.format(month.from()) + " và " + DATE.format(calendar.next(month).from()));
+        }
+    }
+
+    /**
+     * Tạm trú (Q-50): {@code REGISTERED} đòi {@code registeredOn} không sau {@code today}; {@code NOT_REGISTERED} không
+     * nhận {@code registeredOn}; sai: 400 {@code VALIDATION_FAILED}.
+     */
+    static void requireValidResidence(ResidenceStatus status, LocalDate registeredOn, LocalDate today) {
+        if (status == ResidenceStatus.REGISTERED && (registeredOn == null || registeredOn.isAfter(today))) {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
                     "Đã đăng ký tạm trú thì phải có ngày đăng ký, không sau hôm nay");
         }
@@ -401,10 +423,6 @@ public class ContractService {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
                     "Chưa đăng ký tạm trú thì không có ngày đăng ký");
         }
-        if (!contract.changeResidence(status, registeredOn)) {
-            return contract;
-        }
-        return commit(contract, true);
     }
 
     /** Khách đứng tên hợp đồng {@code ACTIVE} hoặc {@code NOTICE_GIVEN} (hợp đồng "còn hiệu lực", Q-52). */
@@ -438,7 +456,8 @@ public class ContractService {
         Tenant tenant = tenants.findById(contract.getTenantId()).orElseThrow(
                 () -> new IllegalStateException("Hợp đồng trỏ tới khách không tồn tại: " + id));
         return ContractResponse.of(contract, tenant, units.findById(contract.getUnitId()).orElse(null),
-                appliedFees(contract));
+                appliedFees(contract),
+                contract.isImported() ? openingBalances.findById(contract.getId()).orElse(null) : null);
     }
 
     /**
@@ -516,26 +535,36 @@ public class ContractService {
      * {@link PaymentSchedule#DEFAULT}.
      */
     private Contract.Terms terms(ContractDraftRequest request) {
-        if (request.endDate() != null && request.endDate().isBefore(request.startDate())) {
+        long deposit = request.depositVnd() == null ? request.rentVnd() : request.depositVnd();
+        return terms(request.unitId(), request.tenantId(), request.startDate(), request.endDate(), deposit,
+                request.schedule());
+    }
+
+    /**
+     * Như {@link #terms(ContractDraftRequest)}, từng tham số (nhập hợp đồng đang chạy dùng lại, kế hoạch 2e việc 2).
+     * {@code schedule} null: lịch mặc định của cơ sở.
+     */
+    Contract.Terms terms(UUID unitId, UUID tenantId, LocalDate startDate, LocalDate endDate, long depositVnd,
+            ScheduleRequest scheduleRequest) {
+        if (endDate != null && endDate.isBefore(startDate)) {
             throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
                     "Ngày kết thúc không được trước ngày bắt đầu");
         }
-        PaymentSchedule custom = request.schedule() == null ? null : request.schedule().toSchedule(request.startDate());
-        UnitCopyResponse unit = units.findById(request.unitId()).orElseThrow(() -> new DomainException(
+        PaymentSchedule custom = scheduleRequest == null ? null : scheduleRequest.toSchedule(startDate);
+        UnitCopyResponse unit = units.findById(unitId).orElseThrow(() -> new DomainException(
                 HttpStatus.NOT_FOUND, "UNIT_NOT_FOUND", "Chưa có phòng này trong dữ liệu Cho thuê"));
         if (!unit.active()) {
             throw new DomainException(HttpStatus.CONFLICT, "UNIT_INACTIVE",
                     "Phòng đã ngừng dùng, không lập hợp đồng được");
         }
         // Khóa chia sẻ dòng khách (và nạp vào phiên): sự kiện của nháp đọc đúng bản này, không lệch với lượt sửa khách.
-        if (tenants.findForShare(request.tenantId()).isEmpty()) {
+        if (tenants.findForShare(tenantId).isEmpty()) {
             throw new DomainException(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "Không tìm thấy khách thuê");
         }
         PaymentSchedule defaults = defaultSchedule(unit.propertyId());
         PaymentSchedule schedule = custom == null ? defaults : custom;
-        long deposit = request.depositVnd() == null ? request.rentVnd() : request.depositVnd();
-        return new Contract.Terms(unit.id(), unit.propertyId(), unit.ownerId(), request.tenantId(),
-                request.startDate(), request.endDate(), deposit, schedule, !schedule.equals(defaults));
+        return new Contract.Terms(unit.id(), unit.propertyId(), unit.ownerId(), tenantId, startDate, endDate,
+                depositVnd, schedule, !schedule.equals(defaults));
     }
 
     /** Lịch mặc định của cơ sở; chưa có dòng cài đặt thì {@link PaymentSchedule#DEFAULT}. */
@@ -553,7 +582,7 @@ public class ContractService {
      * phải đổi ít nhất một trong hai, số lượng chỉ cho kiểu {@code FIXED}, mỗi ngày hiệu lực một giá, 400
      * {@code FEE_OVERRIDE_INVALID}; đơn giá đúng dạng của kiểu tính, 400 {@code FEE_RATE_INVALID}.
      */
-    private List<ContractFeeOverride.Value> feeOverrides(List<FeeOverrideRequest> requests, UUID propertyId) {
+    List<ContractFeeOverride.Value> feeOverrides(List<FeeOverrideRequest> requests, UUID propertyId) {
         LocalDate today = LocalDate.now(clock);
         Set<UUID> seen = new HashSet<>();
         List<ContractFeeOverride.Value> values = new ArrayList<>();

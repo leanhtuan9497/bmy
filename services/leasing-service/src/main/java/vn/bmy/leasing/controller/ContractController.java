@@ -29,6 +29,8 @@ import vn.bmy.leasing.dto.ContractActivationResponse;
 import vn.bmy.leasing.dto.ContractCancelRequest;
 import vn.bmy.leasing.dto.ContractChangeResponse;
 import vn.bmy.leasing.dto.ContractDraftRequest;
+import vn.bmy.leasing.dto.ContractImportRequest;
+import vn.bmy.leasing.dto.ContractImportResponse;
 import vn.bmy.leasing.dto.ContractResponse;
 import vn.bmy.leasing.dto.ContractScheduleRequest;
 import vn.bmy.leasing.dto.ContractSummaryResponse;
@@ -43,6 +45,7 @@ import vn.bmy.leasing.dto.UploadTicketResponse;
 import vn.bmy.leasing.entity.ContractStatus;
 import vn.bmy.leasing.entity.FileOwnerType;
 import vn.bmy.leasing.service.ActivationService;
+import vn.bmy.leasing.service.ContractImportService;
 import vn.bmy.leasing.service.ContractService;
 import vn.bmy.leasing.service.FileService;
 import vn.bmy.leasing.service.FirstInvoice;
@@ -65,9 +68,12 @@ public class ContractController {
     private final ActivationService activations;
     private final FileService files;
     private final MoveOutService moveOuts;
+    private final ContractImportService imports;
 
     public ContractController(ContractService service, FirstInvoicePreviewService previews,
-            ActivationService activations, FileService files, MoveOutService moveOuts) {
+            ActivationService activations, FileService files, MoveOutService moveOuts,
+            ContractImportService imports) {
+        this.imports = imports;
         this.files = files;
         this.moveOuts = moveOuts;
         this.service = service;
@@ -94,6 +100,17 @@ public class ContractController {
     @ResponseStatus(HttpStatus.CREATED)
     public ContractResponse create(@Validated @RequestBody ContractDraftRequest request) {
         return service.view(service.createDraft(request).getId());
+    }
+
+    /**
+     * Nhập một hợp đồng đang chạy từ trước khi có hệ thống (8.1b; kế hoạch 2e, việc 2): vào thẳng {@code ACTIVE} kèm
+     * số dư mở đầu, chỉ số mở đầu và con trỏ phí, không có hóa đơn đầu. Chỉ quản trị (Q-33, Q-39).
+     */
+    @PostMapping("/import")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN')")
+    public ContractImportResponse importContract(@Validated @RequestBody ContractImportRequest request) {
+        return imports.importContract(request);
     }
 
     @GetMapping

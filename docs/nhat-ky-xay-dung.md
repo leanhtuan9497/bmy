@@ -1453,3 +1453,22 @@ Q-32, Q-34. **Đã làm:**
 **Quyết định:** `tenantName` là dữ liệu cá nhân duy nhất trong sự kiện (Q-34 cho phép). `ContractUpserted` không đổi.
 
 **Còn treo:** chưa có API nhập, sửa, hủy số dư (các việc 2 đến 4); chưa có người nghe ở Tài chính (kế hoạch 3).
+
+## Kế hoạch 2e, việc 2: nhập một hợp đồng đang chạy (2026-12-01)
+
+8.1b, Q-09, Q-31, Q-33, Q-39. **Đã làm:**
+- `POST /v1/contracts/import` (chỉ ADMIN) và `ContractImportService`: một giao dịch, khóa `unit_copy` → (khóa chia sẻ dòng khách) → khóa cơ sở; hợp đồng `ACTIVE`, `imported`, cọc = cọc đang giữ; giai đoạn giá, người ở cùng, tạm trú, ghi đè phí; dòng lịch; lần đọc `MOVE_IN` mở đầu; `contract_billing_state`; `opening_balance`; đúng hai tin (`ContractUpserted`, `OpeningBalanceUpserted`), không bản tính `FIRST`.
+- DTO `ContractImportRequest`, `OpeningBalanceRequest` (diễn giải tối đa 500 ký tự, 400), `OpeningBalanceResponse`, `ContractImportResponse`; `ContractResponse` thêm `openingBalance` (null ở hợp đồng thường), `GET /v1/contracts/{id}` trả nó.
+- Dùng lại thay vì chép: `ContractService.terms(...)` (tách bản theo tham số), `feeOverrides` (nới thành package-private), `requireValidResidence` và `requireRentMonthStart` (tách từ `changeResidence`, `addRentPeriod`); `ActivationService.reserve` (nới) và `requireNoExpiredContract` (tách); `MeterService.validateOpeningReadings`, `recordOpeningReadings` (mới).
+- Theo rà soát việc 1 và phán quyết R1: `OpeningBalanceEvents.publish` tự `saveAndFlush` số dư trước khi đọc phiên bản (không phụ thuộc người gọi flush; số dư mới không còn lỗi phiên bản rỗng). **Phiên bản số dư bắt đầu từ 0** như hợp đồng: tin của lần nhập mang 0, sửa 1, hủy 2; bên nhận phải coi 0 là phiên bản đầu hợp lệ.
+- `PeriodTestData.cleanUp` xóa `opening_balance` trước `contract`.
+
+**Kiểm:** viết test trước; lần chạy đỏ: `ContractImportApiTest` 20/21 hỏng (405, chưa có đường), `OpeningBalanceEventsTest` 2 test mới hỏng (phiên bản cũ "0" thay vì "1"; `NullPointerException` ở phiên bản rỗng). Xanh: 21 + 7; trọn module `./mvnw -B -pl services/leasing-service -am clean verify`: leasing-service 564 test (541 + 23), libs/events 14, libs/common 138.
+
+**Quyết định (mặc định của nhóm xây, chờ chủ dự án duyệt):**
+- Mốc tiền thuê đã trả bằng `startDate − 1` được phép; thông báo lỗi nêu hai ngày hợp lệ gần nhất trong `detail` (như `RENT_PERIOD_NOT_MONTH_START`), không thêm trường riêng.
+- Ngày bắt đầu tương lai: 400 `VALIDATION_FAILED` (không thêm mã riêng).
+- Con trỏ phí mặc định khi cơ sở chỉ có kỳ đã chốt: tháng của kỳ mới nhất. Con trỏ gửi lên phải từ tháng liền trước tháng bắt đầu đến tháng hiện tại.
+- Giai đoạn giá sau giai đoạn đầu phải bắt đầu ở ngày đầu một tháng tiền thuê (cùng quy tắc với thêm giai đoạn giá).
+
+**Còn treo:** T chưa nối vào bộ tính (việc 3); sửa, hủy số dư, phát lại, biên bản bổ sung (việc 4); chưa chặn mốc tiền thuê đã trả nằm sau ngày kết thúc hợp đồng.

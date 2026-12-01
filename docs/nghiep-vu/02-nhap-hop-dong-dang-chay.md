@@ -10,7 +10,7 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 
 ## Ai tham gia
 
-- Quản trị: nhập từng hợp đồng bằng biểu mẫu, dựa trên sổ sách cũ. Nhân viên không nhập được, vì việc này sinh bút toán mở sổ (Q-33, Q-39).
+- Quản trị: nhập từng hợp đồng bằng biểu mẫu, dựa trên sổ sách cũ. Nhân viên không nhập được, vì việc này sinh bút toán mở sổ (Q-33, Q-39); API trả 403 cho nhân viên (kế hoạch 2e, việc 2).
 - Cho thuê: tạo khách, hợp đồng, dòng lịch, chỉ số mở đầu, số dư mở đầu.
 - Tài chính: ghi bút toán mở sổ cho cọc và số còn nợ.
 
@@ -57,6 +57,13 @@ Dùng một lần cho mỗi cơ sở khi bắt đầu dùng hệ thống, và d�
 - Cọc mở sổ nằm ở "cọc đang giữ", không phải doanh thu (mục 5) (không nhãn).
 - Bút toán mở sổ cũng là bút toán chỉ thêm; nhập sai thì ghi đảo, không sửa (mục 5, 7.4) (không nhãn).
 - Chỉ số mở đầu là mốc để tính lượng dùng của kỳ đầu tiên; chỉ số kỳ sau không được nhỏ hơn nó (7.2) (không nhãn).
+- Các điều chốt khi xây API nhập (kế hoạch 2e, việc 2; `POST /v1/contracts/import`, chi tiết ở `docs/dich-vu/leasing-service.md`, mục "Nhập hợp đồng đang chạy"), mặc định của nhóm xây, chờ chủ dự án duyệt:
+  - Mốc "tiền thuê đã trả đến" được phép bằng ngày liền trước ngày bắt đầu (chưa trả tháng nào); ngày sai thì thông báo nêu hai ngày hợp lệ gần nhất.
+  - Ngày bắt đầu không sau hôm nay. Hợp đồng đã qua ngày kết thúc không nhập bằng đường này (kết thúc đúng hôm nay vẫn được).
+  - Ngày đọc của chỉ số mở đầu từ 7 ngày trước ngày bắt đầu đến hôm nay (như chỉ số nhận phòng); chỉ số phải đủ cho mọi đồng hồ đang dùng của phòng.
+  - Cọc của hợp đồng bằng cọc đang giữ. Có thể nhập nhiều giai đoạn giá; giai đoạn đầu bắt đầu đúng ngày bắt đầu, giai đoạn sau bắt đầu ở ngày đầu một tháng tiền thuê.
+  - "Phí đã tính đến tháng" nhập được; bỏ trống thì là tháng liền trước kỳ đang mở sớm nhất của cơ sở, hoặc tháng của kỳ mới nhất nếu cơ sở chỉ có kỳ đã chốt, hoặc tháng liền trước tháng hiện tại nếu cơ sở chưa có kỳ nào (Q-33).
+  - Sự kiện số dư mở đầu của lần nhập mang phiên bản 0 (bộ đếm bắt đầu từ 0 như hợp đồng; phán quyết R1 của kế hoạch 2e); mỗi lần sửa hoặc hủy tăng 1. Luôn phát, kể cả cọc và nợ đều 0.
 - Hợp đồng nhập mang lịch đóng tiền riêng của nó, và mốc "tiền thuê đã trả đến hết ngày nào" phải cho kết quả đúng với cả trả trước lẫn trả sau, cả hạn đóng cố định lẫn theo ngày bắt đầu hợp đồng: hóa đơn tháng đầu tiên trên hệ thống thu tiền thuê bắt đầu từ ngày liền sau mốc đó, không thu lại ngày đã trả và không bỏ sót ngày nào. Với trả trước, mốc thường là cuối tháng tiền thuê hiện tại hoặc xa hơn; với trả sau, mốc là cuối tháng tiền thuê gần nhất đã thu (8.1b, 7.2b; Q-09, Q-31; quyết định 29/11).
 
 ## Sự kiện giữa các dịch vụ

@@ -40,6 +40,7 @@ public final class PeriodTestData {
         jdbc.update("delete from receivable");
         jdbc.update("delete from occupancy");
         jdbc.update("delete from contract_billing_state");
+        jdbc.update("delete from opening_balance");
         jdbc.update("delete from contract");
         jdbc.update("delete from billing_period");
         jdbc.update("delete from property_settings");

@@ -274,6 +274,60 @@ public class MeterService {
         return new MoveInOutcome(contract, true);
     }
 
+    /**
+     * Kiểm chỉ số mở đầu của hợp đồng nhập (8.1b, Q-33, Q-55), chưa ghi gì: mỗi đồng hồ một lần (400
+     * {@code VALIDATION_FAILED}); đồng hồ phải có (404 {@code METER_NOT_FOUND}), thuộc phòng {@code unitId} và đang dùng
+     * (400 {@code METER_NOT_IN_UNIT}); ngày đọc từ 7 ngày trước {@code startDate} đến hôm nay (400
+     * {@code VALIDATION_FAILED}); mọi đồng hồ đang dùng của phòng phải có lần đọc (400 {@code OPENING_READING_REQUIRED},
+     * nêu tên đồng hồ thiếu). Phòng không có đồng hồ: danh sách rỗng là đủ. Ghi bằng {@link #recordOpeningReadings}.
+     */
+    public void validateOpeningReadings(UUID unitId, LocalDate startDate, List<MoveInReadingsRequest.Item> items) {
+        LocalDate earliest = startDate.minusDays(MOVE_IN_DAYS_BEFORE_START);
+        LocalDate today = LocalDate.now(clock);
+        Set<UUID> seen = new HashSet<>();
+        for (MoveInReadingsRequest.Item item : items) {
+            if (!seen.add(item.meterId())) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED,
+                        "Mỗi đồng hồ chỉ được có một chỉ số mở đầu");
+            }
+            if (item.readingDate().isBefore(earliest) || item.readingDate().isAfter(today)) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, Problems.VALIDATION_FAILED, "Ngày đọc phải từ "
+                        + MOVE_IN_DAYS_BEFORE_START + " ngày trước ngày bắt đầu hợp đồng đến hôm nay");
+            }
+        }
+        Map<UUID, Meter> found = new HashMap<>();
+        meters.findAllById(seen).forEach(m -> found.put(m.getId(), m));
+        for (UUID meterId : seen) {
+            Meter meter = found.get(meterId);
+            if (meter == null) {
+                throw new DomainException(HttpStatus.NOT_FOUND, "METER_NOT_FOUND", "Không tìm thấy đồng hồ");
+            }
+            if (!meter.getUnitId().equals(unitId) || !meter.isActive()) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, "METER_NOT_IN_UNIT",
+                        "Đồng hồ không thuộc phòng của hợp đồng, hoặc đã ngừng dùng");
+            }
+        }
+        for (Meter meter : activeMetersOf(unitId)) {
+            if (!seen.contains(meter.getId())) {
+                throw new DomainException(HttpStatus.BAD_REQUEST, "OPENING_READING_REQUIRED",
+                        "Thiếu chỉ số mở đầu của đồng hồ " + meter.getLabel() + " (" + meter.getType()
+                                + "). Phòng có đồng hồ thì phải nhập chỉ số của lần đọc gần nhất kèm ngày đọc.");
+            }
+        }
+    }
+
+    /**
+     * Ghi chỉ số mở đầu đã kiểm ({@link #validateOpeningReadings}) thành lần đọc nhận phòng ({@code MOVE_IN}, Q-55) của
+     * hợp đồng nhập vừa tạo. Hợp đồng mới nên chưa có lần đọc kỳ hay bản tính nào: không cần tính lại.
+     */
+    public void recordOpeningReadings(UUID contractId, List<MoveInReadingsRequest.Item> items) {
+        for (MoveInReadingsRequest.Item item : items) {
+            readings.save(MeterReading.moveIn(item.meterId(), contractId, item.value().longValueExact(),
+                    item.readingDate(), null));
+        }
+        readings.flush();
+    }
+
     private static List<UUID> removedPhotos(List<MeterReading> removed) {
         return removed.stream().map(MeterReading::getPhotoFileId).filter(java.util.Objects::nonNull).toList();
     }

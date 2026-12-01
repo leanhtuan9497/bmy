@@ -105,6 +105,29 @@ class OpeningBalanceEventsTest extends IntegrationTestBase {
                 .isEqualTo("CANCELLED");
     }
 
+    /** Phát ngay sau khi sửa, không flush tay: tin vẫn mang phiên bản mới (trước + 1), không phải bản cũ. */
+    @Test void publishAfterEditWithoutFlushCarriesNextVersion() {
+        saved(0, null);
+        tx.executeWithoutResult(status -> {
+            OpeningBalance balance = balances.findById(contract.getId()).orElseThrow();
+            balance.set(6_000_000, 0, null, LocalDate.of(2026, 11, 30));
+            events.publish(balance, contracts.findById(contract.getId()).orElseThrow());
+        });
+        String where = " from outbox_event where routing_key = '" + RoutingKeys.OPENING_BALANCE_UPSERTED + "'";
+        assertThat(jdbc.queryForObject("select payload ->> 'aggregateVersion'" + where, String.class)).isEqualTo("1");
+        assertThat(jdbc.queryForObject("select payload -> 'payload' ->> 'depositHeldVnd'" + where, String.class))
+                .isEqualTo("6000000");
+    }
+
+    /** Số dư mới chưa lưu: phát tự ghi nó trước, tin mang phiên bản 0 (không lỗi vì phiên bản còn rỗng). */
+    @Test void publishOfNewBalanceWithoutSaveCarriesVersionZero() {
+        tx.executeWithoutResult(status -> events.publish(OpeningBalance.create(contract.getId(), 7_000_000, 0, null,
+                LocalDate.of(2026, 11, 30)), contracts.findById(contract.getId()).orElseThrow()));
+        String where = " from outbox_event where routing_key = '" + RoutingKeys.OPENING_BALANCE_UPSERTED + "'";
+        assertThat(jdbc.queryForObject("select payload ->> 'aggregateVersion'" + where, String.class)).isEqualTo("0");
+        assertThat(jdbc.queryForObject("select count(*) from opening_balance", Long.class)).isEqualTo(1);
+    }
+
     @Test void debtWithoutDescriptionViolatesNamedConstraint() {
         Throwable blank = catchThrowable(() -> saved(500_000, null));
         assertThat(Constraints.is(blank, Constraints.OPENING_BALANCE_DEBT_DESCRIPTION)).isTrue();

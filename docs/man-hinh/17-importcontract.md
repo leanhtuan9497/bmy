@@ -4,7 +4,7 @@
 |---|---|
 | Tệp phác | `docs/ui-mockups/ImportContract.dc.html` |
 | Thiết bị | Máy tính |
-| Ai dùng | Quản trị, nhân viên |
+| Ai dùng | Quản trị (nhân viên không nhập được, Q-39) |
 | Dịch vụ cấp dữ liệu | Cho thuê (hợp đồng, khách, chỉ số), Tài chính (bút toán mở sổ) |
 | Nghiệp vụ liên quan | [Nhập hợp đồng đang chạy](../nghiep-vu/02-nhap-hop-dong-dang-chay.md) |
 | Thời điểm của dữ liệu mẫu | 20/09/2026, ngày bắt đầu dùng hệ thống; đang nhập P.202 (`du-lieu-mau.md`, mục 4) |
@@ -39,8 +39,10 @@
 | Thao tác | Điều kiện được làm | Hệ thống làm gì | Ai được làm |
 |---|---|---|---|
 | Đính kèm ảnh hợp đồng giấy và giấy tờ khách | Luôn được | Lưu tệp vào kho của Cho thuê | ADMIN, STAFF |
-| Lưu và nhập phòng kế tiếp | Đủ trường; lịch không chồng | Tạo khách và hợp đồng có hiệu lực, ghi dòng lịch, ghi hai lần đọc đồng hồ mở đầu; phát sự kiện để Tài chính ghi bút toán mở sổ; mở biểu mẫu trống cho phòng kế tiếp | ADMIN, STAFF (xem "Điểm còn mở") |
-| Lưu và dừng | Như trên | Như trên, rồi về Danh sách hợp đồng | ADMIN, STAFF |
+| Lưu và nhập phòng kế tiếp | Đủ trường; lịch không chồng | Tạo khách (`POST /v1/tenants`) rồi gọi `POST /v1/contracts/import`: hợp đồng có hiệu lực, dòng lịch, lần đọc mở đầu của mọi đồng hồ đang dùng, số dư mở đầu, con trỏ phí; phát sự kiện hợp đồng và sự kiện số dư mở đầu để Tài chính ghi bút toán mở sổ; mở biểu mẫu trống cho phòng kế tiếp | ADMIN |
+| Lưu và dừng | Như trên | Như trên, rồi về Danh sách hợp đồng | ADMIN |
+
+API chốt ở kế hoạch 2e, việc 2 (thân yêu cầu, thứ tự kiểm và mã lỗi: `docs/dich-vu/leasing-service.md`, mục "Nhập hợp đồng đang chạy"). Biểu mẫu gửi thêm những trường bản phác chưa có: nhiều giai đoạn giá (`rentPeriods`, ít nhất giá đang áp dụng, giai đoạn đầu bắt đầu đúng ngày bắt đầu), người ở cùng, ngày đăng ký tạm trú, khối "Lịch đóng tiền" điền sẵn bộ mặc định của cơ sở (Q-09), ghi đè phí, diễn giải số còn nợ, và "phí đã tính đến tháng" (`feesChargedThrough`, bỏ trống thì hệ thống tự lấy, Q-33).
 
 ## Quy tắc và kiểm tra
 
@@ -56,16 +58,20 @@
 ## Trạng thái lỗi và trống
 
 - Đã nhập hết các phòng: thay biểu mẫu bằng dòng "Đã nhập đủ" và liên kết về Danh sách hợp đồng (đề xuất).
-- Nhập sai: thiếu trường, ngày kết thúc trước ngày bắt đầu, "đã trả đến hết ngày" trước ngày bắt đầu, ngày đọc sau hôm nay, số âm. Báo dưới ô nhập.
-- Phòng đã có hợp đồng chồng ngày: báo lỗi rõ ràng, giữ dữ liệu đã nhập.
+- Nhập sai: thiếu trường, ngày kết thúc trước ngày bắt đầu, ngày đọc sau hôm nay hoặc trước ngày bắt đầu quá 7 ngày, số âm. Báo dưới ô nhập (400 `VALIDATION_FAILED`).
+- Ngày bắt đầu sau hôm nay: 400 `VALIDATION_FAILED` (hợp đồng chưa bắt đầu thì lập hợp đồng mới). Ngày kết thúc trước hôm nay: 400 `IMPORT_ALREADY_ENDED`.
+- "Tiền thuê đã trả đến hết ngày" không phải ngày cuối một tháng tiền thuê theo lịch đã chọn (hay ngày liền trước ngày bắt đầu): 400 `RENT_PAID_THROUGH_NOT_MONTH_END`; thông báo nêu hai ngày hợp lệ gần nhất, phần lệch cộng vào số còn nợ (Q-31).
+- Có số còn nợ mà không có diễn giải: 400 `OPENING_DEBT_DESCRIPTION_REQUIRED`.
+- Phòng có đồng hồ mà thiếu chỉ số của một đồng hồ: 400 `OPENING_READING_REQUIRED`, thông báo nêu tên đồng hồ.
+- Phòng đã có hợp đồng chồng ngày: 409 `OCCUPANCY_OVERLAP`, giữ dữ liệu đã nhập. Phòng còn hợp đồng đã hết hạn chưa xử lý: 409 `UNIT_HAS_EXPIRED_CONTRACT`. Phòng đã ngừng dùng: 409 `UNIT_INACTIVE`.
 - Dịch vụ không trả lời: giữ dữ liệu đã nhập, cho thử lại. Lưu lại hai lần không được tạo hai hợp đồng.
-- Không đủ quyền: xem "Điểm còn mở".
+- Không đủ quyền (nhân viên): 403 `FORBIDDEN`; ẩn nút nhập với nhân viên.
 
 ## Điểm còn mở
 
-- Ai được nhập: bút toán mở sổ đụng tới sổ cái. Mục 6.6 chỉ cấm nhân viên ghi đảo sổ và sửa cấu hình, không nói về mở sổ (đề xuất: chỉ ADMIN, vì đây là việc làm một lần).
-- Số còn nợ nhập ở đây chưa có hóa đơn đi kèm. Bản thiết kế chỉ nói "ghi bút toán mở sổ"; chưa rõ khách trả khoản nợ này thì khớp vào đâu, và nó hiện trong công nợ theo tuổi nợ thế nào (đề xuất: tạo một hóa đơn "số dư đầu kỳ" để dùng lại luồng thu tiền).
-- "Tiền thuê đã trả đến hết ngày" không rơi vào cuối tháng thì hóa đơn kỳ đầu tính tiền thuê thế nào: chưa có quy tắc.
+- **Đã chốt (Q-33, Q-39):** chỉ quản trị được nhập; API trả 403 cho nhân viên (kế hoạch 2e, việc 2).
+- **Đã chốt (Q-32):** số còn nợ lớn hơn 0 thành một hóa đơn "nợ mở sổ" ở Tài chính (chi tiết ở kế hoạch 3).
+- **Đã chốt (Q-31):** "tiền thuê đã trả đến hết ngày" phải là ngày cuối một tháng tiền thuê theo lịch của hợp đồng; API từ chối ngày khác (xem "Trạng thái lỗi").
 - Mẫu số của tiến độ ("10 phòng có khách") lấy từ đâu: hệ thống chưa biết phòng nào có khách trước khi nhập (đề xuất: bỏ mẫu số, chỉ ghi số đã nhập và số phòng chưa có hợp đồng).
 - Màn phác thiếu các trường của khách theo mục 7.2 (email, số giấy tờ, ngày sinh, quốc tịch), người ở cùng, ngày đăng ký tạm trú và phần ghi đè phí. Có thể bổ sung sau ở Khách thuê và Chi tiết hợp đồng (đề xuất).
 - Nhãn "Chỉ số ... tại lần đọc gần nhất" và ô "Ngày đọc" là sửa của đợt này; bản thiết kế viết "chỉ số điện nước hiện tại". Hai cách khác nhau khi ngày nhập không trùng ngày đọc của chu kỳ.

@@ -8,6 +8,7 @@ import vn.bmy.events.leasing.OpeningBalanceUpserted;
 import vn.bmy.leasing.entity.Contract;
 import vn.bmy.leasing.entity.OpeningBalance;
 import vn.bmy.leasing.entity.Tenant;
+import vn.bmy.leasing.repository.OpeningBalanceRepository;
 import vn.bmy.leasing.repository.TenantRepository;
 
 /**
@@ -19,21 +20,27 @@ public class OpeningBalanceEvents {
 
     private final OutboxPublisher publisher;
     private final TenantRepository tenants;
+    private final OpeningBalanceRepository balances;
 
-    public OpeningBalanceEvents(OutboxPublisher publisher, TenantRepository tenants) {
+    public OpeningBalanceEvents(OutboxPublisher publisher, TenantRepository tenants,
+            OpeningBalanceRepository balances) {
         this.publisher = publisher;
         this.tenants = tenants;
+        this.balances = balances;
     }
 
     /**
-     * Gọi trong giao dịch, sau khi flush, để {@code balance.getVersion()} là số mới: số đó thành
-     * {@code aggregateVersion} (bộ đếm riêng của số dư, không phải của hợp đồng).
+     * Gọi trong giao dịch. Tự ghi và flush số dư trước khi đọc phiên bản (phán quyết R1 của 2e: không phụ thuộc người
+     * gọi đã flush chưa): số dư mới được chèn với phiên bản 0, số dư vừa sửa mang phiên bản trước + 1. Số đó thành
+     * {@code aggregateVersion} (bộ đếm riêng của số dư, bắt đầu từ 0 như hợp đồng; bên nhận coi 0 là phiên bản đầu
+     * hợp lệ).
      */
     public void publish(OpeningBalance balance, Contract contract) {
+        OpeningBalance saved = balances.saveAndFlush(balance);
         Tenant tenant = tenants.findById(contract.getTenantId()).orElseThrow(
                 () -> new IllegalStateException("Hợp đồng trỏ tới khách không tồn tại: " + contract.getId()));
-        publisher.publish(RoutingKeys.OPENING_BALANCE_UPSERTED, 1, contract.getId(), balance.getVersion(),
-                payload(balance, contract, tenant));
+        publisher.publish(RoutingKeys.OPENING_BALANCE_UPSERTED, 1, contract.getId(), saved.getVersion(),
+                payload(saved, contract, tenant));
     }
 
     static OpeningBalanceUpserted payload(OpeningBalance balance, Contract contract, Tenant tenant) {

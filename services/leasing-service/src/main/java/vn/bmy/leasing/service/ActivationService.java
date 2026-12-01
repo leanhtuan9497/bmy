@@ -115,11 +115,7 @@ public class ActivationService {
         if (contract.getRentPeriods().isEmpty()) {
             throw new DomainException(HttpStatus.CONFLICT, CONTRACT_INCOMPLETE, "Hợp đồng chưa có giá thuê");
         }
-        if (contracts.existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(contract.getUnitId(), ContractStatus.ACTIVE,
-                today, contract.getId())) {
-            throw new DomainException(HttpStatus.CONFLICT, "UNIT_HAS_EXPIRED_CONTRACT",
-                    "Phòng còn hợp đồng đã hết hạn chưa xử lý. Gia hạn hoặc báo trả hợp đồng đó trước.");
-        }
+        requireNoExpiredContract(contract, today);
 
         reserve(contract);
         contract.activate(unit.propertyId(), unit.ownerId(), Instant.now(clock));
@@ -145,10 +141,23 @@ public class ActivationService {
     }
 
     /**
-     * Chèn dòng lịch và ghi ngay, để database kiểm chồng ngày lúc này. Vi phạm {@code occupancy_no_overlap}: 409
-     * {@code OCCUPANCY_OVERLAP}, không nêu hợp đồng kia; giao dịch bị hủy nên không còn gì được ghi.
+     * Q-25 (bổ sung 29/11): phòng còn hợp đồng {@code ACTIVE} khác đã qua ngày kết thúc mà chưa xử lý thì 409
+     * {@code UNIT_HAS_EXPIRED_CONTRACT}. Người gọi đã khóa dòng bản sao phòng (kích hoạt, nhập hợp đồng đang chạy).
      */
-    private void reserve(Contract contract) {
+    void requireNoExpiredContract(Contract contract, LocalDate today) {
+        if (contracts.existsByUnitIdAndStatusAndEndDateBeforeAndIdNot(contract.getUnitId(), ContractStatus.ACTIVE,
+                today, contract.getId())) {
+            throw new DomainException(HttpStatus.CONFLICT, "UNIT_HAS_EXPIRED_CONTRACT",
+                    "Phòng còn hợp đồng đã hết hạn chưa xử lý. Gia hạn hoặc báo trả hợp đồng đó trước.");
+        }
+    }
+
+    /**
+     * Chèn dòng lịch và ghi ngay, để database kiểm chồng ngày lúc này. Vi phạm {@code occupancy_no_overlap}: 409
+     * {@code OCCUPANCY_OVERLAP}, không nêu hợp đồng kia; giao dịch bị hủy nên không còn gì được ghi. Dùng chung với
+     * nhập hợp đồng đang chạy.
+     */
+    void reserve(Contract contract) {
         try {
             occupancies.saveAndFlush(Occupancy.forContract(contract));
         } catch (DataIntegrityViolationException e) {

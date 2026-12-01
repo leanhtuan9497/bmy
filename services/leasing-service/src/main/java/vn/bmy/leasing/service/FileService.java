@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.bmy.common.error.DomainException;
 import vn.bmy.common.error.Problems;
@@ -32,6 +33,8 @@ import vn.bmy.leasing.entity.Handover;
 import vn.bmy.leasing.entity.HandoverStatus;
 import vn.bmy.leasing.entity.MeterReading;
 import vn.bmy.leasing.entity.StoredFile;
+import vn.bmy.leasing.exception.Constraints;
+import vn.bmy.leasing.exception.TemplateInvalidException;
 import vn.bmy.leasing.repository.ContractRepository;
 import vn.bmy.leasing.repository.HandoverRepository;
 import vn.bmy.leasing.repository.MeterReadingRepository;
@@ -68,12 +71,16 @@ public class FileService {
     private final HandoverRepository handovers;
     private final PropertyCopyRepository propertyCopies;
     private final PropertyLock propertyLock;
+    private final FillPermits permits;
+    private final TransactionTemplate transaction;
     private final Clock clock;
 
     public FileService(StoredFileRepository repository, FileStorage storage, UploadPolicy policy,
             FilesProperties properties, TenantService tenants, ContractRepository contracts,
             MeterReadingRepository meterReadings, HandoverRepository handovers, PropertyCopyRepository propertyCopies,
-            PropertyLock propertyLock, Clock clock) {
+            PropertyLock propertyLock, FillPermits permits, TransactionTemplate transaction, Clock clock) {
+        this.permits = permits;
+        this.transaction = transaction;
         this.propertyCopies = propertyCopies;
         this.propertyLock = propertyLock;
         this.clock = clock;
@@ -119,23 +126,19 @@ public class FileService {
      * tệp tới hết giao dịch, để chạy lần lượt với {@link PendingFileCleanup}: tệp đã gắn không bị dọn, tệp đã bị dọn thì
      * 404 {@code FILE_NOT_FOUND}.
      *
-     * <p>Mẫu hợp đồng ({@link #KIND_CONTRACT_TEMPLATE}, kế hoạch 2e việc 6): chỉ quản trị (403 {@code FORBIDDEN}). Lấy
-     * {@link PropertyLock} của cơ sở trước khi khóa dòng tệp (thứ tự khóa chung: khóa cơ sở → tệp), nên hai lượt báo
-     * xong mẫu của cùng một cơ sở chạy lần lượt. Đọc tệp trên kho, kiểm bằng {@link ContractTemplateCheck}; không hợp
-     * lệ thì xóa tệp trên kho, bản ghi giữ {@code PENDING} cho lượt dọn, 422 {@code TEMPLATE_INVALID}. Hợp lệ: xóa mẫu
-     * cũ của cơ sở (bản ghi và tệp) rồi gắn mẫu mới, cùng giao dịch.
+     * <p>Mẫu hợp đồng ({@link #KIND_CONTRACT_TEMPLATE}, kế hoạch 2e việc 6, vòng sửa 1): xem {@link #completeTemplate}.
+     * Loại tệp khác: một giao dịch như trước.
      */
-    @Transactional
     public StoredFile complete(UUID fileId, boolean admin) {
         StoredFileRepository.OwnerRef ref = repository.findOwnerRef(fileId).orElseThrow(FileService::fileNotFound);
-        boolean template = KIND_CONTRACT_TEMPLATE.equals(ref.getKind());
-        if (template) {
-            if (!admin) {
-                throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN,
-                        "Chỉ quản trị tải được mẫu hợp đồng.");
-            }
-            propertyLock.acquire(ref.getOwnerId());
+        if (KIND_CONTRACT_TEMPLATE.equals(ref.getKind())) {
+            return completeTemplate(fileId, ref.getOwnerId(), admin);
         }
+        return transaction.execute(status -> completeLocked(fileId, ref));
+    }
+
+    /** {@link #complete} của mọi loại trừ mẫu hợp đồng, trong giao dịch của người gọi. */
+    private StoredFile completeLocked(UUID fileId, StoredFileRepository.OwnerRef ref) {
         // Tệp của biên bản: khóa dòng biên bản trước, rồi mới khóa dòng tệp (cùng thứ tự với delete và với việc xóa
         // chữ ký cũ ở linkSignature), nên các đường tệp của một biên bản không bao giờ chết khóa lẫn nhau.
         Handover handover = lockHandoverOf(ref);
@@ -143,23 +146,12 @@ public class FileService {
         if (file.getStatus() == FileStatus.ATTACHED) {
             return file;
         }
-        var stat = storage.stat(file.getObjectKey())
-                .orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "FILE_NOT_UPLOADED",
-                        "Chưa thấy tệp trên kho. Hãy tải tệp lên rồi báo lại."));
-        if (stat.sizeBytes() != file.getSizeBytes() || !file.getContentType().equalsIgnoreCase(stat.contentType())) {
-            storage.delete(file.getObjectKey());
-            throw new DomainException(HttpStatus.CONFLICT, "FILE_MISMATCH",
-                    "Tệp đã tải lên không khớp kích thước hoặc kiểu đã khai, đã xóa tệp. Hãy xin đường tải lên mới.");
-        }
+        requireUploadedAsDeclared(file);
         if (handover != null && handover.getStatus() != HandoverStatus.DRAFT) {
             // Biên bản khóa xong thì không nhận tệp nữa: bỏ tệp vừa tải lên (bản ghi vẫn PENDING cho lượt dọn, giao
             // dịch này hủy), để không còn tệp mồ côi trên kho.
             storage.delete(file.getObjectKey());
             throw handoverLocked();
-        }
-        if (template) {
-            checkTemplate(file);
-            replaceTemplatesOf(file);
         }
         file.attach(Instant.now());
         if (file.getOwnerType() == FileOwnerType.METER_READING) {
@@ -171,34 +163,117 @@ public class FileService {
         return file;
     }
 
+    /** Tệp có trên kho và khớp kích thước, kiểu đã khai; không có: 409 {@code FILE_NOT_UPLOADED}; lệch: xóa tệp, 409. */
+    private void requireUploadedAsDeclared(StoredFile file) {
+        var stat = storage.stat(file.getObjectKey()).orElseThrow(FileService::notUploaded);
+        if (stat.sizeBytes() != file.getSizeBytes() || !file.getContentType().equalsIgnoreCase(stat.contentType())) {
+            storage.delete(file.getObjectKey());
+            throw new DomainException(HttpStatus.CONFLICT, "FILE_MISMATCH",
+                    "Tệp đã tải lên không khớp kích thước hoặc kiểu đã khai, đã xóa tệp. Hãy xin đường tải lên mới.");
+        }
+    }
+
+    private static DomainException notUploaded() {
+        return new DomainException(HttpStatus.CONFLICT, "FILE_NOT_UPLOADED",
+                "Chưa thấy tệp trên kho. Hãy tải tệp lên rồi báo lại.");
+    }
+
     /**
-     * Đọc mẫu vừa tải lên (kích thước đã khớp bản ghi, tối đa giới hạn của loại tệp) và kiểm; không hợp lệ thì xóa tệp
-     * trên kho rồi ném 422 {@code TEMPLATE_INVALID} (giao dịch quay lại, bản ghi còn {@code PENDING}).
+     * Báo xong một mẫu hợp đồng, hai bước. Chỉ quản trị (403 {@code FORBIDDEN}).
+     *
+     * <p><b>Bước kiểm</b> (không giao dịch, không giữ khóa nào): đọc bản ghi; đã gắn thì trả nguyên. Kho chưa có tệp:
+     * 409 {@code FILE_NOT_UPLOADED}; lệch kích thước, kiểu: xóa tệp, 409 {@code FILE_MISMATCH}. Rồi trong
+     * {@link FillPermits} (cùng giới hạn với sinh tệp; hết chờ: 503 {@code DOCUMENT_BUSY}, không gắn gì) đọc tệp và kiểm
+     * bằng {@link ContractTemplateCheck}; không hợp lệ thì xóa tệp trên kho, 422 {@code TEMPLATE_INVALID}, bản ghi còn
+     * {@code PENDING} cho lượt dọn. Tệp trên kho chỉ ghi một lần (Q-43), nên byte đã kiểm là byte được gắn.
+     *
+     * <p><b>Bước gắn</b> (một giao dịch ngắn): {@link PropertyLock} của cơ sở rồi khóa dòng tệp (thứ tự khóa chung: khóa
+     * cơ sở → tệp); đã gắn (lượt song song cùng tệp) thì trả nguyên; tệp còn trên kho không ({@code stat}); khóa và xóa
+     * bản ghi mẫu cũ của cơ sở; gắn. Khóa cơ sở làm hai lượt báo xong mẫu của cùng cơ sở gắn lần lượt, nên luôn còn một
+     * mẫu hiện hành. Tệp của mẫu cũ chỉ bị xóa trên kho sau khi giao dịch xác nhận (kho lỗi: log {@code WARN}, tệp mồ
+     * côi trên kho, bản ghi đã mất). Vi phạm chỉ mục {@code stored_file_contract_template_uq} (lưới an toàn): 409
+     * {@code CONCURRENT_UPDATE}.
      */
-    private void checkTemplate(StoredFile file) {
-        byte[] bytes = storage.read(file.getObjectKey(), file.getSizeBytes())
-                .orElseThrow(() -> new DomainException(HttpStatus.CONFLICT, "FILE_NOT_UPLOADED",
-                        "Chưa thấy tệp trên kho. Hãy tải tệp lên rồi báo lại."));
+    private StoredFile completeTemplate(UUID fileId, UUID propertyId, boolean admin) {
+        if (!admin) {
+            throw new DomainException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN, "Chỉ quản trị tải được mẫu hợp đồng.");
+        }
+        StoredFile pending = find(fileId);
+        if (pending.getStatus() == FileStatus.ATTACHED) {
+            return pending;
+        }
+        requireUploadedAsDeclared(pending);
+        permits.call(() -> {
+            validateTemplate(pending);
+            return null;
+        });
+
+        Map<UUID, String> removed = new HashMap<>();
+        StoredFile attached;
+        try {
+            attached = transaction.execute(status -> attachTemplate(fileId, propertyId, removed));
+        } catch (RuntimeException e) {
+            DomainException conflict = templateConflict(e);
+            if (conflict != null) {
+                throw conflict;
+            }
+            throw e;
+        }
+        removed.forEach((id, key) -> {
+            try {
+                storage.delete(key);
+            } catch (RuntimeException e) {
+                log.warn("Không xóa được tệp của mẫu hợp đồng cũ {} trên kho: {}", id, e.getClass().getName());
+            }
+        });
+        return attached;
+    }
+
+    /** Đọc mẫu (tối đa kích thước đã khai) và kiểm; không hợp lệ thì xóa tệp trên kho rồi ném 422. */
+    private void validateTemplate(StoredFile file) {
+        byte[] bytes = storage.read(file.getObjectKey(), file.getSizeBytes()).orElseThrow(FileService::notUploaded);
         try {
             ContractTemplateCheck.check(bytes, HttpStatus.UNPROCESSABLE_ENTITY);
-        } catch (RuntimeException e) {
+        } catch (TemplateInvalidException e) {
             storage.delete(file.getObjectKey());
-            log.info("Từ chối mẫu hợp đồng {} của cơ sở {} bởi {}", file.getId(), file.getOwnerId(), CurrentUser.id());
+            log.info("Từ chối mẫu hợp đồng {} của cơ sở {} bởi {}: {}", file.getId(), file.getOwnerId(),
+                    CurrentUser.id(), e.getReason());
             throw e;
         }
     }
 
-    /**
-     * Xóa (bản ghi rồi tệp) mọi mẫu đã gắn khác của cơ sở, trước khi gắn {@code file}: mỗi cơ sở một mẫu hiện hành.
-     * Khóa cơ sở đã lấy ở {@link #complete}; dòng mẫu cũ khóa sau dòng mẫu mới, theo mã.
-     */
-    private void replaceTemplatesOf(StoredFile file) {
-        for (UUID previous : repository.findAttachedIds(FileOwnerType.PROPERTY, file.getOwnerId(),
-                KIND_CONTRACT_TEMPLATE)) {
-            if (!previous.equals(file.getId())) {
-                repository.findForUpdate(previous).ifPresent(this::remove);
+    /** Bước gắn của {@link #completeTemplate}, trong giao dịch; {@code removed} nhận mã và khóa kho của mẫu cũ đã xóa. */
+    private StoredFile attachTemplate(UUID fileId, UUID propertyId, Map<UUID, String> removed) {
+        propertyLock.acquire(propertyId);
+        StoredFile file = findForUpdate(fileId);
+        if (file.getStatus() == FileStatus.ATTACHED) {
+            return file;
+        }
+        if (storage.stat(file.getObjectKey()).isEmpty()) {
+            throw notUploaded();
+        }
+        for (UUID previous : repository.findAttachedIds(FileOwnerType.PROPERTY, propertyId, KIND_CONTRACT_TEMPLATE)) {
+            if (!previous.equals(fileId)) {
+                repository.findForUpdate(previous).ifPresent(old -> {
+                    repository.delete(old);
+                    repository.flush();
+                    removed.put(old.getId(), old.getObjectKey());
+                    log.info("Xóa tệp {} loại {} của {} {} bởi {}", old.getId(), old.getKind(), old.getOwnerType(),
+                            old.getOwnerId(), CurrentUser.id());
+                });
             }
         }
+        file.attach(Instant.now());
+        repository.flush();
+        return file;
+    }
+
+    /** Vi phạm chỉ mục "một mẫu mỗi cơ sở" thành 409 {@code CONCURRENT_UPDATE}; lỗi khác: {@code null}. */
+    static DomainException templateConflict(RuntimeException e) {
+        return Constraints.is(e, Constraints.CONTRACT_TEMPLATE_CURRENT)
+                ? new DomainException(HttpStatus.CONFLICT, Problems.CONCURRENT_UPDATE,
+                        Problems.concurrentUpdate().getDetail())
+                : null;
     }
 
     /**

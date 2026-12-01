@@ -38,6 +38,11 @@ public class FillPermits {
         this.wait = wait;
     }
 
+    /** Số lượt đang chờ chỗ (ước lượng, để theo dõi và kiểm thử). */
+    public int queueLength() {
+        return semaphore.getQueueLength();
+    }
+
     /** Chạy {@code work} khi có chỗ; hết thời gian chờ (hay bị ngắt khi chờ): 503 {@code DOCUMENT_BUSY}. */
     public <T> T call(Supplier<T> work) {
         boolean acquired;

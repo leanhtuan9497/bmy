@@ -149,16 +149,18 @@ public final class ContractTemplateFields {
 
     /**
      * Một câu theo lịch đóng tiền (bản thiết kế 7.2b, Q-01). Ngày cố định: "Trả trước, hạn đóng ngày 5 hằng tháng",
-     * "Trả sau, hạn đóng ngày 5 tháng kế tiếp" (ngày 0: "ngày cuối tháng"). Theo ngày bắt đầu: hạn là ngày bắt đầu hằng
+     * "Trả sau, hạn đóng ngày 5 tháng kế tiếp"; ngày 0: "hạn đóng vào ngày cuối mỗi tháng", "... vào ngày cuối của
+     * tháng kế tiếp". Theo ngày bắt đầu: hạn là ngày bắt đầu hằng
      * tháng, tháng thiếu ngày đó thì ngày cuối tháng (Q-03).
      */
     static String scheduleSentence(PaymentSchedule schedule, LocalDate startDate) {
         String timing = schedule.timing() == RentTiming.PREPAID ? "Trả trước" : "Trả sau";
         if (schedule.kind() == ScheduleKind.FIXED_DAY) {
-            String day = schedule.dueDay() == PaymentSchedule.END_OF_MONTH ? "ngày cuối tháng"
-                    : "ngày " + schedule.dueDay();
-            return timing + ", hạn đóng " + day
-                    + (schedule.timing() == RentTiming.PREPAID ? " hằng tháng" : " tháng kế tiếp");
+            boolean prepaid = schedule.timing() == RentTiming.PREPAID;
+            if (schedule.dueDay() == PaymentSchedule.END_OF_MONTH) {
+                return timing + ", hạn đóng vào ngày cuối " + (prepaid ? "mỗi tháng" : "của tháng kế tiếp");
+            }
+            return timing + ", hạn đóng ngày " + schedule.dueDay() + (prepaid ? " hằng tháng" : " tháng kế tiếp");
         }
         int day = startDate.getDayOfMonth();
         String note = "tháng thuê tính từ ngày bắt đầu hợp đồng"

@@ -40,29 +40,72 @@ public final class ContractTemplateCheck {
             throw rejected(status, e);
         }
         if (!inspection.malformed().isEmpty()) {
-            List<String> texts = List.copyOf(new TreeSet<>(inspection.malformed()));
-            throw new TemplateInvalidException(status, MALFORMED_PLACEHOLDER, texts, "Các chỗ sau trông như chỗ điền "
-                    + "nhưng sai dạng: " + String.join(", ", texts) + ". Chỗ điền phải viết liền dạng {{ten_truong}}: "
-                    + "chữ thường không dấu, số, dấu gạch dưới, không có khoảng trắng hay chữ hoa. Sửa lại trong Word, "
-                    + "lưu rồi tải lên lại.");
+            Echo texts = echo(inspection.malformed());
+            throw new TemplateInvalidException(status, MALFORMED_PLACEHOLDER, texts.items(), "Các chỗ sau trông như "
+                    + "chỗ điền nhưng sai dạng: " + String.join(", ", texts.items()) + texts.more() + ". Chỗ điền phải "
+                    + "viết liền dạng {{ten_truong}}: chữ thường không dấu, số, dấu gạch dưới, không có khoảng trắng "
+                    + "hay chữ hoa. Sửa lại trong Word, lưu rồi tải lên lại.");
         }
         if (!inspection.unfillable().isEmpty()) {
-            List<String> names = List.copyOf(new TreeSet<>(inspection.unfillable()));
+            Echo names = echo(inspection.unfillable());
             throw new TemplateInvalidException(status, DocxTemplateException.Reason.UNFILLABLE_PLACEHOLDER.name(),
-                    names, "Các chỗ điền sau không điền được: " + braces(names) + ". Trong Word, xóa rồi gõ lại "
-                            + "từng chỗ điền liền một mạch, không có tab, xuống dòng hay trường (field) ở giữa; nếu tệp "
-                            + "đang theo dõi thay đổi (Track Changes) thì chấp nhận hết các thay đổi (Accept All "
-                            + "Changes) trước. Lưu rồi tải lên lại.");
+                    names.items(), "Các chỗ điền sau không điền được: " + braces(names.items()) + names.more()
+                            + ". Trong Word, xóa rồi gõ lại từng chỗ điền liền một mạch, không có tab, xuống dòng hay "
+                            + "trường (field) ở giữa; nếu tệp đang theo dõi thay đổi (Track Changes) thì chấp nhận hết "
+                            + "các thay đổi (Accept All Changes) trước. Lưu rồi tải lên lại.");
         }
         Set<String> unknown = new TreeSet<>(inspection.placeholders());
         unknown.removeAll(ContractTemplateFields.names());
         if (!unknown.isEmpty()) {
-            List<String> names = List.copyOf(unknown);
-            throw new TemplateInvalidException(status, UNKNOWN_FIELD, names, "Mẫu có trường hệ thống không biết: "
-                    + braces(names) + ". Xem danh sách trường ở màn Cài đặt (GET /v1/contract-template/fields), sửa "
-                    + "tên trường cho đúng rồi tải lên lại.");
+            Echo names = echo(unknown);
+            throw new TemplateInvalidException(status, UNKNOWN_FIELD, names.items(), "Mẫu có trường hệ thống không "
+                    + "biết: " + braces(names.items()) + names.more() + ". Xem danh sách trường ở màn Cài đặt, sửa tên "
+                    + "trường cho đúng rồi tải lên lại.");
         }
         return new TreeSet<>(inspection.placeholders());
+    }
+
+    /** Số mục tối đa chép lại từ tệp vào {@code fields} và lời nhắn. */
+    static final int MAX_ECHOED_ITEMS = 10;
+    /** Độ dài tối đa (ký tự) của mỗi mục chép lại từ tệp. */
+    static final int MAX_ECHOED_LENGTH = 80;
+
+    /** Những mục chép lại từ tệp: tối đa 10 mục đã làm sạch, và phần đuôi "(và N mục khác)" khi còn. */
+    private record Echo(List<String> items, String more) {
+    }
+
+    private static Echo echo(java.util.Collection<String> values) {
+        List<String> sorted = List.copyOf(new TreeSet<>(values));
+        List<String> items = sorted.stream().limit(MAX_ECHOED_ITEMS).map(ContractTemplateCheck::clean).toList();
+        int rest = sorted.size() - items.size();
+        return new Echo(items, rest > 0 ? " (và " + rest + " mục khác)" : "");
+    }
+
+    /**
+     * Chữ lấy từ tệp tải lên, trước khi chép vào lời nhắn hay {@code fields}: bỏ ký tự điều khiển (C0, C1, kể cả tab,
+     * xuống dòng), ký tự định dạng vô hình (điều hướng hai chiều U+202A–U+202E, U+2066–U+2069, U+200E, U+200F...),
+     * nửa cặp thay thế lẻ, dấu ngắt dòng, ngắt đoạn Unicode; dài quá 80 ký tự thì giữ 79 ký tự đầu và thêm "…".
+     */
+    static String clean(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        s.codePoints().forEach(cp -> {
+            int type = Character.getType(cp);
+            if (type != Character.CONTROL && type != Character.FORMAT && type != Character.SURROGATE
+                    && type != Character.LINE_SEPARATOR && type != Character.PARAGRAPH_SEPARATOR) {
+                sb.appendCodePoint(cp);
+            }
+        });
+        if (sb.length() > MAX_ECHOED_LENGTH) {
+            int cut = MAX_ECHOED_LENGTH - 1;
+            if (Character.isHighSurrogate(sb.charAt(cut - 1))) {
+                cut--;
+            }
+            return sb.substring(0, cut) + "…";
+        }
+        return sb.toString();
     }
 
     private static String braces(List<String> names) {
@@ -78,7 +121,9 @@ public final class ContractTemplateCheck {
      * Câu hướng dẫn theo mã lý do và chi tiết ({@link DocxTemplateException#detailKind()}, {@link DocxTemplateException#detail()}):
      * quan hệ ra ngoài và nội dung chủ động có câu riêng theo loại quan hệ, tên trường hay phần tử; còn lại theo mã lý do.
      */
-    static String message(DocxTemplateException.Reason reason, DocxTemplateException.DetailKind kind, String detail) {
+    static String message(DocxTemplateException.Reason reason, DocxTemplateException.DetailKind kind, String rawDetail) {
+        // Chi tiết lấy từ tệp (tên trường, loại quan hệ...): làm sạch và cắt ngắn trước khi chép vào lời nhắn.
+        String detail = clean(rawDetail);
         if (reason == DocxTemplateException.Reason.EXTERNAL_RELATIONSHIP) {
             String hyperlink = "Tệp có liên kết (hyperlink) tới đích không phải trang web hay địa chỉ liên lạc (ví dụ đường "
                     + "dẫn tới một tệp trên máy hay trong mạng nội bộ). Mẫu chỉ được có liên kết bắt đầu bằng http, https, "
@@ -90,7 +135,10 @@ public final class ContractTemplateCheck {
             if (kind == DocxTemplateException.DetailKind.RELATIONSHIP) {
                 switch (detail) {
                     case "attachedTemplate" -> {
-                        return message(reason);
+                        return "Tệp đang gắn với một mẫu Word bên ngoài (attached template). Trong Word: Developer → "
+                                + "Document Template, xóa đường dẫn mẫu đính kèm (để Normal) và bấm OK; chưa thấy thẻ "
+                                + "Developer thì bật ở File → Options → Customize Ribbon, đánh dấu Developer. Lưu rồi tải "
+                                + "lên lại.";
                     }
                     case "image" -> {
                         return "Tệp có ảnh chèn kiểu liên kết tới tệp nằm ngoài (Link to File). Xóa ảnh đó rồi chèn ảnh "
@@ -113,8 +161,13 @@ public final class ContractTemplateCheck {
                     + "Ctrl+Shift+F9 để đổi thành chữ thường, bấm Alt+F9 lần nữa, lưu rồi tải lên lại.";
             switch (kind) {
                 case FIELD -> {
-                    return "Mẫu có trường (field) " + (detail.isEmpty() ? "không tên" : detail) + " không được phép trong "
-                            + "mẫu hợp đồng (chỉ cho các trường như PAGE, NUMPAGES, DATE, REF, TOC, HYPERLINK...)." + altF9;
+                    if (detail.isEmpty()) {
+                        return "Mẫu có trường (field) không tên, thường do mã trường bị xóa dở khi đang theo dõi thay "
+                                + "đổi. Trong Word chấp nhận hết các thay đổi (Review → Accept All Changes) rồi lưu lại; "
+                                + "nếu vẫn bị từ chối thì tìm trường đó." + altF9;
+                    }
+                    return "Mẫu có trường (field) " + detail + " không được phép trong mẫu hợp đồng (chỉ cho các trường "
+                            + "như PAGE, NUMPAGES, DATE, REF, TOC, HYPERLINK...)." + altF9;
                 }
                 case NESTED_FIELD -> {
                     return "Mẫu có trường (field) lồng trong mã của một trường khác" + (detail.isEmpty() ? "" : " (" + detail
@@ -141,6 +194,12 @@ public final class ContractTemplateCheck {
                 }
             }
         }
+        if ((reason == DocxTemplateException.Reason.DOCTYPE || reason == DocxTemplateException.Reason.INVALID_XML)
+                && kind == DocxTemplateException.DetailKind.ENTRY
+                && detail.toLowerCase(java.util.Locale.ROOT).endsWith(".svg")) {
+            return "Tệp có ảnh dạng SVG mà hệ thống không đọc được. Xóa ảnh đó rồi chèn ảnh dạng PNG hoặc JPG thay cho "
+                    + "SVG, lưu rồi tải lên lại.";
+        }
         return message(reason);
     }
 
@@ -160,9 +219,10 @@ public final class ContractTemplateCheck {
                     + "(File → Info → Edit Links to Files → Break Link, hoặc chèn lại ảnh). Lưu rồi tải lên lại.";
             case ACTIVE_CONTENT -> "Tệp có nội dung nhúng hoặc tự chạy (đối tượng OLE, điều khiển ActiveX, tài liệu "
                     + "nhúng). Xóa các đối tượng đó khỏi mẫu, lưu rồi tải lên lại.";
-            case TOO_MANY_ENTRIES, TOO_LARGE -> "Tệp quá lớn sau khi giải nén (quá nhiều thành phần, quá 20 MB, phần "
-                    + "thân, đầu trang, chân trang cộng lại quá 5 MB, hoặc quá nhiều đoạn và thành phần trong đó). Bớt "
-                    + "các đoạn trống thừa, bớt hoặc nén ảnh (File → Compress Pictures), lưu rồi tải lên lại.";
+            case TOO_MANY_ENTRIES, TOO_LARGE -> "Tệp quá lớn: quá 2.000 thành phần hay quá 20 MB sau khi giải nén, "
+                    + "hoặc phần thân, đầu trang, chân trang cộng lại quá 5 MB hay quá 100.000 phần tử (đoạn, đoạn chữ, "
+                    + "ô bảng...). Bớt các đoạn trống thừa và định dạng lặt vặt, bớt hoặc nén ảnh (File → Compress "
+                    + "Pictures), lưu rồi tải lên lại.";
             case UNSAFE_ENTRY_NAME, DUPLICATE_ENTRY, DOCTYPE, INVALID_XML, UNSUPPORTED_ENCODING ->
                     "Cấu trúc bên trong tệp không hợp lệ (tệp không do Word lưu, hoặc đã bị sửa bằng công cụ khác). "
                     + SAVE_AS_DOCX;

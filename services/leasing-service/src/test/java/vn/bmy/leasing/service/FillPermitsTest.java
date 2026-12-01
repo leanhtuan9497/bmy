@@ -34,6 +34,7 @@ class FillPermitsTest {
                 return "một";
             }));
             assertThat(holding.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(permits.queueLength()).isZero();
             long started = System.nanoTime();
             assertThatThrownBy(() -> permits.call(() -> "hai"))
                     .isInstanceOfSatisfying(DomainException.class, e -> {

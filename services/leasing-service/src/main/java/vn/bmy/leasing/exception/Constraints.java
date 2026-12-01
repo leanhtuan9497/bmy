@@ -25,6 +25,9 @@ public final class Constraints {
     /** {@code opening_balance} (V20): có nợ thì bắt buộc có diễn giải. */
     public static final String OPENING_BALANCE_DEBT_DESCRIPTION = "opening_balance_debt_description_ck";
 
+    /** {@code stored_file} (V22): mỗi cơ sở tối đa một mẫu hợp đồng đã gắn. */
+    public static final String CONTRACT_TEMPLATE_CURRENT = "stored_file_contract_template_uq";
+
     private Constraints() {
     }
 

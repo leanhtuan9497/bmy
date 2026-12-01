@@ -93,10 +93,39 @@ public class DocxTemplateException extends IllegalArgumentException {
         super("Mẫu DOCX không hợp lệ (" + reason.name() + "): " + message);
         this.reason = Objects.requireNonNull(reason);
         this.detailKind = Objects.requireNonNull(detailKind);
-        this.detail = detail == null ? "" : detail;
+        this.detail = safeDetail(detail);
         if (cause != null) {
             initCause(cause);
         }
+    }
+
+    /** Độ dài tối đa (ký tự) của {@link #detail()}. */
+    public static final int MAX_DETAIL_LENGTH = 64;
+
+    /**
+     * Chi tiết lấy từ tệp tải lên (tên mục, loại quan hệ, tên trường...) là chữ do người tải quyết: ký tự điều khiển
+     * (C0, C1), ký tự định dạng ẩn (điều hướng hai chiều...), nửa cặp thay thế, ngắt dòng/đoạn Unicode thành {@code ?};
+     * dài quá 64 ký tự thì giữ 63 ký tự đầu và thêm "…".
+     */
+    static String safeDetail(String detail) {
+        if (detail == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(detail.length(), MAX_DETAIL_LENGTH + 1));
+        detail.codePoints().forEach(cp -> {
+            int type = Character.getType(cp);
+            boolean hidden = type == Character.CONTROL || type == Character.FORMAT || type == Character.SURROGATE
+                    || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR;
+            sb.appendCodePoint(hidden ? '?' : cp);
+        });
+        if (sb.length() <= MAX_DETAIL_LENGTH) {
+            return sb.toString();
+        }
+        int cut = MAX_DETAIL_LENGTH - 1;
+        if (Character.isHighSurrogate(sb.charAt(cut - 1))) {
+            cut--;
+        }
+        return sb.substring(0, cut) + "…";
     }
 
     public Reason reason() {

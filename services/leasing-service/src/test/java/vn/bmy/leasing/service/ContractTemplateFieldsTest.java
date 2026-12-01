@@ -72,7 +72,10 @@ class ContractTemplateFieldsTest {
                 .isEqualTo("Trả sau, hạn đóng ngày 10 tháng kế tiếp");
         assertThat(ContractTemplateFields.scheduleSentence(
                 new PaymentSchedule(ScheduleKind.FIXED_DAY, 0, RentTiming.PREPAID, 20), LocalDate.of(2026, 6, 1)))
-                .isEqualTo("Trả trước, hạn đóng ngày cuối tháng hằng tháng");
+                .isEqualTo("Trả trước, hạn đóng vào ngày cuối mỗi tháng");
+        assertThat(ContractTemplateFields.scheduleSentence(
+                new PaymentSchedule(ScheduleKind.FIXED_DAY, 0, RentTiming.POSTPAID, 20), LocalDate.of(2026, 6, 1)))
+                .isEqualTo("Trả sau, hạn đóng vào ngày cuối của tháng kế tiếp");
         assertThat(ContractTemplateFields.scheduleSentence(
                 new PaymentSchedule(ScheduleKind.START_DAY, null, RentTiming.PREPAID, 7), LocalDate.of(2026, 11, 16)))
                 .isEqualTo("Trả trước, hạn đóng ngày 16 hằng tháng (tháng thuê tính từ ngày bắt đầu hợp đồng)");

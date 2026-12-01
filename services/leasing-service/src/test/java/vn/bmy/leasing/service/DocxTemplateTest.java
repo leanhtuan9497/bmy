@@ -381,13 +381,14 @@ class DocxTemplateTest {
     }
 
     /**
-     * Rất nhiều chỗ điền trong một đoạn: 100.000 {@code w:t} {{a}} (không tab), hoặc 99.000 {@code w:t} mỗi cái kèm một
-     * {@code w:tab}. Dùng {@code w:t} trần (không bọc {@code w:r}) để ở dưới giới hạn 200.000 phần tử. Bản bậc hai
+     * Rất nhiều chỗ điền trong một đoạn: 90.000 {@code w:t} {{a}} (không tab), hoặc 45.000 {@code w:t} mỗi cái kèm một
+     * {@code w:tab}. Dùng {@code w:t} trần (không bọc {@code w:r}) để ở dưới giới hạn 100.000 phần tử (phán quyết R12).
+     * Bản bậc hai
      * (b96983e) cần 7,8 s và 35 s cho 50.000 đoạn chữ có {@code w:r}.
      */
     static void largeParagraph(boolean tabs) {
         var para = new StringBuilder("<w:p>");
-        int count = tabs ? 99_000 : 100_000;
+        int count = tabs ? 45_000 : 90_000;
         for (int i = 0; i < count; i++) {
             para.append("<w:t>{{a}}</w:t>");
             if (tabs) {
@@ -778,10 +779,17 @@ class DocxTemplateTest {
         assertTimeout(Duration.ofSeconds(3), () -> assertReason(() -> DocxTemplate.placeholders(huge), Reason.TOO_LARGE,
                 DocxTemplateException.DetailKind.LIMIT, "5 MB"));
 
-        // dưới 5 MB nhưng quá 200.000 phần tử
+        // dưới 5 MB nhưng quá 100.000 phần tử (phán quyết R12)
         byte[] manyElements = docx(body("<w:p/>".repeat(700_000)));
         assertTimeout(Duration.ofSeconds(3), () -> assertReason(() -> DocxTemplate.placeholders(manyElements), Reason.TOO_LARGE,
-                DocxTemplateException.DetailKind.LIMIT, "200000"));
+                DocxTemplateException.DetailKind.LIMIT, "100000"));
+
+        // sát giới hạn: thân có w:document, w:body, w:sectPr và N đoạn; đầu trang, chân trang mỗi phần 4 phần tử.
+        // Tổng N + 11: đúng 100.000 thì nhận, 100.001 thì từ chối.
+        assertThat(DocxTemplate.MAX_SEARCHED_ELEMENTS).isEqualTo(100_000);
+        assertThat(DocxTemplate.placeholders(docx(body("<w:p/>".repeat(100_000 - 11))))).isEmpty();
+        assertReason(() -> DocxTemplate.placeholders(docx(body("<w:p/>".repeat(100_000 - 10)))), Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "100000");
 
         // tổng thân + đầu trang + chân trang quá 5 MB dù mỗi phần dưới 5 MB
         String pad = " ".repeat(2 * 1024 * 1024);
@@ -791,9 +799,9 @@ class DocxTemplateTest {
 
     @Test
     void worstAcceptedCaseFitsInModestHeap() {
-        // 150.000 đoạn ngắn và vài chỗ điền: dưới 200.000 phần tử, được nhận và điền
+        // 90.000 đoạn ngắn và vài chỗ điền: dưới 100.000 phần tử, được nhận và điền
         var content = new StringBuilder();
-        for (int i = 0; i < 150_000; i++) {
+        for (int i = 0; i < 90_000; i++) {
             content.append(i % 30_000 == 0 ? p(r("Điều {{a}}")) : "<w:p/>");
         }
         byte[] docx = docx(body(content.toString()));
@@ -812,14 +820,14 @@ class DocxTemplateTest {
                 before / (1024 * 1024), peak / (1024 * 1024));
         assertThat(new String(part(out, "word/document.xml"), UTF_8)).contains("Điều Ánh").doesNotContain("{{a}}");
 
-        // sát giới hạn phần tử: 66.600 đoạn, đoạn nào cũng có chỗ điền (199.803 phần tử, 3,4 MB); đo heap ở báo cáo
+        // sát giới hạn phần tử: 33.300 đoạn, đoạn nào cũng có chỗ điền (99.911 phần tử kể cả đầu, chân trang)
         var dense = new StringBuilder();
-        for (int i = 0; i < 66_600; i++) {
+        for (int i = 0; i < 33_300; i++) {
             dense.append("<w:p><w:r><w:t>Điều ").append(i).append(": {{a}} </w:t></w:r></w:p>");
         }
         byte[] denseDocx = docx(body(dense.toString()));
         byte[] denseOut = DocxTemplate.fill(denseDocx, Map.of("a", "Ánh"));
-        assertThat(new String(part(denseOut, "word/document.xml"), UTF_8)).contains("Điều 66599: Ánh ").doesNotContain("{{a}}");
+        assertThat(new String(part(denseOut, "word/document.xml"), UTF_8)).contains("Điều 33299: Ánh ").doesNotContain("{{a}}");
     }
 
     @Test
@@ -965,6 +973,113 @@ class DocxTemplateTest {
     }
 
     // ---------- dựng mẫu thử ----------
+
+    // ---------- việc 6, vòng sửa 1: phần nhị phân, mục thư mục, HYPERLINK, mã đã xóa, chi tiết, lỗi gõ ----------
+
+    /** Mẫu cơ bản (thân có {{a}}) với loại nội dung thêm {@code extraTypes} và các phần thêm, chèn ngay sau rels gốc. */
+    static byte[] withParts(String extraTypes, List<Part> extra) {
+        List<Part> parts = new ArrayList<>(baseParts(body(p(r("{{a}}")))));
+        parts.set(0, new Part("[Content_Types].xml", contentTypes(extraTypes).getBytes(UTF_8), true));
+        parts.addAll(2, extra);
+        return zip(parts);
+    }
+
+    @Test
+    void embeddedFontAndPrinterSettingsAreBinaryNotXml() {
+        byte[] docx = withParts("<Override PartName=\"/word/fonts/font1.odttf\" ContentType=\""
+                + "application/vnd.openxmlformats-officedocument.obfuscatedFont\"/>"
+                + "<Default Extension=\"bin\" ContentType=\""
+                + "application/vnd.openxmlformats-officedocument.wordprocessingml.printerSettings\"/>",
+                List.of(new Part("word/fonts/font1.odttf", randomBytes(3_000, 7), true),
+                        new Part("word/printerSettings/printerSettings1.bin", randomBytes(2_000, 8), true)));
+        assertThat(DocxTemplate.placeholders(docx)).containsExactly("a");
+        byte[] out = DocxTemplate.fill(docx, Map.of("a", "Ánh"));
+        assertValidDocx(out);
+        assertThat(part(out, "word/fonts/font1.odttf")).isEqualTo(randomBytes(3_000, 7));
+    }
+
+    @Test
+    void chartWithEmbeddedWorkbookIsActiveContentNotInvalidXml() {
+        String chartType = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+        byte[] docx = withParts("<Default Extension=\"xlsx\" ContentType=\""
+                + "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>"
+                + "<Override PartName=\"/word/charts/chart1.xml\" ContentType=\"" + chartType + "\"/>",
+                List.of(new Part("word/embeddings/Microsoft_Excel_Worksheet.xlsx", randomBytes(4_000, 9), true),
+                        new Part("word/charts/chart1.xml", (DECL + "<c:chartSpace xmlns:c=\"http://schemas."
+                                + "openxmlformats.org/drawingml/2006/chart\"/>").getBytes(UTF_8), true),
+                        new Part("word/charts/_rels/chart1.xml.rels", rels("<Relationship Id=\"rId1\" Type=\"" + REL
+                                + "package\" Target=\"../embeddings/Microsoft_Excel_Worksheet.xlsx\"/>").getBytes(UTF_8),
+                                true)));
+        assertReason(() -> DocxTemplate.placeholders(docx), Reason.ACTIVE_CONTENT,
+                DocxTemplateException.DetailKind.RELATIONSHIP, "package");
+    }
+
+    @Test
+    void directoryEntryMayOnlyBeEmptyAndNotASearchedPart() {
+        // thư mục rỗng: được
+        assertThat(DocxTemplate.placeholders(withParts("", List.of(new Part("word/media/", new byte[0], true)))))
+                .containsExactly("a");
+        // "thư mục" mang dữ liệu: lọt lượt đọc luồng nên bị từ chối
+        assertReason(() -> DocxTemplate.placeholders(withParts("", List.of(new Part("word/x/",
+                ("<w:p xmlns:w=\"" + W + "\"/>").getBytes(UTF_8), true)))), Reason.UNSAFE_ENTRY_NAME);
+        // "thư mục" khai loại đầu trang (phần được tìm chỗ điền): từ chối dù rỗng
+        assertReason(() -> DocxTemplate.placeholders(withParts("<Override PartName=\"/word/hdr/\" ContentType=\""
+                + "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>",
+                List.of(new Part("word/hdr/", new byte[0], true)))), Reason.UNSAFE_ENTRY_NAME);
+    }
+
+    @Test
+    void hyperlinkFieldChecksEveryNonSwitchArgument() {
+        assertReason(() -> DocxTemplate.placeholders(fieldDoc("HYPERLINK \\o \"chú thích\" \"file:///C:/x.docx\"")),
+                Reason.EXTERNAL_RELATIONSHIP, DocxTemplateException.DetailKind.FIELD, "HYPERLINK");
+        assertReason(() -> DocxTemplate.placeholders(fieldDoc("HYPERLINK \"\\\\\\\\srv\\\\x.docx\"")),
+                Reason.EXTERNAL_RELATIONSHIP);
+        assertReason(() -> DocxTemplate.placeholders(fieldDoc("HYPERLINK \"https://a.vn\" \"file:///C:/x\"")),
+                Reason.EXTERNAL_RELATIONSHIP);
+        assertThat(DocxTemplate.placeholders(fieldDoc("HYPERLINK \\l \"dieu_1\" \\o \"Điều 1\""))).containsExactly("a");
+        assertThat(DocxTemplate.placeholders(fieldDoc("HYPERLINK \"https://a.vn\" \\t \"_blank\" \\o \"tip\"")))
+                .containsExactly("a");
+        assertThat(DocxTemplate.hyperlinkTargets("HYPERLINK \\l \"x\" \"mailto:a@b.vn\" \\m \\n"))
+                .containsExactly("mailto:a@b.vn");
+    }
+
+    @Test
+    void instructionTextAfterSeparateIsRecheckedAtEnd() {
+        String doc = "<w:p>" + field("HYPERLINK \"https://a.vn\"") + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>"
+                + "<w:r><w:instrText xml:space=\"preserve\"> \"file:///C:/x.docx\" </w:instrText></w:r>" + r("x") + END
+                + "</w:p>" + p(r("{{a}}"));
+        assertReason(() -> DocxTemplate.placeholders(docx(body(doc))), Reason.EXTERNAL_RELATIONSHIP);
+    }
+
+    @Test
+    void deletedInstructionTextCounts() {
+        String doc = "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:del w:id=\"1\" w:author=\"x\"><w:r>"
+                + "<w:delInstrText xml:space=\"preserve\"> DDEAUTO c:\\\\x </w:delInstrText></w:r></w:del>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>" + r("x") + END + "</w:p>" + p(r("{{a}}"));
+        assertReason(() -> DocxTemplate.placeholders(docx(body(doc))), Reason.ACTIVE_CONTENT,
+                DocxTemplateException.DetailKind.FIELD, "DDEAUTO");
+    }
+
+    @Test
+    void detailIsCleanedAndCappedAtTheSource() {
+        String name = "Z\u202E" + "Q".repeat(200);
+        assertThatThrownBy(() -> DocxTemplate.placeholders(docx(body("<w:p><w:fldSimple w:instr=\" " + name + " \">"
+                + r("x") + "</w:fldSimple></w:p>" + p(r("{{a}}"))))))
+                .isInstanceOfSatisfying(DocxTemplateException.class, e -> {
+                    assertThat(e.reason()).isEqualTo(Reason.ACTIVE_CONTENT);
+                    assertThat(e.detail()).hasSize(DocxTemplateException.MAX_DETAIL_LENGTH).startsWith("Z?QQ")
+                            .endsWith("…").doesNotContain("\u202E");
+                });
+    }
+
+    @Test
+    void commonBraceTyposAreMalformed() {
+        DocxTemplate.Inspection inspection = DocxTemplate.inspect(docx(body(p(r("Bên thuê {{ten_khach}, sinh "
+                + "{ngay_sinh}} và {x}{{a}}{y}, mở {{ rồi")))));
+        assertThat(inspection.malformed()).containsExactlyInAnyOrder("{{ten_khach}", "{ngay_sinh}}");
+        assertThat(inspection.placeholders()).containsExactly("a");
+        assertThat(DocxTemplate.inspect(docx(body(p(r("{{a}} và {b} và }} lẻ")))) ).malformed()).isEmpty();
+    }
 
     record Part(String name, byte[] data, boolean deflated) {
     }

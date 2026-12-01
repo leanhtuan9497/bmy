@@ -111,6 +111,50 @@ class ContractTemplateCheckTest {
     void tooManyElementsMentionsParagraphs() {
         TemplateInvalidException e = rejected(docx(body("<w:p/>".repeat(250_000))));
         assertThat(e.getReason()).isEqualTo("TOO_LARGE");
-        assertThat(e.getMessage()).contains("đoạn");
+        assertThat(e.getMessage()).contains("đoạn").contains("100.000");
+    }
+
+    // ---------- vòng sửa 1 của việc 6: giới hạn những gì chép lại từ tệp ----------
+
+    @Test
+    void unknownFieldsAreCappedAndMessageHasNoApiPath() {
+        var paragraphs = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            paragraphs.append(p(r("{{la_" + (char) ('a' + i) + "}}")));
+        }
+        TemplateInvalidException e = rejected(docx(body(paragraphs.toString())));
+        assertThat(e.getReason()).isEqualTo("UNKNOWN_FIELD");
+        assertThat(e.getFields()).hasSize(10).startsWith("la_a").endsWith("la_j");
+        assertThat(e.getMessage()).contains("{{la_j}}").doesNotContain("{{la_k}}").contains("và 2 mục khác")
+                .contains("màn Cài đặt").doesNotContain("/v1/");
+    }
+
+    @Test
+    void malformedTextsAreCappedToTenItemsOf80Characters() {
+        var paragraphs = new StringBuilder();
+        for (int i = 0; i < 11; i++) {
+            paragraphs.append(p(r("{{ Sai" + i + " " + "z".repeat(70) + " }}")));
+        }
+        TemplateInvalidException e = rejected(docx(body(paragraphs.toString())));
+        assertThat(e.getReason()).isEqualTo("MALFORMED_PLACEHOLDER");
+        assertThat(e.getFields()).hasSize(10).allSatisfy(f -> assertThat(f.length()).isLessThanOrEqualTo(80));
+        assertThat(e.getMessage()).contains("và 1 mục khác");
+    }
+
+    @Test
+    void echoedRelationshipTypeIsCleanedAndCapped() {
+        // ký tự C1 và điều hướng hai chiều hợp lệ trong XML nên tới được lời nhắn nếu không làm sạch
+        String type = "x\u0085‮" + "y".repeat(200);
+        TemplateInvalidException e = rejected(externalRelationship(type, "http://example.com/a"));
+        assertThat(e.getReason()).isEqualTo("EXTERNAL_RELATIONSHIP");
+        assertThat(e.getMessage()).contains("yyy").doesNotContain("\u0085").doesNotContain("‮")
+                .doesNotContain("y".repeat(64));
+    }
+
+    @Test
+    void cleanStripsControlAndFormatCharacters() {
+        assertThat(ContractTemplateCheck.clean("a\u0000b\u0085c‮d⁦e‏f\tg\nh")).isEqualTo("abcdefgh");
+        assertThat(ContractTemplateCheck.clean("x".repeat(100))).hasSize(80).endsWith("…");
+        assertThat(ContractTemplateCheck.clean("Ánh")).isEqualTo("Ánh");
     }
 }

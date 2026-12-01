@@ -2,6 +2,7 @@ package vn.bmy.leasing.controller;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,6 +36,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +57,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import vn.bmy.common.test.TestJwt;
+import vn.bmy.leasing.service.FillPermits;
 
 /**
  * Mẫu hợp đồng của cơ sở và sinh tệp hợp đồng (kế hoạch 2e, việc 6; Q-49, Q-39, Q-53). Kho MinIO thật; hôm nay là
@@ -83,6 +87,8 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
+    @Autowired FillPermits permits;
 
     PeriodTestData data;
     UUID ownerId;
@@ -205,7 +211,11 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
 
     /** Xin vé (ADMIN), tải tệp lên kho; trả mã tệp (chưa báo xong). */
     private String uploadOnly(byte[] bytes, String fileName) throws Exception {
-        String ticket = requestTemplate(propertyId, "ADMIN", fileName, DOCX, bytes.length)
+        return uploadOnly(propertyId, bytes, fileName);
+    }
+
+    private String uploadOnly(UUID property, byte[] bytes, String fileName) throws Exception {
+        String ticket = requestTemplate(property, "ADMIN", fileName, DOCX, bytes.length)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         assertThat(put(ticket, bytes)).isEqualTo(200);
         return JsonPath.read(ticket, "$.fileId");
@@ -583,10 +593,15 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
                 values (?, ?, 'contract-template', 'PROPERTY', ?, 'cu.docx', ?, ?, 'ATTACHED', now(),
                         now(), 't', now(), 't')""", fileId, key, propertyId, DOCX, stale.length);
         UUID contract = draftContract(null);
-        generate(contract, "STAFF").andExpect(status().isConflict())
+        String problem = generate(contract, "STAFF").andExpect(status().isConflict())
            .andExpect(jsonPath("$.code").value("TEMPLATE_INVALID"))
            .andExpect(jsonPath("$.reason").value("UNKNOWN_FIELD"))
-           .andExpect(jsonPath("$.fields[0]").value("truong_da_bo"));
+           .andExpect(jsonPath("$.fields[0]").value("truong_da_bo"))
+           .andReturn().getResponse().getContentAsString();
+        String detail = JsonPath.read(problem, "$.detail");
+        assertThat(detail).startsWith("Mẫu hợp đồng hiện hành của cơ sở không dùng được nữa")
+                .contains("nhờ quản trị tải mẫu mới ở màn Cài đặt").doesNotContain("/v1/");
+        assertThat(detail.split("tải mẫu mới", -1)).hasSize(2);
         assertThat(output.getAll()).contains("WARN").contains(contract.toString()).contains(fileId.toString())
                 .doesNotContain("Phạm Quốc Bảo");
     }
@@ -602,5 +617,234 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
                 .doesNotContain("bao@example.com").doesNotContain("Phạm Thị Lan").doesNotContain("Mẫu hợp đồng.docx")
                 .doesNotContain("6.000.000");
         assertThat(log.lines().filter(l -> l.contains(contract.toString())).count()).isEqualTo(1);
+    }
+
+    // ---------- vòng sửa 1 ----------
+
+    /** Chữ của {@code word/document.xml}: ngắt dòng thành {@code \n}, bỏ thẻ. */
+    static String text(String xml) {
+        String body = xml.substring(xml.indexOf("<w:body>"));
+        return body.replace("<w:br/>", "\n").replaceAll("<[^>]+>", "").strip();
+    }
+
+    /** Giữ hết chỗ của {@link FillPermits} (2 trong context test) tới khi {@code release} mở. */
+    private ExecutorService holdAllPermits(CountDownLatch release) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch held = new CountDownLatch(2);
+        for (int i = 0; i < 2; i++) {
+            pool.submit(() -> permits.call(() -> {
+                held.countDown();
+                try {
+                    release.await(60, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return null;
+            }));
+        }
+        assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+        return pool;
+    }
+
+    private UUID otherProperty(String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into property_copy (id, owner_id, name, kind, address, active, version,
+                                           created_at, created_by, updated_at, updated_by)
+                values (?, ?, ?, 'APARTMENT_BUILDING', null, true, 0, now(), 't', now(), 't')""", id, ownerId, name);
+        return id;
+    }
+
+    private UUID draftOn(UUID unit, String start, String end) throws Exception {
+        String body = "{\"unitId\":\"" + unit + "\",\"tenantId\":\"" + tenantId + "\",\"startDate\":\"" + start + "\""
+                + (end == null ? "" : ",\"endDate\":\"" + end + "\"") + ",\"rentVnd\":6000000}";
+        String json = mvc.perform(post("/v1/contracts").with(TestJwt.withRoles("STAFF")).contentType(APPLICATION_JSON)
+                .content(body)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(json, "$.id"));
+    }
+
+    private String fees(UUID contract) throws Exception {
+        return text(documentXml(generate(contract, "STAFF").andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsByteArray()));
+    }
+
+    @Test void templateValidationGoesThroughFillPermits() throws Exception {
+        uploadTemplate(docx(body(p("{{ten_khach}}"))));
+        UUID contract = draftContract(null);
+        String pending = uploadOnly(docx(body(p("Mới {{ten_khach}}"))), "moi.docx");
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService holders = holdAllPermits(release);
+        try {
+            complete(pending, "ADMIN").andExpect(status().isServiceUnavailable())
+               .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+               .andExpect(jsonPath("$.code").value("DOCUMENT_BUSY"));
+            assertThat(jdbc.queryForObject("select status from stored_file where id = ?::uuid", String.class, pending))
+                    .isEqualTo("PENDING");
+            generate(contract, "STAFF").andExpect(status().isServiceUnavailable())
+               .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+               .andExpect(jsonPath("$.code").value("DOCUMENT_BUSY"));
+        } finally {
+            release.countDown();
+            holders.shutdown();
+        }
+        // Tệp vẫn còn trên kho: báo xong lại thì được, mẫu mới thay mẫu cũ.
+        complete(pending, "ADMIN").andExpect(status().isOk());
+        assertThat(attachedTemplates()).isEqualTo(1);
+        assertThat(fees(contract)).contains("Mới Phạm Quốc Bảo");
+    }
+
+    @Test void propertyLockAndFileRowAreNotHeldDuringValidation() throws Exception {
+        String pending = uploadOnly(allFieldsTemplate(), "mau.docx");
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService holders = holdAllPermits(release);
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try {
+            Future<Integer> completing = caller.submit(() -> complete(pending, "ADMIN").andReturn().getResponse()
+                    .getStatus());
+            // Lượt báo xong đang chờ chỗ để kiểm mẫu (bước kiểm), chưa ở bước gắn.
+            await().atMost(java.time.Duration.ofSeconds(4)).until(() -> permits.queueLength() == 1);
+            try (var connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try (var lock = connection.prepareStatement(
+                        "select pg_try_advisory_xact_lock(hashtextextended('leasing.property:' || cast(? as text), 0))")) {
+                    lock.setObject(1, propertyId);
+                    try (var rs = lock.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getBoolean(1)).as("khóa cơ sở không bị giữ khi kiểm mẫu").isTrue();
+                    }
+                }
+                try (var row = connection.prepareStatement("select id from stored_file where id = ? for update nowait")) {
+                    row.setObject(1, UUID.fromString(pending));
+                    try (var rs = row.executeQuery()) {
+                        assertThat(rs.next()).as("dòng tệp không bị khóa khi kiểm mẫu").isTrue();
+                    }
+                }
+                connection.rollback();
+            }
+            release.countDown();
+            assertThat(completing.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            release.countDown();
+            holders.shutdown();
+            caller.shutdownNow();
+        }
+        assertThat(attachedTemplates()).isEqualTo(1);
+    }
+
+    @Test void completingAgainAfterRejectionIs409FileNotUploaded() throws Exception {
+        String fileId = uploadOnly(docx(body(p("{{khong_co}}"))), "a.docx");
+        complete(fileId, "ADMIN").andExpect(status().isUnprocessableEntity());
+        complete(fileId, "ADMIN").andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("FILE_NOT_UPLOADED"));
+        assertThat(attachedTemplates()).isZero();
+    }
+
+    @Test void generateAfterAdminDeleteIs409() throws Exception {
+        String fileId = uploadTemplate(docx(body(p("{{ten_khach}}"))));
+        mvc.perform(delete("/v1/files/" + fileId).with(TestJwt.withRoles("ADMIN"))).andExpect(status().isNoContent());
+        generate(draftContract(null), "STAFF").andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("TEMPLATE_NOT_FOUND"));
+    }
+
+    @Test void templateObjectMissingAtGenerationIs409WithWarn(CapturedOutput output) throws Exception {
+        String fileId = uploadTemplate(docx(body(p("{{ten_khach}}"))));
+        String key = keyOf(fileId);
+        try (var s3 = admin()) {
+            s3.deleteObject(b -> b.bucket(BUCKET).key(key));
+        }
+        UUID contract = draftContract(null);
+        generate(contract, "STAFF").andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("TEMPLATE_NOT_FOUND"));
+        assertThat(output.getAll()).contains("WARN").contains("Không thấy tệp của mẫu hợp đồng " + fileId)
+                .contains(contract.toString()).doesNotContain(key);
+    }
+
+    @Test void activeContractWithSecondRentPeriodPrintsStartDatePrice() throws Exception {
+        uploadTemplate(docx(body(p("{{tien_thue}}|{{tien_thue_bang_chu}}"))));
+        UUID contract = draftContract(null);
+        mvc.perform(post("/v1/contracts/" + contract + "/activate").with(TestJwt.withRoles("STAFF"))
+                .contentType(APPLICATION_JSON).content("{\"version\":0}")).andExpect(status().isOk());
+        long version = jdbc.queryForObject("select version from contract where id = ?", Long.class, contract);
+        mvc.perform(post("/v1/contracts/" + contract + "/rent-periods").with(TestJwt.withRoles("ADMIN"))
+                .contentType(APPLICATION_JSON)
+                .content("{\"effectiveFrom\":\"2027-01-01\",\"rentVnd\":6500000,\"version\":" + version + "}"))
+                .andExpect(status().is2xxSuccessful());
+        assertThat(data.count("select count(*) from rent_period where contract_id = ?", contract)).isEqualTo(2);
+        assertThat(fees(contract)).contains("6.000.000|Sáu triệu đồng").doesNotContain("6.500.000");
+    }
+
+    @Test void templateOfUnknownPropertyIs404() throws Exception {
+        mvc.perform(get("/v1/properties/" + UUID.randomUUID() + "/contract-template").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PROPERTY_NOT_FOUND"));
+    }
+
+    @Test void fileNameWithControlOrBidiCharactersIs400() throws Exception {
+        // tên viết dạng thoát JSON (\\uXXXX) để thân là JSON hợp lệ; ký tự tới máy chủ nguyên vẹn
+        for (String name : List.of("hop\\u202Excod.docx", "a\\u0085b.docx", "\\u200Ea.docx", "\\u2066a\\u2069.docx",
+                "a\\u200Fb.docx", "a\\u0007.docx", "a\\u2028b.docx")) {
+            requestTemplate(propertyId, "ADMIN", name, DOCX, 1000).andExpect(status().isBadRequest())
+               .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+        assertThat(data.count("select count(*) from stored_file")).isZero();
+    }
+
+    @Test void feeLinesCoverEveryKind() throws Exception {
+        uploadTemplate(docx(body(p("{{cac_khoan_phi}}"))));
+        data.fee(propertyId, """
+                {"name":"Điện","kind":"METERED_FLAT","meterType":"ELECTRICITY",
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":3500}}""");
+        data.fee(propertyId, """
+                {"name":"Nước","kind":"METERED_FLAT","meterType":"WATER",
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":17000}}""");
+        data.fee(propertyId, """
+                {"name":"Rác","kind":"PER_HEAD","rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":30000}}""");
+        data.fee(propertyId, """
+                {"name":"Gửi xe","kind":"FIXED","defaultQuantity":2,
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":100000}}""");
+        UUID service = data.fee(propertyId, """
+                {"name":"Phí dịch vụ","kind":"FIXED","defaultQuantity":1,
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":300000}}""");
+        UUID internet = data.fee(propertyId, """
+                {"name":"Internet","kind":"FIXED","defaultQuantity":1,
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":150000}}""");
+        // Ghi đè có hiệu lực sau ngày lấy giá (hôm nay 04/12/2026): vẫn in giá của cơ sở.
+        UUID contract = draftContract("[{\"feeItemId\":\"" + service + "\",\"mode\":\"OVERRIDE\",\"rates\":"
+                + "[{\"effectiveFrom\":\"2027-01-01\",\"unitPriceVnd\":250000}]}]");
+        // Khoản đã ngừng từ hôm nay: không in.
+        mvc.perform(post("/v1/fees/" + internet + "/end").with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON)
+                .content("{\"endedOn\":\"2026-12-04\",\"version\":0}")).andExpect(status().isOk());
+
+        assertThat(fees(contract)).isEqualTo("Điện: 3.500 đồng/kWh\nNước: 17.000 đồng/m³\n"
+                + "Gửi xe: 100.000 đồng/tháng × 2\nPhí dịch vụ: 300.000 đồng/tháng\nRác: 30.000 đồng/người/tháng");
+    }
+
+    @Test void feePriceDateIsStartForFutureAndEndForPastContracts() throws Exception {
+        UUID property = otherProperty("Villa");
+        String template = uploadOnly(property, docx(body(p("{{cac_khoan_phi}}"))), "mau.docx");
+        complete(template, "ADMIN").andExpect(status().isOk());
+        // Điện bậc thang chỉ có giá từ 01/03/2027: trước đó không có giá nên không in.
+        data.fee(property, """
+                {"name":"Điện","kind":"METERED_TIERED","meterType":"ELECTRICITY","rate":{"effectiveFrom":"2027-03-01",
+                 "tiers":[{"upTo":100,"priceVnd":2000},{"upTo":null,"priceVnd":3000}]}}""");
+        UUID service = data.fee(property, """
+                {"name":"Phí dịch vụ","kind":"FIXED","defaultQuantity":1,
+                 "rate":{"effectiveFrom":"2026-01-01","unitPriceVnd":300000}}""");
+        mvc.perform(post("/v1/fees/" + service + "/rates").with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON)
+                .content("{\"effectiveFrom\":\"2026-11-15\",\"unitPriceVnd\":320000}")).andExpect(status().isCreated());
+        mvc.perform(post("/v1/fees/" + service + "/rates").with(TestJwt.withRoles("ADMIN")).contentType(APPLICATION_JSON)
+                .content("{\"effectiveFrom\":\"2027-01-15\",\"unitPriceVnd\":350000}")).andExpect(status().isCreated());
+
+        // Bắt đầu sau hôm nay: giá tại ngày bắt đầu 01/02/2027.
+        UUID future = draftOn(data.unit(property, "V.1"), "2027-02-01", null);
+        assertThat(fees(future)).isEqualTo("Phí dịch vụ: 350.000 đồng/tháng");
+        // Bắt đầu từ trước, đang chạy: giá hôm nay.
+        UUID current = draftOn(data.unit(property, "V.2"), "2026-06-01", null);
+        assertThat(fees(current)).isEqualTo("Phí dịch vụ: 320.000 đồng/tháng");
+        // Đã kết thúc 31/10/2026: giá tại ngày cuối hợp đồng.
+        UUID past = draftOn(data.unit(property, "V.3"), "2025-11-01", "2026-10-31");
+        assertThat(fees(past)).isEqualTo("Phí dịch vụ: 300.000 đồng/tháng");
+        // Bậc thang có giá từ 01/03/2027: hợp đồng bắt đầu 01/04/2027 thì in câu cố định.
+        UUID later = draftOn(data.unit(property, "V.4"), "2027-04-01", null);
+        assertThat(fees(later)).isEqualTo("Điện: theo bảng giá bậc thang của cơ sở\nPhí dịch vụ: 350.000 đồng/tháng");
     }
 }

@@ -99,6 +99,10 @@ public final class DocxTemplate {
     private static final Pattern NESTED_PAIR =
             Pattern.compile("(?<!\\{)\\{\\{[^{}]*+\\{\\{[^{}]*+\\}\\}[^{}]*+\\}\\}(?!\\})");
     private static final Pattern VALID_NAME = Pattern.compile("[a-z0-9_]{1,64}");
+    // Lỗi gõ: hai ngoặc mở, tên, một ngoặc đóng ("{{ten_khach}").
+    private static final Pattern ONE_CLOSING = Pattern.compile("(?<!\\{)\\{\\{[a-z0-9_]{1,64}\\}(?!\\})");
+    // Lỗi gõ: một ngoặc mở, tên, hai ngoặc đóng ("{ten_khach}}").
+    private static final Pattern ONE_OPENING = Pattern.compile("(?<!\\{)\\{[a-z0-9_]{1,64}\\}\\}(?!\\})");
     private static final Pattern URI_SCHEME = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*):");
     private static final Pattern TEXT_PART = Pattern.compile("word/(document|header[^/]*|footer[^/]*)\\.xml");
     private static final String W_TRANSITIONAL = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -115,8 +119,11 @@ public final class DocxTemplate {
             "FORMDROPDOWN", "SYMBOL", "EQ", "QUOTE");
     /** Lược đồ được phép cho liên kết ra ngoài. */
     private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https", "mailto", "tel");
-    /** Phần tử của các phần được tìm chỗ điền, cộng lại. */
-    public static final int MAX_SEARCHED_ELEMENTS = 200_000;
+    /**
+     * Phần tử của các phần được tìm chỗ điền, cộng lại. 100.000 (phán quyết R12): ở 200.000 một lượt điền xấu nhất cần
+     * khoảng 128 MB; hai lượt cùng lúc ({@code FillPermits}) phải vừa heap 384 MB còn dư.
+     */
+    public static final int MAX_SEARCHED_ELEMENTS = 100_000;
     /** Byte của các phần được tìm chỗ điền, cộng lại. */
     public static final long MAX_SEARCHED_BYTES = 5L * 1024 * 1024;
 
@@ -290,6 +297,12 @@ public final class DocxTemplate {
         Set<RawEntry> searched = Collections.newSetFromMap(new IdentityHashMap<>());
         long searchedBytes = 0;
         for (RawEntry e : entries) {
+            // Mục thư mục (tên kết thúc bằng "/") chỉ được rỗng và không được là phần được tìm chỗ điền: không thì nó
+            // lọt lượt đọc luồng (kiểm mã trường, đếm phần tử) mà vẫn được dựng cây.
+            if (e.name().endsWith("/") && (e.data().length > 0 || isSearched(e, contentTypes))) {
+                throw new DocxTemplateException(Reason.UNSAFE_ENTRY_NAME, DetailKind.ENTRY, e.name(),
+                        "mục thư mục có dữ liệu hoặc khai là phần văn bản: " + e.name());
+            }
             if (isSearched(e, contentTypes)) {
                 searched.add(e);
                 searchedBytes += e.data().length;
@@ -442,7 +455,12 @@ public final class DocxTemplate {
         return type != null && SEARCHED_CONTENT_TYPES.contains(type.strip().toLowerCase(Locale.ROOT));
     }
 
-    /** Được quét (đọc luồng): tên {@code .xml}/{@code .rels}, hoặc loại nội dung có chữ {@code xml}, dù tên gì. */
+    /**
+     * Được quét (đọc luồng): tên {@code .xml}/{@code .rels}, hoặc loại nội dung là XML thật ({@code application/xml},
+     * {@code text/xml}, hay kết thúc bằng {@code +xml}; bỏ tham số sau {@code ;}, không phân biệt hoa thường), dù tên gì.
+     * Loại nhị phân của OOXML (phông nhúng {@code obfuscatedFont}, {@code printerSettings}, bảng tính nhúng của biểu
+     * đồ...) có chữ "openxmlformats" nhưng không phải XML, nên không bị quét.
+     */
     private static boolean isXmlPart(RawEntry entry, ContentTypes contentTypes) {
         if (entry.name().endsWith("/")) {
             return false;
@@ -451,7 +469,11 @@ public final class DocxTemplate {
             return true;
         }
         String type = contentTypeOf(entry, contentTypes);
-        return type != null && type.toLowerCase(Locale.ROOT).contains("xml");
+        if (type == null) {
+            return false;
+        }
+        String t = type.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+        return t.equals("application/xml") || t.equals("text/xml") || t.endsWith("+xml");
     }
 
     /** Phần chính phải là {@code word/document.xml} với loại nội dung của tài liệu Word (không phải mẫu .dotx). */
@@ -517,6 +539,8 @@ public final class DocxTemplate {
 
         final StringBuilder code = new StringBuilder();
         boolean separated;
+        /** Có mã trường xuất hiện sau {@code separate}: kiểm lại cả mã ở {@code end}. */
+        boolean codeAfterSeparate;
     }
 
     /**
@@ -577,12 +601,13 @@ public final class DocxTemplate {
                             }
                         } else if ("end".equals(kind) && !openFields.isEmpty()) {
                             OpenField top = openFields.pop();
-                            if (!top.separated) {
+                            if (!top.separated || top.codeAfterSeparate) {
                                 checkField(top.code.toString());
                             }
                         }
                     }
-                    case "instrText" -> {
+                    // Mã trường đã xóa khi theo dõi thay đổi (w:delInstrText) cũng là mã trường: Word khôi phục được.
+                    case "instrText", "delInstrText" -> {
                         if (alternateContentDepth > 0) {
                             throw new Rejection(new DocxTemplateException(Reason.ACTIVE_CONTENT, DetailKind.ELEMENT,
                                     "AlternateContent", "mã trường nằm trong mc:AlternateContent"));
@@ -608,12 +633,16 @@ public final class DocxTemplate {
         public void endElement(String uri, String localName, String qName) throws SAXException {
             if (MC.equals(uri) && localName.equals("AlternateContent")) {
                 alternateContentDepth--;
-            } else if (instrText != null && localName.equals("instrText")
+            } else if (instrText != null && (localName.equals("instrText") || localName.equals("delInstrText"))
                     && (W_TRANSITIONAL.equals(uri) || W_STRICT.equals(uri))) {
                 if (openFields.isEmpty()) {
                     checkField(instrText.toString());
                 } else {
-                    openFields.peek().code.append(instrText);
+                    OpenField top = openFields.peek();
+                    top.code.append(instrText);
+                    if (top.separated) {
+                        top.codeAfterSeparate = true;
+                    }
                 }
                 instrText = null;
             }
@@ -623,7 +652,7 @@ public final class DocxTemplate {
         public void endDocument() throws SAXException {
             while (!openFields.isEmpty()) {
                 OpenField top = openFields.pop();
-                if (!top.separated) {
+                if (!top.separated || top.codeAfterSeparate) {
                     checkField(top.code.toString());
                 }
             }
@@ -680,34 +709,60 @@ public final class DocxTemplate {
                     "trường không được phép: " + (name.isEmpty() ? "(không tên)" : name));
         }
         if (name.equals("HYPERLINK")) {
-            String target = hyperlinkTarget(code);
-            if (target != null && !allowedExternalTarget(target)) {
-                throw new DocxTemplateException(Reason.EXTERNAL_RELATIONSHIP, DetailKind.FIELD, name,
-                        "trường HYPERLINK trỏ tới đích không phải http, https, mailto, tel");
+            for (String target : hyperlinkTargets(code)) {
+                if (!allowedExternalTarget(target)) {
+                    throw new DocxTemplateException(Reason.EXTERNAL_RELATIONSHIP, DetailKind.FIELD, name,
+                            "trường HYPERLINK trỏ tới đích không phải http, https, mailto, tel");
+                }
             }
         }
     }
 
-    /** Đích của trường {@code HYPERLINK}: đối số đầu (trong ngoặc kép hoặc tới khoảng trắng); {@code null} nếu chỉ có {@code \l}. */
-    private static String hyperlinkTarget(String code) {
+    /** Công tắc của {@code HYPERLINK} có đối số đi kèm (đối số đó không phải đích). */
+    private static final Set<String> HYPERLINK_SWITCHES_WITH_ARGUMENT = Set.of("\\o", "\\t", "\\l", "\\m");
+
+    /**
+     * Mọi đối số không phải công tắc của trường {@code HYPERLINK} (sau tên): mỗi cái có thể là đích, nên đều phải kiểm.
+     * Đối số trong ngoặc kép hoặc tới khoảng trắng; đối số ngay sau {@code \o}, {@code \t}, {@code \l}, {@code \m} bị
+     * bỏ qua (chú thích, khung đích, chỗ đánh dấu); công tắc khác ({@code \n}, {@code \h}...) không có đối số.
+     */
+    static List<String> hyperlinkTargets(String code) {
+        record Token(String text, boolean quoted) {
+        }
+        List<Token> tokens = new ArrayList<>();
         String s = code.strip();
         int i = 0;
-        while (i < s.length() && !Character.isWhitespace(s.charAt(i)) && s.charAt(i) != '"') {
-            i++;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c)) {
+                i++;
+            } else if (c == '"') {
+                int close = s.indexOf('"', i + 1);
+                int end = close < 0 ? s.length() : close;
+                tokens.add(new Token(s.substring(i + 1, end), true));
+                i = end + 1;
+            } else {
+                int end = i;
+                while (end < s.length() && !Character.isWhitespace(s.charAt(end)) && s.charAt(end) != '"') {
+                    end++;
+                }
+                tokens.add(new Token(s.substring(i, end), false));
+                i = end;
+            }
         }
-        String rest = s.substring(i).strip();
-        if (rest.isEmpty() || rest.startsWith("\\")) {
-            return null;
+        List<String> targets = new ArrayList<>();
+        for (int k = 1; k < tokens.size(); k++) {   // bỏ tên trường
+            Token token = tokens.get(k);
+            // Công tắc chỉ là chữ không trong ngoặc kép bắt đầu bằng "\" (đường dẫn "\\srv\x" trong ngoặc là đích).
+            if (!token.quoted() && token.text().startsWith("\\")) {
+                if (HYPERLINK_SWITCHES_WITH_ARGUMENT.contains(token.text().toLowerCase(Locale.ROOT))) {
+                    k++;
+                }
+            } else if (!token.text().isEmpty()) {
+                targets.add(token.text());
+            }
         }
-        if (rest.startsWith("\"")) {
-            int close = rest.indexOf('"', 1);
-            return close < 0 ? rest.substring(1) : rest.substring(1, close);
-        }
-        int end = 0;
-        while (end < rest.length() && !Character.isWhitespace(rest.charAt(end))) {
-            end++;
-        }
-        return rest.substring(0, end);
+        return targets;
     }
 
     private static SAXParserFactory newSaxFactory() {
@@ -1068,6 +1123,13 @@ public final class DocxTemplate {
             Matcher nested = NESTED_PAIR.matcher(text);
             while (nested.find()) {
                 addMalformed(nested.group());
+            }
+            // lỗi gõ hay gặp: thiếu một ngoặc đóng ({{ten}) hoặc một ngoặc mở ({ten}})
+            for (Pattern typo : List.of(ONE_CLOSING, ONE_OPENING)) {
+                Matcher m = typo.matcher(text);
+                while (m.find()) {
+                    addMalformed(m.group());
+                }
             }
         }
 

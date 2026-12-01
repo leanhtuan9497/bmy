@@ -178,7 +178,7 @@ public class ContractDocumentService {
         OwnerCopyResponse owner = owners.findById(contract.getOwnerId()).orElse(null);
         LocalDate today = LocalDate.now(clock);
         LocalDate start = contract.getStartDate();
-        LocalDate priceDate = today.isAfter(start) ? today : start;
+        LocalDate priceDate = priceDate(today, start, contract.getEndDate());
 
         List<OccupantLine> occupants = contract.getOccupants().stream()
                 .map(o -> new OccupantLine(o.getFullName(), o.getIdNumber(), o.getRelation())).toList();
@@ -192,6 +192,15 @@ public class ContractDocumentService {
                 + ".docx";
         return new Prepared(contractId, contract.getPropertyId(), template.getId(), template.getObjectKey(),
                 template.getSizeBytes(), ContractTemplateFields.values(data), fileName);
+    }
+
+    /**
+     * Ngày lấy đơn giá phí: ngày sau hơn giữa hôm nay và ngày bắt đầu; hợp đồng có ngày kết thúc đã qua thì ngày kết
+     * thúc (hợp đồng đã kết thúc, đã hết hạn in phí của ngày cuối cùng).
+     */
+    static LocalDate priceDate(LocalDate today, LocalDate start, LocalDate end) {
+        LocalDate d = today.isAfter(start) ? today : start;
+        return end != null && end.isBefore(d) ? end : d;
     }
 
     private static DomainException templateMissing() {
@@ -254,11 +263,21 @@ public class ContractDocumentService {
 
     /** Ngoài giao dịch: đọc tệp mẫu, điền. Lỗi điền đổi thành 409 {@code TEMPLATE_INVALID} kèm lý do, log WARN mã. */
     private byte[] fill(Prepared p) {
-        byte[] template = storage.read(p.templateKey(), p.templateSize()).orElseThrow(() -> {
-            log.warn("Không thấy tệp của mẫu hợp đồng {} của cơ sở {} trên kho khi sinh hợp đồng {}", p.templateId(),
+        UUID templateId = p.templateId();
+        byte[] template = storage.read(p.templateKey(), p.templateSize()).orElse(null);
+        if (template == null) {
+            // Mẫu có thể vừa bị thay bởi một lượt tải mẫu mới (bản ghi và tệp cũ đã xóa): tìm mẫu hiện hành một lần nữa.
+            Optional<StoredFile> current = readOnly.execute(status -> currentTemplate(p.propertyId()));
+            if (current != null && current.isPresent() && !current.get().getId().equals(templateId)) {
+                templateId = current.get().getId();
+                template = storage.read(current.get().getObjectKey(), current.get().getSizeBytes()).orElse(null);
+            }
+        }
+        if (template == null) {
+            log.warn("Không thấy tệp của mẫu hợp đồng {} của cơ sở {} trên kho khi sinh hợp đồng {}", templateId,
                     p.propertyId(), p.contractId());
-            return templateMissing();
-        });
+            throw templateMissing();
+        }
         try {
             return DocxTemplate.fill(template, p.values());
         } catch (RuntimeException e) {
@@ -270,11 +289,11 @@ public class ContractDocumentService {
             } catch (TemplateInvalidException invalid) {
                 cause = invalid;
             }
-            log.warn("Mẫu hợp đồng {} của cơ sở {} không điền được cho hợp đồng {}: {}", p.templateId(),
+            log.warn("Mẫu hợp đồng {} của cơ sở {} không điền được cho hợp đồng {}: {}", templateId,
                     p.propertyId(), p.contractId(), cause.getReason());
             throw new TemplateInvalidException(HttpStatus.CONFLICT, cause.getReason(), cause.getFields(),
-                    "Mẫu hợp đồng hiện hành của cơ sở không dùng được nữa: " + cause.getMessage()
-                            + " Quản trị sửa mẫu rồi tải mẫu mới lên ở màn Cài đặt.");
+                    "Mẫu hợp đồng hiện hành của cơ sở không dùng được nữa; nhờ quản trị tải mẫu mới ở màn Cài đặt. "
+                            + "Hướng dẫn cho quản trị: " + cause.getMessage());
         }
     }
 }

@@ -126,9 +126,9 @@ public class ContractDocumentService {
             return currentTemplate(propertyId).orElseThrow(() -> new DomainException(HttpStatus.NOT_FOUND,
                     "TEMPLATE_NOT_FOUND", "Cơ sở chưa có mẫu hợp đồng"));
         });
-        List<String> fields = permits.call(() -> {
+        List<String> fields = permits.call("xem mẫu hợp đồng " + file.getId() + " của cơ sở " + propertyId, () -> {
             try {
-                return storage.read(file.getObjectKey(), file.getSizeBytes())
+                return readTemplate(file.getId(), file.getObjectKey(), file.getSizeBytes(), propertyId, null)
                         .map(bytes -> List.copyOf(DocxTemplate.placeholders(bytes))).orElseGet(() -> {
                             log.warn("Không thấy tệp của mẫu hợp đồng {} của cơ sở {} trên kho", file.getId(),
                                     propertyId);
@@ -141,6 +141,25 @@ public class ContractDocumentService {
         });
         return new ContractTemplateResponse(file.getId(), file.getLabel(), file.getSizeBytes(), file.getAttachedAt(),
                 file.getCreatedBy(), fields);
+    }
+
+    /** Mã lỗi khi kho tệp lỗi lúc đọc tệp mẫu: 503. */
+    public static final String STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE";
+
+    /**
+     * Đọc tệp mẫu trên kho (tối đa kích thước đã ghi). Không có tệp: rỗng. Kho lỗi (mạng, quyền, tệp lớn hơn kích thước
+     * đã ghi...): {@code WARN} chỉ với mã và tên lớp của lỗi, rồi 503 {@value #STORAGE_UNAVAILABLE}, không phải 500.
+     */
+    private Optional<byte[]> readTemplate(UUID templateId, String key, long size, UUID propertyId, UUID contractId) {
+        try {
+            return storage.read(key, size);
+        } catch (RuntimeException e) {
+            log.warn("Kho tệp lỗi khi đọc mẫu hợp đồng {} của cơ sở {}{}: {}", templateId, propertyId,
+                    contractId == null ? "" : " (sinh hợp đồng " + contractId + ")", e.getClass().getName());
+            throw new DomainException(HttpStatus.SERVICE_UNAVAILABLE, STORAGE_UNAVAILABLE,
+                    "Kho tệp đang lỗi, chưa đọc được tệp mẫu hợp đồng. Vui lòng thử lại sau ít phút; nếu vẫn lỗi, báo "
+                            + "quản trị.");
+        }
     }
 
     private Optional<StoredFile> currentTemplate(UUID propertyId) {
@@ -158,7 +177,8 @@ public class ContractDocumentService {
      */
     public GeneratedDocument generate(UUID contractId) {
         Prepared prepared = readOnly.execute(status -> prepare(contractId));
-        byte[] bytes = permits.call(() -> fill(prepared));
+        byte[] bytes = permits.call("sinh hợp đồng " + contractId + " từ mẫu " + prepared.templateId(),
+                () -> fill(prepared));
         log.info("Sinh tệp hợp đồng {} bởi {}", contractId, CurrentUser.id());
         return new GeneratedDocument(prepared.fileName(), bytes);
     }
@@ -178,7 +198,8 @@ public class ContractDocumentService {
         OwnerCopyResponse owner = owners.findById(contract.getOwnerId()).orElse(null);
         LocalDate today = LocalDate.now(clock);
         LocalDate start = contract.getStartDate();
-        LocalDate priceDate = priceDate(today, start, contract.getEndDate());
+        LocalDate priceDate = priceDate(today, start, contract.getEndDate(), contract.getMoveOutDate(),
+                contract.getEndedOn());
 
         List<OccupantLine> occupants = contract.getOccupants().stream()
                 .map(o -> new OccupantLine(o.getFullName(), o.getIdNumber(), o.getRelation())).toList();
@@ -195,12 +216,18 @@ public class ContractDocumentService {
     }
 
     /**
-     * Ngày lấy đơn giá phí: ngày sau hơn giữa hôm nay và ngày bắt đầu; hợp đồng có ngày kết thúc đã qua thì ngày kết
-     * thúc (hợp đồng đã kết thúc, đã hết hạn in phí của ngày cuối cùng).
+     * Ngày lấy đơn giá phí: ngày sau hơn giữa hôm nay và ngày bắt đầu; rồi lùi về ngày sớm nhất trong ngày kết thúc,
+     * ngày trả phòng ({@code moveOutDate}) và ngày kết thúc thật ({@code endedOn}) nếu ngày đó đã trước nó (hợp đồng đã
+     * hết hạn, đã trả phòng hay đã kết thúc in phí của ngày cuối cùng còn ở).
      */
-    static LocalDate priceDate(LocalDate today, LocalDate start, LocalDate end) {
+    static LocalDate priceDate(LocalDate today, LocalDate start, LocalDate end, LocalDate moveOut, LocalDate endedOn) {
         LocalDate d = today.isAfter(start) ? today : start;
-        return end != null && end.isBefore(d) ? end : d;
+        for (LocalDate last : new LocalDate[] {end, moveOut, endedOn}) {
+            if (last != null && last.isBefore(d)) {
+                d = last;
+            }
+        }
+        return d;
     }
 
     private static DomainException templateMissing() {
@@ -261,16 +288,22 @@ public class ContractDocumentService {
         return sb.toString();
     }
 
-    /** Ngoài giao dịch: đọc tệp mẫu, điền. Lỗi điền đổi thành 409 {@code TEMPLATE_INVALID} kèm lý do, log WARN mã. */
+    /**
+     * Ngoài giao dịch: đọc tệp mẫu, điền. Lỗi điền đổi thành 409 {@code TEMPLATE_INVALID} kèm lý do, log WARN mã: lý do
+     * của lượt soát lại mẫu nếu mẫu không qua nữa, không thì lý do của chính lỗi điền (ví dụ {@code TOO_LARGE} khi chữ
+     * điền vào quá giới hạn), lỗi khác là {@code FILL_FAILED}. Kho lỗi: 503 {@code STORAGE_UNAVAILABLE}.
+     */
     private byte[] fill(Prepared p) {
         UUID templateId = p.templateId();
-        byte[] template = storage.read(p.templateKey(), p.templateSize()).orElse(null);
+        byte[] template = readTemplate(templateId, p.templateKey(), p.templateSize(), p.propertyId(), p.contractId())
+                .orElse(null);
         if (template == null) {
             // Mẫu có thể vừa bị thay bởi một lượt tải mẫu mới (bản ghi và tệp cũ đã xóa): tìm mẫu hiện hành một lần nữa.
             Optional<StoredFile> current = readOnly.execute(status -> currentTemplate(p.propertyId()));
             if (current != null && current.isPresent() && !current.get().getId().equals(templateId)) {
                 templateId = current.get().getId();
-                template = storage.read(current.get().getObjectKey(), current.get().getSizeBytes()).orElse(null);
+                template = readTemplate(templateId, current.get().getObjectKey(), current.get().getSizeBytes(),
+                        p.propertyId(), p.contractId()).orElse(null);
             }
         }
         if (template == null) {
@@ -284,8 +317,10 @@ public class ContractDocumentService {
             TemplateInvalidException cause;
             try {
                 ContractTemplateCheck.check(template, HttpStatus.CONFLICT);
-                cause = new TemplateInvalidException(HttpStatus.CONFLICT, ContractTemplateCheck.FILL_FAILED, List.of(),
-                        "Không điền được mẫu.");
+                cause = e instanceof DocxTemplateException rejection
+                        ? ContractTemplateCheck.rejected(HttpStatus.CONFLICT, rejection)
+                        : new TemplateInvalidException(HttpStatus.CONFLICT, ContractTemplateCheck.FILL_FAILED, List.of(),
+                                "Không điền được mẫu.");
             } catch (TemplateInvalidException invalid) {
                 cause = invalid;
             }

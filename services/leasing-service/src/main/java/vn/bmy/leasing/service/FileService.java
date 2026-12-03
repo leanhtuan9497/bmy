@@ -203,7 +203,7 @@ public class FileService {
             return pending;
         }
         requireUploadedAsDeclared(pending);
-        permits.call(() -> {
+        permits.call("kiểm mẫu hợp đồng " + fileId + " của cơ sở " + propertyId, () -> {
             validateTemplate(pending);
             return null;
         });
@@ -229,9 +229,22 @@ public class FileService {
         return attached;
     }
 
-    /** Đọc mẫu (tối đa kích thước đã khai) và kiểm; không hợp lệ thì xóa tệp trên kho rồi ném 422. */
+    /**
+     * Đọc mẫu (tối đa kích thước đã khai) và kiểm; không hợp lệ thì xóa tệp trên kho rồi ném 422. Kho lỗi khi đọc: 503
+     * {@code STORAGE_UNAVAILABLE} (bản ghi còn {@code PENDING}, báo xong lại được).
+     */
     private void validateTemplate(StoredFile file) {
-        byte[] bytes = storage.read(file.getObjectKey(), file.getSizeBytes()).orElseThrow(FileService::notUploaded);
+        byte[] bytes;
+        try {
+            bytes = storage.read(file.getObjectKey(), file.getSizeBytes()).orElseThrow(FileService::notUploaded);
+        } catch (DomainException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("Kho tệp lỗi khi đọc mẫu hợp đồng {} của cơ sở {} để kiểm: {}", file.getId(), file.getOwnerId(),
+                    e.getClass().getName());
+            throw new DomainException(HttpStatus.SERVICE_UNAVAILABLE, ContractDocumentService.STORAGE_UNAVAILABLE,
+                    "Kho tệp đang lỗi, chưa đọc được tệp mẫu vừa tải lên. Vui lòng báo xong lại sau ít phút.");
+        }
         try {
             ContractTemplateCheck.check(bytes, HttpStatus.UNPROCESSABLE_ENTITY);
         } catch (TemplateInvalidException e) {

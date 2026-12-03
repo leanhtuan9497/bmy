@@ -49,6 +49,7 @@ API chốt ở kế hoạch 2e, việc 2 (thân yêu cầu, thứ tự kiểm v�
 - Hợp đồng nhập kiểu này có ngày bắt đầu thật trong quá khứ và có hiệu lực ngay; không qua trạng thái nháp (mục 8.1b; đề xuất).
 - Hệ thống không tạo yêu cầu thu cọc và không tạo hóa đơn đầu. Tài chính chỉ ghi bút toán mở sổ cho cọc đang giữ và số còn nợ (mục 8.1b).
 - Hợp đồng tham gia chu kỳ hàng tháng từ kỳ kế tiếp (mục 8.1b). Chỉ số nhập ở đây là chỉ số đầu của kỳ đó.
+- **Nhập trước khi chốt kỳ** (giới hạn đã biết, rà soát toàn nhánh kế hoạch 2e; chưa sửa, chờ chủ dự án): nhập sau khi kỳ hiện tại của cơ sở đã chốt thì tháng tiền thuê đầu tiên sau mốc "đã trả đến" bị thu trễ một kỳ, gộp với tháng sau. Ví dụ lịch mặc định: kỳ 9 chốt 26/09, nhập ngày 28/09 một hợp đồng đã trả đến 30/09: tiền thuê tháng 10 lên hóa đơn kỳ 10 (hạn 05/11) cùng tháng 11, thay vì hóa đơn kỳ 9 (hạn 05/10). Điện nước từ một chỉ số mở đầu cũ hơn kỳ đã chốt dồn hai tháng vào một kỳ, giá bậc thang tính trên lượng gộp nên sai. Vì vậy nên nhập trước ngày phát hành của kỳ. Màn nên cảnh báo khi kỳ tháng này của cơ sở đã chốt; cảnh báo, chặn hay chấp nhận là câu hỏi cho chủ dự án ([02](../nghiep-vu/02-nhap-hop-dong-dang-chay.md), "Điểm còn mở").
 - Vẫn chịu ràng buộc cấm chồng lịch (mục 7.2).
 - Chỉ số các lần đọc sau không được nhỏ hơn chỉ số này, trừ khi ghi rõ thay đồng hồ (mục 7.2).
 - Tiền là số nguyên đồng (mục 6.7).
@@ -78,3 +79,4 @@ API chốt ở kế hoạch 2e, việc 2 (thân yêu cầu, thứ tự kiểm v�
 - Màn phác thiếu các trường của khách theo mục 7.2 (email, số giấy tờ, ngày sinh, quốc tịch), người ở cùng, ngày đăng ký tạm trú và phần ghi đè phí. Có thể bổ sung sau ở Khách thuê và Chi tiết hợp đồng (đề xuất).
 - Nhãn "Chỉ số ... tại lần đọc gần nhất" và ô "Ngày đọc" là sửa của đợt này; bản thiết kế viết "chỉ số điện nước hiện tại". Hai cách khác nhau khi ngày nhập không trùng ngày đọc của chu kỳ.
 - Sửa một hợp đồng đã nhập sai (sai cọc, sai nợ) chưa có luồng; liên quan [Sửa sai và ghi đảo](../nghiep-vu/12-sua-sai-va-ghi-dao.md).
+- **Câu hỏi cho chủ dự án:** nhập sau khi kỳ hiện tại đã chốt (mục "Quy tắc và kiểm tra", "Nhập trước khi chốt kỳ"): (a) chỉ cảnh báo trên màn này, (b) chặn nhập cho tới khi mở kỳ sau, hay (c) chấp nhận như hiện nay (tháng đầu thu trễ một kỳ). Hệ thống hiện làm (c), không cảnh báo.

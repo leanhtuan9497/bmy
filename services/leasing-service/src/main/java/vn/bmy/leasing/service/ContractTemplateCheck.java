@@ -194,6 +194,24 @@ public final class ContractTemplateCheck {
                 }
             }
         }
+        if (reason == DocxTemplateException.Reason.TOO_LARGE && kind == DocxTemplateException.DetailKind.LIMIT) {
+            if (detail.equals(String.valueOf(DocxTemplate.MAX_PLACEHOLDERS))) {
+                return "Mẫu có quá 2.000 chỗ điền (tính mọi lần xuất hiện, kể cả chỗ viết sai dạng). Một hợp đồng chỉ "
+                        + "cần mỗi trường vài lần; xóa các chỗ điền lặp lại thừa (thường do dán lặp một đoạn), lưu rồi "
+                        + "tải lên lại.";
+            }
+            if (detail.equals(String.valueOf(DocxTemplate.MAX_FILLED_CHARS))) {
+                return "Tệp hợp đồng sinh từ mẫu này quá lớn: chữ điền vào các chỗ điền cộng lại quá 2.000.000 ký tự "
+                        + "(mỗi xuống dòng tính 32), thường do một chỗ điền nhiều dòng như {{cac_khoan_phi}} hay "
+                        + "{{nguoi_o_cung}} lặp lại rất nhiều lần. Bớt các chỗ điền lặp lại trong mẫu, lưu rồi tải lên lại.";
+            }
+        }
+        if (reason == DocxTemplateException.Reason.UNFILLABLE_PLACEHOLDER
+                && (kind == DocxTemplateException.DetailKind.ENTRY || kind == DocxTemplateException.DetailKind.ELEMENT)) {
+            return "Mẫu có chỗ điền nằm trong " + unfilledPlace(kind, detail) + ", nơi hệ thống không điền; "
+                    + "chỗ điền chỉ đặt được trong thân văn bản, đầu trang, chân trang, ô bảng, hộp chữ. Chuyển chỗ điền "
+                    + "đó ra thân văn bản (hoặc xóa nó), lưu rồi tải lên lại.";
+        }
         if ((reason == DocxTemplateException.Reason.DOCTYPE || reason == DocxTemplateException.Reason.INVALID_XML)
                 && kind == DocxTemplateException.DetailKind.ENTRY
                 && detail.toLowerCase(java.util.Locale.ROOT).endsWith(".svg")) {
@@ -201,6 +219,35 @@ public final class ContractTemplateCheck {
                     + "SVG, lưu rồi tải lên lại.";
         }
         return message(reason);
+    }
+
+    /**
+     * Chỗ trong tệp mà chỗ điền không bao giờ được điền, theo chi tiết của bộ đọc: tên phần (chú thích, nhận xét, khối
+     * dựng sẵn, phần khác) hay loại phần tử (công thức, mã trường, chữ ngoài đoạn văn).
+     */
+    private static String unfilledPlace(DocxTemplateException.DetailKind kind, String detail) {
+        if (kind == DocxTemplateException.DetailKind.ELEMENT) {
+            return switch (detail) {
+                case "oMath" -> "công thức (equation)";
+                case "instrText" -> "mã trường (field, ví dụ QUOTE; bấm Alt+F9 để thấy mã trường)";
+                case "t" -> "chữ nằm ngoài đoạn văn";
+                default -> "phần tử " + detail;
+            };
+        }
+        String part = detail.toLowerCase(java.util.Locale.ROOT);
+        if (part.endsWith("footnotes.xml")) {
+            return "chú thích cuối trang (footnote)";
+        }
+        if (part.endsWith("endnotes.xml")) {
+            return "chú thích cuối tài liệu (endnote)";
+        }
+        if (part.contains("comments")) {
+            return "nhận xét (comment)";
+        }
+        if (part.contains("glossary/")) {
+            return "khối dựng sẵn (Quick Parts, AutoText)";
+        }
+        return "phần " + detail + " của tệp (không phải thân văn bản)";
     }
 
     /** Câu hướng dẫn chung cho từng mã lý do của {@link DocxTemplateException}. */
@@ -220,9 +267,9 @@ public final class ContractTemplateCheck {
             case ACTIVE_CONTENT -> "Tệp có nội dung nhúng hoặc tự chạy (đối tượng OLE, điều khiển ActiveX, tài liệu "
                     + "nhúng). Xóa các đối tượng đó khỏi mẫu, lưu rồi tải lên lại.";
             case TOO_MANY_ENTRIES, TOO_LARGE -> "Tệp quá lớn: quá 2.000 thành phần hay quá 20 MB sau khi giải nén, "
-                    + "hoặc phần thân, đầu trang, chân trang cộng lại quá 5 MB hay quá 100.000 phần tử (đoạn, đoạn chữ, "
-                    + "ô bảng...). Bớt các đoạn trống thừa và định dạng lặt vặt, bớt hoặc nén ảnh (File → Compress "
-                    + "Pictures), lưu rồi tải lên lại.";
+                    + "hoặc phần thân, đầu trang, chân trang cộng lại quá 5 MB, quá 100.000 phần tử (đoạn, đoạn chữ, "
+                    + "ô bảng...) hay quá 2.000 chỗ điền. Bớt các đoạn trống thừa, định dạng lặt vặt và chỗ điền lặp lại, "
+                    + "bớt hoặc nén ảnh (File → Compress Pictures), lưu rồi tải lên lại.";
             case UNSAFE_ENTRY_NAME, DUPLICATE_ENTRY, DOCTYPE, INVALID_XML, UNSUPPORTED_ENCODING ->
                     "Cấu trúc bên trong tệp không hợp lệ (tệp không do Word lưu, hoặc đã bị sửa bằng công cụ khác). "
                     + SAVE_AS_DOCX;

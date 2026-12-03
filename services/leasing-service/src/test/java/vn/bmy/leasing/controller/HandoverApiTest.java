@@ -524,4 +524,36 @@ class HandoverApiTest extends IntegrationTestBase {
            .andExpect(jsonPath("$.supplementary").value(false))
            .andExpect(jsonPath("$.notes").value("Khách nhận phòng buổi tối"));
     }
+
+    /**
+     * Đợt sửa cuối kế hoạch 2e: sửa biên bản nạp dòng biên bản lần đầu bằng truy vấn có khóa ({@code for update}), đúng
+     * thứ tự chung biên bản → hợp đồng, nên không còn chết khóa với hủy hợp đồng nhập (khóa biên bản rồi hợp đồng). Giữ
+     * khóa dòng biên bản ở kết nối khác, gửi một lần sửa <b>không đổi gì</b> (bản cũ nạp không khóa và không ghi nên
+     * trả ngay): yêu cầu phải chờ khóa đó, và dòng hợp đồng vẫn khóa được ngay ({@code nowait}) trong lúc nó chờ.
+     */
+    @Test void updateLoadsTheHandoverWithItsRowLockFirst() throws Exception {
+        String id = createOk("CHECK_IN");
+        String items = "[" + item(null, "Giường đôi", 1, "Mới") + "]";
+        edit(id, items, 0).andExpect(status().isOk());
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (java.sql.Connection holder = jdbc.getDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from handover where id = '" + id + "' for update");
+            }
+            java.util.concurrent.Future<Integer> running = pool.submit(() -> edit(id, items, 1).andReturn().getResponse()
+                    .getStatus());
+            assertThatThrownBy(() -> running.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .as("sửa biên bản phải chờ khóa dòng biên bản")
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            try (var st = holder.createStatement()) {
+                st.execute("select id from contract where id = '" + contractId + "' for update nowait");
+            }
+            holder.commit();
+            assertThat(running.get(30, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(handoverVersion(id)).isEqualTo(1);
+    }
 }

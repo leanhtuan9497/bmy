@@ -80,6 +80,13 @@ import vn.bmy.leasing.exception.DocxTemplateException.Reason;
  * hoặc nằm trong phần tử không được duyệt ({@code mc:AlternateContent} ở mức đoạn, {@code w:ruby}...): nằm trong
  * {@link Inspection#unfillable()}. Chữ dạng {@code {{...}}} không phải tên hợp lệ: {@link Inspection#malformed()}.
  * {@link #fill} từ chối mẫu có một trong hai loại này.
+ *
+ * <p><b>Từ chối ngay khi nạp</b> ({@code UNFILLABLE_PLACEHOLDER}, đợt sửa cuối kế hoạch 2e): dạng chỗ điền (hợp lệ hay
+ * sai dạng) nằm ở chỗ bộ điền không bao giờ điền: trong phần XML không được tìm chỗ điền (chú thích cuối trang, cuối
+ * tài liệu, nhận xét, khối dựng sẵn, thuộc tính tài liệu...; chi tiết là tên phần), trong công thức {@code m:t}
+ * (chi tiết {@code oMath}), trong mã trường {@code w:instrText}/{@code w:delInstrText}/{@code w:fldSimple@w:instr}
+ * (chi tiết {@code instrText}), hay trong {@code w:t} nằm ngoài mọi {@code w:p} (chi tiết {@code t}). Quá
+ * {@value #MAX_PLACEHOLDERS} chỗ điền: {@code TOO_LARGE}.
  */
 public final class DocxTemplate {
 
@@ -108,6 +115,10 @@ public final class DocxTemplate {
     private static final String W_TRANSITIONAL = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static final String W_STRICT = "http://purl.oclc.org/ooxml/wordprocessingml/main";
     private static final String MC = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private static final String MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+    private static final String MATH_STRICT = "http://purl.oclc.org/ooxml/officeDocument/math";
+    /** Quan hệ tới phần chứa chữ của tài liệu: đích phải là một phần XML có trong tệp (được quét). */
+    private static final Set<String> TEXT_PART_RELATIONSHIPS = Set.of("header", "footer", "footnotes", "endnotes", "comments");
     private static final Set<String> SEARCHED_CONTENT_TYPES = Set.of(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml");
@@ -126,6 +137,22 @@ public final class DocxTemplate {
     public static final int MAX_SEARCHED_ELEMENTS = 100_000;
     /** Byte của các phần được tìm chỗ điền, cộng lại. */
     public static final long MAX_SEARCHED_BYTES = 5L * 1024 * 1024;
+    /**
+     * Số chỗ điền tối đa (mọi lần xuất hiện, kể cả chỗ không điền được và chỗ sai dạng) của các phần được tìm chỗ điền,
+     * cộng lại (phán quyết R13). Đếm khi soát, nên mẫu quá giới hạn bị từ chối ngay lúc tải lên: một mẫu 13 KB với
+     * 290.000 lần {@code {{cac_khoan_phi}}} trong một {@code w:t} từng qua được bước soát và làm lượt điền hết bộ nhớ.
+     */
+    public static final int MAX_PLACEHOLDERS = 2_000;
+    /**
+     * Chữ điền vào tối đa của một lượt điền: tổng theo mọi chỗ điền của độ dài giá trị (sau khi đổi {@code \r\n} thành
+     * {@code \n}), mỗi xuống dòng hay tab tính {@value #BREAK_WEIGHT} (mỗi cái thành một phần tử mới trong cây). Quá thì
+     * {@link #fill} từ chối ({@code TOO_LARGE}), trước khi sửa cây.
+     */
+    public static final long MAX_FILLED_CHARS = 2_000_000;
+    /** Đơn vị tính cho mỗi xuống dòng hay tab trong giá trị (xem {@link #MAX_FILLED_CHARS}). */
+    public static final int BREAK_WEIGHT = 32;
+    /** Số ký tự cuối giữ lại khi quét chữ theo từng khúc (chỗ điền vắt qua hai lần gọi {@code characters()}). */
+    static final int TEXT_WINDOW = 256;
 
     static {
         // bộ đọc của JDK đang chạy phải nhận mọi thuộc tính giới hạn; không thì hỏng ngay khi nạp lớp (lỗi nội bộ),
@@ -173,7 +200,8 @@ public final class DocxTemplate {
      * {@code UNFILLABLE_PLACEHOLDER} nêu tên (không bao giờ ra hợp đồng điền dở). Thiếu giá trị (hoặc {@code null}):
      * {@link IllegalArgumentException} nêu tên; giá trị thừa bị bỏ qua. {@code \n} (và {@code \r\n}) thành
      * {@code w:br}, {@code \t} thành {@code w:tab}; ký tự XML không cho phép thì {@link IllegalArgumentException}.
-     * Mục zip khác và phần XML không có chỗ điền được chép nguyên nội dung, giữ thứ tự, tên và cách nén.
+     * Chữ điền vào quá {@link #MAX_FILLED_CHARS}: {@link DocxTemplateException} {@code TOO_LARGE}, chi tiết
+     * {@code 2000000}. Mục zip khác và phần XML không có chỗ điền được chép nguyên nội dung, giữ thứ tự, tên và cách nén.
      */
     public static byte[] fill(byte[] docx, Map<String, String> values) {
         Template template = load(docx);
@@ -198,6 +226,23 @@ public final class DocxTemplate {
         if (!missing.isEmpty()) {
             throw new IllegalArgumentException("Thiếu giá trị cho chỗ điền: "
                     + String.join(", ", missing.stream().map(n -> "{{" + n + "}}").toList()));
+        }
+        // Giới hạn chữ điền vào, tính trước khi sửa cây: mỗi lần xuất hiện cộng độ dài giá trị của nó.
+        Map<String, Long> costs = new HashMap<>();
+        for (String name : inspection.placeholders()) {
+            costs.put(name, cost(values.get(name)));
+        }
+        long filled = 0;
+        for (TextPart part : template.textParts()) {
+            for (Paragraph paragraph : part.paragraphs()) {
+                for (Occurrence o : paragraph.occurrences()) {
+                    filled += costs.get(o.name());
+                }
+            }
+        }
+        if (filled > MAX_FILLED_CHARS) {
+            throw new DocxTemplateException(Reason.TOO_LARGE, DetailKind.LIMIT, String.valueOf(MAX_FILLED_CHARS),
+                    "chữ điền vào quá " + MAX_FILLED_CHARS + " đơn vị (" + filled + ")");
         }
         Map<String, List<Object>> pieces = new HashMap<>();
         for (String name : inspection.placeholders()) {
@@ -284,7 +329,7 @@ public final class DocxTemplate {
         SAXParserFactory saxFactory = newSaxFactory();
         ContentTypes contentTypes = null;
         if (typesEntry != null) {
-            PartScanner scanner = new PartScanner(false, true, null);
+            PartScanner scanner = new PartScanner(typesEntry.name(), false, true, null, TextMode.NONE);
             scan(saxFactory, typesEntry, scanner);
             for (String type : scanner.contentTypes.all()) {
                 String t = type.toLowerCase(Locale.ROOT);
@@ -313,7 +358,8 @@ public final class DocxTemplate {
                     "thân, đầu trang và chân trang cộng lại quá 5 MB");
         }
 
-        // một lượt đọc luồng mọi phần XML: cú pháp, DOCTYPE, độ sâu, quan hệ, mã trường, trộn thư; đếm phần tử
+        // một lượt đọc luồng mọi phần XML: cú pháp, DOCTYPE, độ sâu, quan hệ, mã trường, trộn thư; đếm phần tử; dạng chỗ
+        // điền ở chỗ không bao giờ được điền (phần không tìm chỗ điền, công thức, mã trường, w:t ngoài đoạn)
         int[] elementBudget = {MAX_SEARCHED_ELEMENTS};
         List<Relationship> rootRelationships = null;
         for (RawEntry e : entries) {
@@ -321,10 +367,13 @@ public final class DocxTemplate {
                 continue;
             }
             boolean rels = e.lower().endsWith(".rels");
-            PartScanner scanner = new PartScanner(rels, false, searched.contains(e) ? elementBudget : null);
+            boolean isSearched = searched.contains(e);
+            PartScanner scanner = new PartScanner(e.name(), rels, false, isSearched ? elementBudget : null,
+                    isSearched ? TextMode.UNREACHABLE_ONLY : TextMode.ALL);
             scan(saxFactory, e, scanner);
             for (Relationship rel : scanner.relationships) {
                 checkRelationship(e.name(), rel);
+                checkTextPartTarget(e.name(), rel, byLower, contentTypes);
             }
             if (e.lower().equals("_rels/.rels")) {
                 rootRelationships = scanner.relationships;
@@ -334,6 +383,7 @@ public final class DocxTemplate {
 
         DocumentBuilderFactory domFactory = newDomFactory();
         List<TextPart> textParts = new ArrayList<>();
+        int[] placeholderBudget = {MAX_PLACEHOLDERS};
         for (RawEntry e : entries) {
             if (!searched.contains(e)) {
                 continue;
@@ -344,7 +394,7 @@ public final class DocxTemplate {
                 throw new DocxTemplateException(Reason.UNSUPPORTED_ENCODING, DetailKind.ENTRY, e.name(),
                         e.name() + " mã hóa " + encoding);
             }
-            textParts.add(new TextPart(e.name(), document, paragraphs(document)));
+            textParts.add(new TextPart(e.name(), document, paragraphs(document, placeholderBudget)));
         }
         return new Template(entries, textParts);
     }
@@ -442,17 +492,71 @@ public final class DocxTemplate {
         }
     }
 
+    /**
+     * Quan hệ (trong tệp) tới đầu trang, chân trang, chú thích, nhận xét phải trỏ tới một phần XML có trong tệp (theo
+     * {@link #isXmlPart}), để phần đó chắc chắn được quét; không thì {@code NOT_DOCUMENT}, chi tiết là đích như ghi
+     * trong quan hệ. Đích tương đối tính từ thư mục của phần nguồn, chuẩn hóa {@code .} và {@code ..}, so tên không
+     * phân biệt hoa thường.
+     */
+    private static void checkTextPartTarget(String relsPart, Relationship rel, Map<String, RawEntry> byLower,
+            ContentTypes contentTypes) {
+        if (!TEXT_PART_RELATIONSHIPS.contains(lastSegment(rel.type()).toLowerCase(Locale.ROOT)) || isExternal(rel)) {
+            return;
+        }
+        String target = rel.target() == null ? "" : rel.target().strip();
+        String resolved = resolveTarget(relsPart, target);
+        RawEntry entry = resolved == null ? null : byLower.get(resolved.toLowerCase(Locale.ROOT));
+        if (entry == null || !isXmlPart(entry, contentTypes)) {
+            throw new DocxTemplateException(Reason.NOT_DOCUMENT, DetailKind.ENTRY, target,
+                    relsPart + " trỏ " + lastSegment(rel.type()) + " tới " + target + ", không phải phần XML có trong tệp");
+        }
+    }
+
+    /**
+     * Tên mục zip của đích {@code target} trong quan hệ của phần {@code relsPart} (ví dụ
+     * {@code word/_rels/document.xml.rels} + {@code header1.xml} → {@code word/header1.xml}); đích vượt ra ngoài gốc
+     * thì {@code null}.
+     */
+    static String resolveTarget(String relsPart, String target) {
+        int rels = relsPart.lastIndexOf("_rels/");
+        String base = rels < 0 ? "" : relsPart.substring(0, rels);
+        String path = target.startsWith("/") ? target.substring(1) : base + target;
+        Deque<String> segments = new ArrayDeque<>();
+        for (String segment : path.split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".")) {
+                continue;
+            }
+            if (segment.equals("..")) {
+                if (segments.isEmpty()) {
+                    return null;
+                }
+                segments.removeLast();
+            } else {
+                segments.addLast(segment);
+            }
+        }
+        return String.join("/", segments);
+    }
+
     private static String contentTypeOf(RawEntry entry, ContentTypes contentTypes) {
         return contentTypes == null ? null : contentTypes.resolve("/" + entry.name());
     }
 
-    /** Được tìm chỗ điền: tên thân, đầu trang, chân trang; hoặc loại nội dung đầu trang, chân trang dù tên gì. */
+    /** Loại nội dung không tham số: bỏ phần sau {@code ;}, bỏ khoảng trắng, chữ thường. */
+    private static String baseType(String type) {
+        return type.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Được tìm chỗ điền: tên thân, đầu trang, chân trang; hoặc loại nội dung đầu trang, chân trang dù tên gì (chuẩn hóa
+     * như {@link #isXmlPart}: bỏ tham số sau {@code ;}, khoảng trắng, không phân biệt hoa thường).
+     */
     private static boolean isSearched(RawEntry entry, ContentTypes contentTypes) {
         if (TEXT_PART.matcher(entry.lower()).matches()) {
             return true;
         }
         String type = contentTypeOf(entry, contentTypes);
-        return type != null && SEARCHED_CONTENT_TYPES.contains(type.strip().toLowerCase(Locale.ROOT));
+        return type != null && SEARCHED_CONTENT_TYPES.contains(baseType(type));
     }
 
     /**
@@ -472,7 +576,7 @@ public final class DocxTemplate {
         if (type == null) {
             return false;
         }
-        String t = type.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+        String t = baseType(type);
         return t.equals("application/xml") || t.equals("text/xml") || t.endsWith("+xml");
     }
 
@@ -543,26 +647,54 @@ public final class DocxTemplate {
         boolean codeAfterSeparate;
     }
 
+    /** Chữ nào của một phần được soát tìm dạng chỗ điền trong lượt đọc luồng. */
+    private enum TextMode {
+        /** Không soát ({@code [Content_Types].xml}). */
+        NONE,
+        /** Mọi chữ: phần XML không được tìm chỗ điền, nên dạng chỗ điền nào ở đó cũng không bao giờ được điền. */
+        ALL,
+        /**
+         * Phần được tìm chỗ điền: chỉ chữ mà bộ duyệt đoạn không điền: {@code m:t} của công thức và {@code w:t} nằm ngoài
+         * mọi {@code w:p} (mã trường được soát ở chỗ kiểm mã trường, mọi phần).
+         */
+        UNREACHABLE_ONLY
+    }
+
     /**
      * Một lượt đọc luồng một phần XML: gom quan hệ ({@code .rels}) và loại nội dung ({@code [Content_Types].xml}); kiểm
      * mã trường theo danh sách cho phép, trường lồng trong mã trường, mã trường trong {@code mc:AlternateContent}, trộn
-     * thư; đếm phần tử vào ngân sách chung của các phần được tìm chỗ điền.
+     * thư; đếm phần tử vào ngân sách chung của các phần được tìm chỗ điền; tìm dạng chỗ điền ở chỗ không bao giờ được
+     * điền ({@link TextMode}). Chữ được soát theo từng khúc với {@value #TEXT_WINDOW} ký tự cuối của khúc trước (xóa
+     * ở ranh giới {@code w:p}), nên chỗ điền vắt qua hai lần gọi {@code characters()} hay hai đoạn chữ vẫn thấy, mà bộ
+     * nhớ không lớn theo độ dài chữ.
      */
     private static final class PartScanner extends DefaultHandler {
 
         final List<Relationship> relationships = new ArrayList<>();
         final ContentTypes contentTypes;
+        private final String partName;
         private final boolean rels;
         /** Ngân sách phần tử còn lại (mảng một phần tử, dùng chung giữa các phần); {@code null}: không đếm. */
         private final int[] elementBudget;
+        private final TextMode textMode;
         private final Deque<OpenField> openFields = new ArrayDeque<>();
+        private final StringBuilder window = new StringBuilder();
         private StringBuilder instrText;
         private int alternateContentDepth;
+        private int paragraphDepth;
+        private int mathTextDepth;
+        private int orphanTextDepth;
 
-        PartScanner(boolean rels, boolean contentTypes, int[] elementBudget) {
+        PartScanner(String partName, boolean rels, boolean contentTypes, int[] elementBudget, TextMode textMode) {
+            this.partName = partName;
             this.rels = rels;
             this.contentTypes = contentTypes ? new ContentTypes() : null;
             this.elementBudget = elementBudget;
+            this.textMode = textMode;
+        }
+
+        private static boolean isWordNamespace(String uri) {
+            return W_TRANSITIONAL.equals(uri) || W_STRICT.equals(uri);
         }
 
         @Override
@@ -571,6 +703,14 @@ public final class DocxTemplate {
                 throw new Rejection(new DocxTemplateException(Reason.TOO_LARGE, DetailKind.LIMIT,
                         String.valueOf(MAX_SEARCHED_ELEMENTS), "thân, đầu trang và chân trang quá "
                         + MAX_SEARCHED_ELEMENTS + " phần tử"));
+            }
+            if (isWordNamespace(uri) && localName.equals("p")) {
+                paragraphDepth++;
+                window.setLength(0);
+            } else if ((MATH.equals(uri) || MATH_STRICT.equals(uri)) && localName.equals("t")) {
+                mathTextDepth++;
+            } else if (isWordNamespace(uri) && localName.equals("t") && paragraphDepth == 0) {
+                orphanTextDepth++;
             }
             if (rels && localName.equals("Relationship")) {
                 relationships.add(new Relationship(attributes.getValue("Type"), attributes.getValue("Target"),
@@ -623,14 +763,49 @@ public final class DocxTemplate {
         }
 
         @Override
-        public void characters(char[] ch, int start, int length) {
+        public void characters(char[] ch, int start, int length) throws SAXException {
             if (instrText != null) {
                 instrText.append(ch, start, length);
+            }
+            if (textMode == TextMode.ALL) {
+                scanText(ch, start, length, DetailKind.ENTRY, partName, "chỗ điền nằm trong " + partName
+                        + ", phần không được điền");
+            } else if (textMode == TextMode.UNREACHABLE_ONLY && mathTextDepth > 0) {
+                scanText(ch, start, length, DetailKind.ELEMENT, "oMath", "chỗ điền nằm trong công thức (m:t) của "
+                        + partName);
+            } else if (textMode == TextMode.UNREACHABLE_ONLY && orphanTextDepth > 0) {
+                scanText(ch, start, length, DetailKind.ELEMENT, "t", "chỗ điền nằm trong w:t ngoài đoạn văn của "
+                        + partName);
+            }
+        }
+
+        /** Thêm khúc chữ vào cửa sổ, soát, rồi chỉ giữ {@value #TEXT_WINDOW} ký tự cuối; khúc lớn chia nhỏ. */
+        private void scanText(char[] ch, int start, int length, DetailKind kind, String detail, String message)
+                throws Rejection {
+            int end = start + length;
+            for (int from = start; from < end;) {
+                int n = Math.min(end - from, 8_192);
+                window.append(ch, from, n);
+                from += n;
+                if (hasPlaceholderShape(window)) {
+                    throw new Rejection(new DocxTemplateException(Reason.UNFILLABLE_PLACEHOLDER, kind, detail, message));
+                }
+                if (window.length() > TEXT_WINDOW) {
+                    window.delete(0, window.length() - TEXT_WINDOW);
+                }
             }
         }
 
         @Override
         public void endElement(String uri, String localName, String qName) throws SAXException {
+            if (isWordNamespace(uri) && localName.equals("p")) {
+                paragraphDepth--;
+                window.setLength(0);
+            } else if ((MATH.equals(uri) || MATH_STRICT.equals(uri)) && localName.equals("t")) {
+                mathTextDepth--;
+            } else if (isWordNamespace(uri) && localName.equals("t") && orphanTextDepth > 0) {
+                orphanTextDepth--;
+            }
             if (MC.equals(uri) && localName.equals("AlternateContent")) {
                 alternateContentDepth--;
             } else if (instrText != null && (localName.equals("instrText") || localName.equals("delInstrText"))
@@ -667,11 +842,19 @@ public final class DocxTemplate {
             }
         }
 
-        private static void checkField(String code) throws Rejection {
+        /**
+         * Mã trường: theo danh sách cho phép (an toàn trước), rồi không được chứa dạng chỗ điền (ví dụ
+         * {@code QUOTE "{{ten_khach}}"}): mã trường không bao giờ được điền.
+         */
+        private void checkField(String code) throws Rejection {
             try {
                 DocxTemplate.checkField(code);
             } catch (DocxTemplateException e) {
                 throw new Rejection(e);
+            }
+            if (hasPlaceholderShape(code)) {
+                throw new Rejection(new DocxTemplateException(Reason.UNFILLABLE_PLACEHOLDER, DetailKind.ELEMENT,
+                        "instrText", "chỗ điền nằm trong mã trường của " + partName));
             }
         }
 
@@ -718,13 +901,27 @@ public final class DocxTemplate {
         }
     }
 
-    /** Công tắc của {@code HYPERLINK} có đối số đi kèm (đối số đó không phải đích). */
-    private static final Set<String> HYPERLINK_SWITCHES_WITH_ARGUMENT = Set.of("\\o", "\\t", "\\l", "\\m");
+    /**
+     * Có dạng chỗ điền: một cặp từ hai ngoặc mở tới hai ngoặc đóng ({@code {{ten}}}, {@code {{ Ten }}},
+     * {@code {{{a}}}}...) hoặc lỗi gõ thiếu một ngoặc (hai mở một đóng, hay một mở hai đóng); như những gì
+     * {@link Paragraph} báo là chỗ điền hay chỗ sai dạng.
+     */
+    static boolean hasPlaceholderShape(CharSequence text) {
+        return BRACE_PAIR.matcher(text).find() || ONE_CLOSING.matcher(text).find() || ONE_OPENING.matcher(text).find();
+    }
+
+    /**
+     * Công tắc của {@code HYPERLINK} có đối số đi kèm (đối số đó không phải đích). {@code \m} (bản đồ ảnh) không có đối
+     * số.
+     */
+    private static final Set<String> HYPERLINK_SWITCHES_WITH_ARGUMENT = Set.of("\\o", "\\t", "\\l");
 
     /**
      * Mọi đối số không phải công tắc của trường {@code HYPERLINK} (sau tên): mỗi cái có thể là đích, nên đều phải kiểm.
-     * Đối số trong ngoặc kép hoặc tới khoảng trắng; đối số ngay sau {@code \o}, {@code \t}, {@code \l}, {@code \m} bị
-     * bỏ qua (chú thích, khung đích, chỗ đánh dấu); công tắc khác ({@code \n}, {@code \h}...) không có đối số.
+     * Đối số trong ngoặc kép hoặc tới khoảng trắng; đối số ngay sau {@code \o}, {@code \t}, {@code \l} bị bỏ qua (chú
+     * thích, khung đích, chỗ đánh dấu); công tắc khác ({@code \m}, {@code \n}, {@code \h}...) không có đối số. Chữ không
+     * trong ngoặc mà bắt đầu bằng hai dấu {@code \} là đường dẫn mạng ({@code \\srv\share\x.docx}), tức là đích, không
+     * phải công tắc.
      */
     static List<String> hyperlinkTargets(String code) {
         record Token(String text, boolean quoted) {
@@ -754,7 +951,7 @@ public final class DocxTemplate {
         for (int k = 1; k < tokens.size(); k++) {   // bỏ tên trường
             Token token = tokens.get(k);
             // Công tắc chỉ là chữ không trong ngoặc kép bắt đầu bằng "\" (đường dẫn "\\srv\x" trong ngoặc là đích).
-            if (!token.quoted() && token.text().startsWith("\\")) {
+            if (!token.quoted() && token.text().startsWith("\\") && !token.text().startsWith("\\\\")) {
                 if (HYPERLINK_SWITCHES_WITH_ARGUMENT.contains(token.text().toLowerCase(Locale.ROOT))) {
                     k++;
                 }
@@ -988,7 +1185,12 @@ public final class DocxTemplate {
         return W_TRANSITIONAL.equals(ns) || W_STRICT.equals(ns);
     }
 
-    private static List<Paragraph> paragraphs(Document document) {
+    /**
+     * Các đoạn có ký tự "{" của một phần. {@code placeholderBudget}: số chỗ điền còn được nhận (mảng một phần tử, dùng
+     * chung cho mọi phần được tìm); mỗi chỗ điền (điền được hay không) và mỗi chỗ sai dạng trừ một, quá thì
+     * {@code TOO_LARGE} ngay, trước khi dựng thêm.
+     */
+    private static List<Paragraph> paragraphs(Document document, int[] placeholderBudget) {
         List<Paragraph> paragraphs = new ArrayList<>();
         Map<Node, Paragraph> byElement = new IdentityHashMap<>();
         for (String ns : List.of(W_TRANSITIONAL, W_STRICT)) {
@@ -997,7 +1199,7 @@ public final class DocxTemplate {
                 Element p = (Element) list.item(i);
                 // đoạn không có ký tự "{" thì không có chỗ điền, chỗ sai dạng hay gì để báo: không dựng gì cho nó
                 if (p.getTextContent().indexOf('{') >= 0) {
-                    Paragraph paragraph = new Paragraph(p);
+                    Paragraph paragraph = new Paragraph(p, placeholderBudget);
                     paragraphs.add(paragraph);
                     byElement.put(p, paragraph);
                 }
@@ -1061,8 +1263,11 @@ public final class DocxTemplate {
         private List<Occurrence> occurrences = List.of();
         private List<String> malformed = List.of();
         private StringBuilder unreached;
+        /** Số chỗ điền còn được nhận, dùng chung cho cả mẫu (xem {@link DocxTemplate#paragraphs}). */
+        private final int[] budget;
 
-        Paragraph(Element element) {
+        Paragraph(Element element, int[] budget) {
+            this.budget = budget;
             walk(element);
             Matcher m = PLACEHOLDER.matcher(joined);
             while (m.find()) {
@@ -1071,7 +1276,16 @@ public final class DocxTemplate {
             collectMalformed(joined);
         }
 
+        /** Trừ một chỗ điền khỏi ngân sách chung; hết thì {@code TOO_LARGE} (phán quyết R13). */
+        private void spend() {
+            if (--budget[0] < 0) {
+                throw new DocxTemplateException(Reason.TOO_LARGE, DetailKind.LIMIT, String.valueOf(MAX_PLACEHOLDERS),
+                        "thân, đầu trang và chân trang quá " + MAX_PLACEHOLDERS + " chỗ điền");
+            }
+        }
+
         private void addOccurrence(Occurrence occurrence) {
+            spend();
             if (occurrences.isEmpty()) {
                 occurrences = new ArrayList<>(2);
             }
@@ -1134,6 +1348,7 @@ public final class DocxTemplate {
         }
 
         private void addMalformed(String text) {
+            spend();
             if (malformed.isEmpty()) {
                 malformed = new ArrayList<>(1);
             }
@@ -1289,6 +1504,22 @@ public final class DocxTemplate {
 
     private static final Marker BREAK = new Marker("br");
     private static final Marker TAB = new Marker("tab");
+
+    /**
+     * Đơn vị chữ điền vào của một giá trị (xem {@link #MAX_FILLED_CHARS}): độ dài sau khi đổi {@code \r\n} và
+     * {@code \r} thành {@code \n}, mỗi xuống dòng hay tab tính {@value #BREAK_WEIGHT}.
+     */
+    static long cost(String value) {
+        long units = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\r' && i + 1 < value.length() && value.charAt(i + 1) == '\n') {
+                continue;   // \r\n là một xuống dòng, tính ở \n
+            }
+            units += c == '\n' || c == '\r' || c == '\t' ? BREAK_WEIGHT : 1;
+        }
+        return units;
+    }
 
     /** Tách giá trị thành chữ và dấu ngắt; ký tự XML 1.0 không cho phép thì ném lỗi nêu tên trường. */
     private static List<Object> pieces(String name, String value) {

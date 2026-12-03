@@ -5,6 +5,8 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,8 @@ import vn.bmy.common.error.DomainException;
  */
 @Component
 public class FillPermits {
+
+    private static final Logger log = LoggerFactory.getLogger(FillPermits.class);
 
     private final Semaphore semaphore;
     private final Duration wait;
@@ -43,8 +47,22 @@ public class FillPermits {
         return semaphore.getQueueLength();
     }
 
-    /** Chạy {@code work} khi có chỗ; hết thời gian chờ (hay bị ngắt khi chờ): 503 {@code DOCUMENT_BUSY}. */
+    /** Mã lỗi khi lượt điền gặp lỗi nghiêm trọng (hết bộ nhớ...): 503. */
+    public static final String RESOURCES_EXHAUSTED = "DOCUMENT_RESOURCES_EXHAUSTED";
+
+    /** Như {@link #call(String, Supplier)}, mô tả chung (không có mã). */
     public <T> T call(Supplier<T> work) {
+        return call("điền mẫu hợp đồng", work);
+    }
+
+    /**
+     * Chạy {@code work} khi có chỗ; hết thời gian chờ (hay bị ngắt khi chờ): 503 {@code DOCUMENT_BUSY}. Chỗ luôn được
+     * trả. Một {@link Error} (hết bộ nhớ, tràn ngăn xếp...) ném ra <b>trong</b> {@code work} được ghi {@code ERROR} chỉ
+     * với {@code what} (mô tả có mã, không dữ liệu cá nhân) và tên lớp của lỗi (không chép thông báo của lỗi), rồi thành
+     * 503 {@value #RESOURCES_EXHAUSTED}; dữ liệu của lượt đó đã thành rác khi lỗi thoát ra. {@link Error} ở chỗ khác của
+     * dịch vụ không bị bắt ở đây.
+     */
+    public <T> T call(String what, Supplier<T> work) {
         boolean acquired;
         try {
             acquired = semaphore.tryAcquire(wait.toNanos(), TimeUnit.NANOSECONDS);
@@ -58,6 +76,12 @@ public class FillPermits {
         }
         try {
             return work.get();
+        } catch (Error e) {
+            log.error("Lỗi nghiêm trọng {} khi {}; đã trả chỗ, trả 503 {}", e.getClass().getName(), what,
+                    RESOURCES_EXHAUSTED);
+            throw new DomainException(HttpStatus.SERVICE_UNAVAILABLE, RESOURCES_EXHAUSTED,
+                    "Máy chủ không đủ tài nguyên để xử lý mẫu hợp đồng lúc này. Vui lòng thử lại sau ít phút; nếu "
+                            + "vẫn lỗi, báo quản trị.");
         } finally {
             semaphore.release();
         }

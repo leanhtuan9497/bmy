@@ -843,6 +843,27 @@ ob_field() {
     { grep -o '"openingBalance" *: *{[^}]*}' "$TMP/body" || true; } > "$TMP/ob"
     { grep -oE "\"$1\" *: *(\"[^\"]*\"|-?[0-9]+)" "$TMP/ob" || true; } | head -n 1 | sed -E 's/^[^:]*: *"?([^"]*)"?$/\1/'
 }
+# Phiên bản của chính hợp đồng (trường "version" mức ngoài cùng), không lẫn với "version" của khối "openingBalance": bỏ khối đó
+# (khối phẳng, không có } bên trong) rồi đòi còn đúng một trường "version". Không đúng một thì in rỗng (phép so sau đó hỏng).
+contract_version() {
+    tr -d '\r\n' < "$TMP/body" | sed -E 's/"openingBalance" *: *\{[^}]*\}//' > "$TMP/contract-only"
+    { grep -oE '"version" *: *[0-9]+' "$TMP/contract-only" || true; } > "$TMP/contract-versions"
+    [ "$(wc -l < "$TMP/contract-versions" | tr -d ' ')" = 1 ] && sed -E 's/.*: *//' "$TMP/contract-versions" || true
+}
+# Không có tin nào trên hàng đợi tạm trong $2 giây: rút hàng đợi mỗi nửa giây suốt khoảng đó. Tiến trình đẩy (outbox) chạy mỗi
+# giây, nên $2 giây là $2 lượt đẩy. Chỉ chứng minh không có tin nào tới trong khoảng đó; không chứng minh được là về sau cũng không
+# có (một tin kẹt lại lâu hơn vẫn lọt), và chỉ thấy tin có khóa đã gắn vào hàng đợi tạm (property.#, leasing.#).
+expect_no_messages() {
+    local label="$1" seconds="$2" deadline
+    : > "$TMP/keys"; : > "$TMP/payloads"
+    deadline=$((SECONDS + seconds))
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        drain_queue
+        sleep 0.5
+    done
+    drain_queue
+    [ "$(key_count)" = 0 ] || fail "$label: mong không có tin nào trong ${seconds}s, nhận $(key_count): $(sort "$TMP/keys" | uniq -c | tr '\n' ';')"
+}
 # Phong bì của từng tin khóa $1 trong $TMP/payloads (các tin vừa lấy ở expect_messages; JSON nằm trong chuỗi nên dấu nháy là \"),
 # mỗi tin một dòng.
 envelopes_of() {
@@ -875,10 +896,15 @@ zip_deflate() {
         gzip -n -c "$dir/$name" > "$gz"
         size="$(wc -c < "$dir/$name" | tr -d ' ')"
         csize=$(( $(wc -c < "$gz" | tr -d ' ') - 18 ))
-        tail -c 8 "$gz" | head -c 4 > "$TMP/zip-crc"
+        # Cắt bằng tệp tạm, không bằng ống "tail | head": head thôi đọc sớm thì tail nhận SIGPIPE, và dưới set -o pipefail
+        # cả ống (và script) thất bại tùy lúc.
+        tail -c 8 "$gz" > "$TMP/zip-tail"
+        head -c 4 "$TMP/zip-tail" > "$TMP/zip-crc"
+        tail -c +11 "$gz" > "$TMP/zip-body"
+        head -c "$csize" "$TMP/zip-body" > "$TMP/zip-data"
         # Đầu mục cục bộ: chữ ký, cần bản 2.0, không cờ, DEFLATE, giờ 00:00 ngày 01/01/1980, CRC, cỡ nén, cỡ gốc, độ dài tên, 0.
         { printf 'PK\003\004\024\000\000\000\010\000\000\000\041\000'; cat "$TMP/zip-crc"; le32 "$csize"; le32 "$size"
-          le16 "${#name}"; le16 0; printf '%s' "$name"; tail -c +11 "$gz" | head -c "$csize"; } >> "$out"
+          le16 "${#name}"; le16 0; printf '%s' "$name"; cat "$TMP/zip-data"; } >> "$out"
         # Mục thư mục trung tâm: như trên, thêm độ dài chú thích, đĩa, thuộc tính (đều 0) và vị trí đầu mục cục bộ.
         { printf 'PK\001\002\024\000\024\000\000\000\010\000\000\000\041\000'; cat "$TMP/zip-crc"; le32 "$csize"; le32 "$size"
           le16 "${#name}"; le16 0; le16 0; le16 0; le16 0; le32 0; le32 "$offset"; printf '%s' "$name"; } >> "$cd"
@@ -917,8 +943,10 @@ upload_template() {
 
 IMPORT_BODY="{\"unitId\":\"$UNIT2_ID\",\"tenantId\":\"__TENANT__\",\"startDate\":\"$IMPORT_START\",\"rentPeriods\":[{\"effectiveFrom\":\"$IMPORT_START\",\"rentVnd\":$IMPORT_RENT}],\"openingBalance\":{\"depositHeldVnd\":$DEPOSIT_HELD,\"openingDebtVnd\":$OPENING_DEBT,\"debtDescription\":\"$DEBT_NOTE\",\"rentPaidThrough\":\"$PAID_THROUGH\"}}"
 step "29. Nhập hợp đồng đang chạy P.201 (từ $IMPORT_START, đã trả đến $PAID_THROUGH, cọc $DEPOSIT_HELD, nợ $OPENING_DEBT): staff 403, quản trị 201, hai tin phiên bản 0"
-# Bỏ tin của property-service tới sau bước 28 (phòng P.102 ngừng dùng), để các phép đếm tin từ đây chỉ thấy tin của leasing.
-sleep 3; drain_queue
+# Lấy hết tin của property-service do bước 28 sinh ra (phòng P.102 ngừng dùng: đúng một property.unit.upserted.v1), chờ tới khi
+# nó tới (tối đa ${WAIT_SECONDS}s) rồi thêm 3 giây bắt tin thừa, thay cho "ngủ 3 giây rồi rút": các phép đếm tin từ đây chỉ thấy
+# tin của leasing.
+expect_messages 1 "bước 29 (tin ngừng dùng phòng P.102 của bước 28)" property.unit.upserted.v1=1
 http POST "$GATEWAY/api/leasing/v1/tenants" "$ADMIN_TOKEN" "{\"fullName\":\"$TENANT2_NAME\",\"phone\":\"0912345678\"}"
 expect_status 201 "bước 29 (tạo khách)"
 TENANT2_ID="$(json_string id)"
@@ -935,7 +963,7 @@ expect_status 201 "bước 29 (nhập hợp đồng)"
 IMPORT_ID="$(json_string id)"
 [ -n "$IMPORT_ID" ] || fail "bước 29: phản hồi không có id: $(body)"
 [ "$(json_string status)" = ACTIVE ] && body | tr -d ' ' | grep -qF '"imported":true' || fail "bước 29: mong hợp đồng ACTIVE, imported true: $(body)"
-[ "$(json_last_number version)" = 0 ] || fail "bước 29: mong phiên bản hợp đồng 0: $(body)"
+[ "$(contract_version)" = 0 ] || fail "bước 29: mong phiên bản hợp đồng 0: $(body)"
 [ "$(ob_field version)" = 0 ] && [ "$(ob_field status)" = ACTIVE ] && [ "$(ob_field depositHeldVnd)" = "$DEPOSIT_HELD" ] \
     && [ "$(ob_field openingDebtVnd)" = "$OPENING_DEBT" ] && [ "$(ob_field rentPaidThrough)" = "$PAID_THROUGH" ] \
     && [ "$(ob_field debtDescription)" = "$DEBT_NOTE" ] \
@@ -953,15 +981,16 @@ http PUT "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/opening-balance" "$ADMIN_
 expect_status 200 "bước 30 (sửa số dư mở đầu)"
 [ "$(ob_field version)" = 1 ] && [ "$(ob_field openingDebtVnd)" = "$OPENING_DEBT2" ] \
     || fail "bước 30: mong số dư mở đầu phiên bản 1, nợ $OPENING_DEBT2: $(body)"
-[ "$(json_last_number version)" = 0 ] || fail "bước 30: cọc không đổi nên hợp đồng giữ phiên bản 0: $(body)"
+[ "$(contract_version)" = 0 ] || fail "bước 30: cọc không đổi nên hợp đồng giữ phiên bản 0: $(body)"
 # Cọc không đổi: không có ContractUpserted, chỉ một OpeningBalanceUpserted.
 expect_messages 1 "bước 30 (sự kiện sửa)" leasing.opening-balance.upserted.v1=1
 expect_envelope leasing.opening-balance.upserted.v1 "bước 30" "$(ev_num aggregateVersion 1)" \
     "$(ev_num openingDebtVnd "$OPENING_DEBT2")" "$(ev_str status ACTIVE)"
 http PUT "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/opening-balance" "$ADMIN_TOKEN" "$(edit_body 1)"
 expect_status 200 "bước 30 (gửi lại y hệt)"
-[ "$(ob_field version)" = 1 ] || fail "bước 30: gửi lại y hệt không được tăng phiên bản: $(body)"
-expect_messages 0 "bước 30 (gửi lại y hệt không phát gì)"
+[ "$(ob_field version)" = 1 ] && [ "$(contract_version)" = 0 ] || fail "bước 30: gửi lại y hệt không được tăng phiên bản: $(body)"
+# 8 giây (8 lượt đẩy của outbox): xem chú thích của expect_no_messages về những gì phép này không chứng minh được.
+expect_no_messages "bước 30 (gửi lại y hệt không phát gì)" 8
 
 step "31. Mẫu hợp đồng của cơ sở thứ hai: mẫu có trường lạ 422 TEMPLATE_INVALID; mẫu thử được nhận; sinh hợp đồng P.201 (DOCX đủ chữ)"
 # Mẫu dùng các trường thật của danh sách (GET /v1/contract-template/fields); mỗi chỗ điền nằm trọn trong một <w:t>.
@@ -1021,7 +1050,8 @@ fi
 step "32. Hủy hợp đồng nhập: 200, CANCELLED, tin số dư mở đầu CANCELLED phiên bản 2; sinh hợp đồng đã hủy 409; nhập lại P.201: 201"
 http GET "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID" "$ADMIN_TOKEN"
 expect_status 200 "bước 32 (đọc lại hợp đồng nhập)"
-IMPORT_VERSION="$(json_last_number version)"
+IMPORT_VERSION="$(contract_version)"
+[ -n "$IMPORT_VERSION" ] || fail "bước 32: không đọc được phiên bản hợp đồng (trường version mức ngoài cùng): $(body)"
 http POST "$GATEWAY/api/leasing/v1/contracts/$IMPORT_ID/import/cancel" "$ADMIN_TOKEN" "{\"version\":$IMPORT_VERSION}"
 expect_status 200 "bước 32 (hủy hợp đồng nhập)"
 [ "$(json_string status)" = CANCELLED ] && [ "$(ob_field status)" = CANCELLED ] && [ "$(ob_field version)" = 2 ] \

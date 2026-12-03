@@ -133,10 +133,14 @@ public class HandoverService {
      * Sửa biên bản nháp (cả phụ lục): ngày lập, ghi chú, thay cả danh sách hạng mục. Thứ tự kiểm: có biên bản (404),
      * phiên bản (409 {@code CONCURRENT_UPDATE}), còn nháp (409 {@code HANDOVER_LOCKED}), ngày lập không ở tương lai
      * (400). Không có gì đổi: 200, không ghi, phiên bản giữ nguyên.
+     *
+     * <p>Khóa: dòng biên bản ({@code for update}) ngay ở lần nạp đầu (đợt sửa cuối kế hoạch 2e), đúng thứ tự chung biên
+     * bản → hợp đồng; sau đó không khóa gì khác (không đụng dòng hợp đồng, kỳ hay tệp). Trước đây nạp không khóa rồi mới
+     * chờ khóa khi ghi, nên có thể chết khóa với hủy hợp đồng nhập (khóa biên bản rồi hợp đồng); nay hai bên chạy lần lượt.
      */
     @Transactional
     public HandoverResponse update(UUID id, HandoverUpdateRequest request) {
-        Handover handover = load(id);
+        Handover handover = handovers.findForUpdate(id).orElseThrow(HandoverService::notFound);
         requireVersion(handover, request.version());
         requireDraft(handover);
         LocalDate performedOn = performedOn(request.performedOn());

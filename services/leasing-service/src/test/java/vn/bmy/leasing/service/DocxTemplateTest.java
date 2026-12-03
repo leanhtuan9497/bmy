@@ -280,7 +280,8 @@ class DocxTemplateTest {
     void largeDeflatedPartIsWrittenCorrectly() {
         var content = new StringBuilder();
         var random = new Random(5);
-        for (int i = 0; i < 3_000; i++) {
+        // 1.900 chỗ điền: dưới giới hạn 2.000 chỗ điền (phán quyết R13)
+        for (int i = 0; i < 1_900; i++) {
             content.append(p(r("Điều " + i + ": " + Long.toHexString(random.nextLong()) + " {{a}} "
                     + Long.toHexString(random.nextLong()))));
         }
@@ -290,7 +291,7 @@ class DocxTemplateTest {
         byte[] out = DocxTemplate.fill(docx, Map.of("a", "Lê Văn Cường"));
 
         assertThat(part(out, "word/document.xml").length).isGreaterThan(64 * 1024);
-        assertThat(paragraphs(part(out, "word/document.xml"))).hasSize(3_000).allMatch(s -> s.contains(" Lê Văn Cường "));
+        assertThat(paragraphs(part(out, "word/document.xml"))).hasSize(1_900).allMatch(s -> s.contains(" Lê Văn Cường "));
         assertValidDocx(out);
     }
 
@@ -342,7 +343,9 @@ class DocxTemplateTest {
                 new Part("word/document.xml", body(p(r("{{a}}"))).getBytes(UTF_8), true),
                 new Part("word/header1.xml", header, true),
                 new Part("word/media/image1.png", IMAGE, false),
-                new Part("docProps/core.xml", (DECL + "<cp:coreProperties xmlns:cp=\"urn:x\">{{khong_phai_cho_dien}}</cp:coreProperties>").getBytes(UTF_8), true)));
+                // phần không tìm chỗ điền; có ngoặc lẻ nhưng không có dạng chỗ điền (có thì mẫu bị từ chối, xem
+                // placeholderInPartThatIsNotFilledIsRejected)
+                new Part("docProps/core.xml", (DECL + "<cp:coreProperties xmlns:cp=\"urn:x\">Ký hiệu {x} không phải chỗ điền</cp:coreProperties>").getBytes(UTF_8), true)));
 
         byte[] out = DocxTemplate.fill(docx, Map.of("a", "Ánh"));
 
@@ -381,16 +384,18 @@ class DocxTemplateTest {
     }
 
     /**
-     * Rất nhiều chỗ điền trong một đoạn: 90.000 {@code w:t} {{a}} (không tab), hoặc 45.000 {@code w:t} mỗi cái kèm một
-     * {@code w:tab}. Dùng {@code w:t} trần (không bọc {@code w:r}) để ở dưới giới hạn 100.000 phần tử (phán quyết R12).
-     * Bản bậc hai
-     * (b96983e) cần 7,8 s và 35 s cho 50.000 đoạn chữ có {@code w:r}.
+     * Một đoạn rất nhiều đoạn chữ: 90.000 {@code w:t} (không tab), hoặc 45.000 {@code w:t} mỗi cái kèm một
+     * {@code w:tab}; đúng 2.000 cái là chỗ điền {{a}} (giới hạn số chỗ điền, phán quyết R13), các cái khác là chữ có
+     * dấu "{" (nên đoạn vẫn được dựng và quét). Dùng {@code w:t} trần (không bọc {@code w:r}) để ở dưới giới hạn
+     * 100.000 phần tử (phán quyết R12). Bản bậc hai (b96983e) cần 7,8 s và 35 s cho 50.000 đoạn chữ có {@code w:r} và
+     * 50.000 chỗ điền; với 2.000 chỗ điền, phép thử này chủ yếu canh phần tuyến tính theo số đoạn chữ và ranh giới.
      */
     static void largeParagraph(boolean tabs) {
         var para = new StringBuilder("<w:p>");
         int count = tabs ? 45_000 : 90_000;
+        int every = (count + DocxTemplate.MAX_PLACEHOLDERS - 1) / DocxTemplate.MAX_PLACEHOLDERS;
         for (int i = 0; i < count; i++) {
-            para.append("<w:t>{{a}}</w:t>");
+            para.append(i % every == 0 ? "<w:t>{{a}}</w:t>" : "<w:t xml:space=\"preserve\">x{ </w:t>");
             if (tabs) {
                 para.append("<w:tab/>");
             }
@@ -485,7 +490,8 @@ class DocxTemplateTest {
         // phần chính nằm chỗ khác, word/document.xml chỉ là mồi
         List<Part> decoy = new ArrayList<>(baseParts(body(p(r("{{a}}")))));
         decoy.set(1, new Part("_rels/.rels", rootRels("word/main.xml").getBytes(UTF_8), true));
-        decoy.add(new Part("word/main.xml", body(p(r("{{b}}"))).getBytes(UTF_8), true));
+        // (thân thật không có chỗ điền: có thì bị từ chối sớm hơn, UNFILLABLE_PLACEHOLDER, vì phần đó không được tìm)
+        decoy.add(new Part("word/main.xml", body(p(r("Thân thật"))).getBytes(UTF_8), true));
         assertReason(() -> DocxTemplate.placeholders(zip(decoy)), Reason.NOT_DOCUMENT);
 
         // không có _rels/.rels
@@ -771,18 +777,29 @@ class DocxTemplateTest {
         assertThat(DocxTemplate.inspect(docx(body(p(r("Mở {{ rồi {{e}} hết"))))).malformed()).isEmpty();
     }
 
+    /**
+     * Giới hạn thời gian của các phép từ chối sớm dưới đây. Đo trên máy phát triển: vài chục đến vài trăm mili giây (số
+     * đo ghi ở nhật ký xây dựng, đợt sửa cuối kế hoạch 2e). 20 giây đủ rộng cho máy CI chậm, vẫn hỏng nếu ai làm phép
+     * kiểm thành bậc hai (700.000 phần tử bậc hai là hàng giờ).
+     */
+    static final Duration EARLY_REJECTION_LIMIT = Duration.ofSeconds(20);
+
     @Test
     void searchedPartsTogetherAreCappedBySizeAndElements() {
         // 5,4 MB <w:p/> nén còn vài KB: từ chối trước khi dựng cây
         byte[] huge = docx(body("<w:p/>".repeat(900_000)));
         assertThat(huge.length).isLessThan(50_000);
-        assertTimeout(Duration.ofSeconds(3), () -> assertReason(() -> DocxTemplate.placeholders(huge), Reason.TOO_LARGE,
+        long started = System.nanoTime();
+        assertTimeout(EARLY_REJECTION_LIMIT, () -> assertReason(() -> DocxTemplate.placeholders(huge), Reason.TOO_LARGE,
                 DocxTemplateException.DetailKind.LIMIT, "5 MB"));
+        System.out.printf("sizeCapRejection: %d ms%n", (System.nanoTime() - started) / 1_000_000);
 
         // dưới 5 MB nhưng quá 100.000 phần tử (phán quyết R12)
         byte[] manyElements = docx(body("<w:p/>".repeat(700_000)));
-        assertTimeout(Duration.ofSeconds(3), () -> assertReason(() -> DocxTemplate.placeholders(manyElements), Reason.TOO_LARGE,
-                DocxTemplateException.DetailKind.LIMIT, "100000"));
+        started = System.nanoTime();
+        assertTimeout(EARLY_REJECTION_LIMIT, () -> assertReason(() -> DocxTemplate.placeholders(manyElements),
+                Reason.TOO_LARGE, DocxTemplateException.DetailKind.LIMIT, "100000"));
+        System.out.printf("elementCapRejection: %d ms%n", (System.nanoTime() - started) / 1_000_000);
 
         // sát giới hạn: thân có w:document, w:body, w:sectPr và N đoạn; đầu trang, chân trang mỗi phần 4 phần tử.
         // Tổng N + 11: đúng 100.000 thì nhận, 100.001 thì từ chối.
@@ -797,37 +814,33 @@ class DocxTemplateTest {
         assertReason(() -> DocxTemplate.placeholders(total), Reason.TOO_LARGE, DocxTemplateException.DetailKind.LIMIT, "5 MB");
     }
 
+    /**
+     * Heap của JVM con khi chạy các ca xấu nhất được nhận ({@link DocxTemplateHeapProbe}). Đo ngày 2026-12-03 trên máy
+     * phát triển (JDK 25, bộ gom rác mặc định): cả bộ ca chạy xong ở 48 MB, hết bộ nhớ ở 40 MB; 96 MB chừa gấp đôi.
+     */
+    static final int PROBE_HEAP_MB = 96;
+
+    /**
+     * Ca xấu nhất được nhận (sát giới hạn phần tử, sát 5 MB chữ, đúng 2.000 chỗ điền với giá trị dài và giá trị toàn
+     * xuống dòng sát giới hạn chữ điền vào) chạy soát rồi điền trong một JVM con chỉ có {@value #PROBE_HEAP_MB} MB heap:
+     * phải xong, mã thoát 0. Hết bộ nhớ ở JVM con là mã thoát khác 0. Hai lượt điền cùng lúc ({@code FillPermits})
+     * vì thế cần không quá 2 × {@value #PROBE_HEAP_MB} MB trong heap 384 MB của dịch vụ.
+     */
     @Test
-    void worstAcceptedCaseFitsInModestHeap() {
-        // 90.000 đoạn ngắn và vài chỗ điền: dưới 100.000 phần tử, được nhận và điền
-        var content = new StringBuilder();
-        for (int i = 0; i < 90_000; i++) {
-            content.append(i % 30_000 == 0 ? p(r("Điều {{a}}")) : "<w:p/>");
+    void acceptedWorstCasesFitInASmallHeap() throws Exception {
+        String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process process = new ProcessBuilder(javaBin, "-Xmx" + PROBE_HEAP_MB + "m", "-cp",
+                System.getProperty("java.class.path"), DocxTemplateHeapProbe.class.getName())
+                .redirectErrorStream(true).start();
+        byte[] output;
+        try (var in = process.getInputStream()) {
+            output = in.readAllBytes();
         }
-        byte[] docx = docx(body(content.toString()));
-        List<java.lang.management.MemoryPoolMXBean> pools = java.lang.management.ManagementFactory.getMemoryPoolMXBeans()
-                .stream().filter(b -> b.getType() == java.lang.management.MemoryType.HEAP).toList();
-        System.gc();
-        long before = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
-        pools.forEach(java.lang.management.MemoryPoolMXBean::resetPeakUsage);
-
-        assertThat(DocxTemplate.placeholders(docx)).containsExactly("a");
-        byte[] out = DocxTemplate.fill(docx, Map.of("a", "Ánh"));
-
-        long peak = pools.stream().mapToLong(b -> b.getPeakUsage().getUsed()).sum();
-        System.out.printf("worstAcceptedCase: max heap %d MB, heap before %d MB, peak during inspect+fill %d MB"
-                + " (sum of pool peaks, includes garbage)%n", Runtime.getRuntime().maxMemory() / (1024 * 1024),
-                before / (1024 * 1024), peak / (1024 * 1024));
-        assertThat(new String(part(out, "word/document.xml"), UTF_8)).contains("Điều Ánh").doesNotContain("{{a}}");
-
-        // sát giới hạn phần tử: 33.300 đoạn, đoạn nào cũng có chỗ điền (99.911 phần tử kể cả đầu, chân trang)
-        var dense = new StringBuilder();
-        for (int i = 0; i < 33_300; i++) {
-            dense.append("<w:p><w:r><w:t>Điều ").append(i).append(": {{a}} </w:t></w:r></w:p>");
-        }
-        byte[] denseDocx = docx(body(dense.toString()));
-        byte[] denseOut = DocxTemplate.fill(denseDocx, Map.of("a", "Ánh"));
-        assertThat(new String(part(denseOut, "word/document.xml"), UTF_8)).contains("Điều 33299: Ánh ").doesNotContain("{{a}}");
+        assertThat(process.waitFor(5, java.util.concurrent.TimeUnit.MINUTES)).isTrue();
+        String text = new String(output, UTF_8);
+        System.out.print(text);
+        assertThat(process.exitValue()).as(text).isZero();
+        assertThat(text).contains(DocxTemplateHeapProbe.DONE);
     }
 
     @Test
@@ -1079,6 +1092,245 @@ class DocxTemplateTest {
         assertThat(inspection.malformed()).containsExactlyInAnyOrder("{{ten_khach}", "{ngay_sinh}}");
         assertThat(inspection.placeholders()).containsExactly("a");
         assertThat(DocxTemplate.inspect(docx(body(p(r("{{a}} và {b} và }} lẻ")))) ).malformed()).isEmpty();
+    }
+
+    // ---------- đợt sửa cuối kế hoạch 2e: giới hạn số chỗ điền (R13), chữ điền vào, chỗ điền ở nơi không điền được ----------
+
+    @Test
+    void placeholderOccurrencesAreCappedAt2000AcrossSearchedParts() {
+        assertThat(DocxTemplate.MAX_PLACEHOLDERS).isEqualTo(2_000);
+        // đúng 2.000 lần trong một w:t: nhận, điền được giá trị năm dòng
+        byte[] atCap = docx(body(p(r("{{cac_khoan_phi}}".repeat(2_000)))));
+        assertThat(DocxTemplate.placeholders(atCap)).containsExactly("cac_khoan_phi");
+        byte[] out = DocxTemplate.fill(atCap, Map.of("cac_khoan_phi", "Điện: 3.500 đồng/kWh\nNước: 17.000 đồng/m³\n"
+                + "Gửi xe: 100.000 đồng/tháng\nPhí dịch vụ: 300.000 đồng/tháng\nRác: 30.000 đồng/người/tháng"));
+        Document filled = parse(part(out, "word/document.xml"));
+        assertThat(elements(filled, "br")).hasSize(2_000 * 4);
+        assertThat(new String(part(out, "word/document.xml"), UTF_8)).doesNotContain("{{");
+        assertValidDocx(out);
+
+        // 2.001: từ chối ngay khi soát (lúc tải mẫu lên), chi tiết là giới hạn
+        assertReason(() -> DocxTemplate.inspect(docx(body(p(r("{{cac_khoan_phi}}".repeat(2_001)))))), Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "2000");
+        // đếm chung cho thân, đầu trang, chân trang
+        assertThat(DocxTemplate.placeholders(docx(body(p(r("{{a}}".repeat(1_000)))), hdr(p(r("{{b}}".repeat(600)))),
+                ftr(p(r("{{c}}".repeat(400))))))).containsExactly("a", "b", "c");
+        assertReason(() -> DocxTemplate.inspect(docx(body(p(r("{{a}}".repeat(1_000)))), hdr(p(r("{{b}}".repeat(600)))),
+                ftr(p(r("{{c}}".repeat(401)))))), Reason.TOO_LARGE, DocxTemplateException.DetailKind.LIMIT, "2000");
+        // chỗ sai dạng và chỗ không điền được cũng tính
+        assertReason(() -> DocxTemplate.inspect(docx(body(p(r("{{ x }}".repeat(2_001)))))), Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "2000");
+        String split = r("{{te") + "<w:r><w:tab/></w:r>" + r("n}}");
+        assertReason(() -> DocxTemplate.inspect(docx(body(p(r("{{a}}".repeat(1_500)) + split.repeat(501))))),
+                Reason.TOO_LARGE, DocxTemplateException.DetailKind.LIMIT, "2000");
+
+        // mẫu của người rà soát: 13 KB nén, 290.000 lần {{cac_khoan_phi}} trong một w:t (4,93 MB chữ)
+        byte[] probe = docx(body(p(r("{{cac_khoan_phi}}".repeat(290_000)))));
+        long started = System.nanoTime();
+        assertTimeout(EARLY_REJECTION_LIMIT, () -> assertReason(() -> DocxTemplate.inspect(probe), Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "2000"));
+        System.out.printf("occurrenceCapRejection (290.000 lần, %d KB nén): %d ms%n", probe.length / 1024,
+                (System.nanoTime() - started) / 1_000_000);
+    }
+
+    @Test
+    void filledTextIsCappedAtTwoMillionUnits() {
+        assertThat(DocxTemplate.MAX_FILLED_CHARS).isEqualTo(2_000_000);
+        byte[] docx = docx(body(p(r("{{a}}".repeat(2_000)))));
+        // 2.000 × 1.000 ký tự = đúng 2.000.000: nhận; thêm một ký tự mỗi chỗ: từ chối
+        assertThat(DocxTemplate.fill(docx, Map.of("a", "x".repeat(1_000)))).isNotEmpty();
+        assertReason(() -> DocxTemplate.fill(docx, Map.of("a", "x".repeat(1_001))), Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "2000000");
+        // xuống dòng và tab tính 32: 2.000 × (31 × 32 + 8) = 2.000.000
+        assertThat(DocxTemplate.fill(docx, Map.of("a", "\n".repeat(30) + "\t" + "x".repeat(8)))).isNotEmpty();
+        assertReason(() -> DocxTemplate.fill(docx, Map.of("a", "\n".repeat(31) + "x".repeat(9))), Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "2000000");
+        // \r\n tính như một xuống dòng
+        assertThat(DocxTemplate.fill(docx, Map.of("a", "\r\n".repeat(31) + "x".repeat(8)))).isNotEmpty();
+        // soát mẫu không đụng tới giới hạn này (chỉ tính lúc điền, theo giá trị)
+        assertThat(DocxTemplate.placeholders(docx)).containsExactly("a");
+    }
+
+    static String footnotes(String content) {
+        return DECL + "<w:footnotes " + NS + "><w:footnote w:id=\"1\">" + content + "</w:footnote></w:footnotes>";
+    }
+
+    @Test
+    void placeholderInPartThatIsNotFilledIsRejected() {
+        Map<String, String> parts = new LinkedHashMap<>();
+        parts.put("word/footnotes.xml", footnotes(p(r("Ghi chú {{ten_khach}}"))));
+        parts.put("word/endnotes.xml", DECL + "<w:endnotes " + NS + "><w:endnote w:id=\"1\">" + p(r("{{a}}"))
+                + "</w:endnote></w:endnotes>");
+        parts.put("word/comments.xml", DECL + "<w:comments " + NS + "><w:comment w:id=\"0\">" + p(r("{{ Ten_Khach }}"))
+                + "</w:comment></w:comments>");
+        parts.put("word/glossary/document.xml", DECL + "<w:glossaryDocument " + NS + "><w:docParts><w:docPart>"
+                + "<w:docPartBody>" + p(r("{{a}}")) + "</w:docPartBody></w:docPart></w:docParts></w:glossaryDocument>");
+        parts.put("docProps/core.xml", DECL + "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/"
+                + "2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Hợp đồng "
+                + "{{ten_khach}}</dc:title></cp:coreProperties>");
+        // tách qua hai đoạn chữ trong chú thích
+        parts.put("word/footnotes.xml#split", footnotes(p(r("{{ten_") + r("khach}}"))));
+        // tách qua tham chiếu ký tự: bộ đọc gọi characters() nhiều lần
+        parts.put("word/footnotes.xml#ref", footnotes(p(r("{{ten&#95;kh&#x61;ch}}"))));
+        // lỗi gõ cũng là dạng chỗ điền
+        parts.put("word/footnotes.xml#typo", footnotes(p(r("{{ten_khach}"))));
+        for (var entry : parts.entrySet()) {
+            String name = entry.getKey().split("#")[0];
+            byte[] docx = withPart(name, entry.getValue());
+            assertReason(() -> DocxTemplate.inspect(docx), Reason.UNFILLABLE_PLACEHOLDER,
+                    DocxTemplateException.DetailKind.ENTRY, name);
+            assertReason(() -> DocxTemplate.fill(docx, Map.of("a", "A", "ten_khach", "B")), Reason.UNFILLABLE_PLACEHOLDER);
+        }
+        // chỗ điền nằm vắt qua ranh giới bộ đệm của bộ đọc (chữ dài, chỗ điền ở nhiều vị trí)
+        for (int pad = 8_170; pad < 8_200; pad++) {
+            byte[] docx = withPart("word/footnotes.xml", footnotes(p(r("x".repeat(pad) + "{{a}}"))));
+            assertReason(() -> DocxTemplate.inspect(docx), Reason.UNFILLABLE_PLACEHOLDER);
+        }
+        for (int pad = 16_370; pad < 16_390; pad++) {
+            byte[] docx = withPart("word/footnotes.xml", footnotes(p(r("x".repeat(pad) + "{{a}}"))));
+            assertReason(() -> DocxTemplate.inspect(docx), Reason.UNFILLABLE_PLACEHOLDER);
+        }
+        // chú thích có chữ thường, ngoặc lẻ: nhận
+        assertThat(DocxTemplate.placeholders(withPart("word/footnotes.xml", footnotes(p(r("Điều 1: ký hiệu {{ mở, "
+                + "{x} và }} đóng đứng lẻ")))))).containsExactly("a");
+        // chữ rất dài không có chỗ điền trong phần không tìm: không giữ hết trong bộ nhớ, vẫn nhận
+        assertThat(DocxTemplate.placeholders(withPart("word/footnotes.xml", footnotes(p(r("{ x } ".repeat(500_000)))))))
+                .containsExactly("a");
+    }
+
+    @Test
+    void placeholderWhereTheWalkerCannotFillIsRejected() {
+        String math = "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
+        String separate = "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>";
+        Map<String, String> cases = new LinkedHashMap<>();
+        // công thức (Office Math): bộ duyệt đoạn không đi vào m:oMath
+        cases.put("<w:p><m:oMath " + math + "><m:r><m:t>{{tien_thue}}</m:t></m:r></m:oMath></w:p>", "oMath");
+        cases.put("<w:p><m:oMath " + math + "><m:r><m:t>{{tien_</m:t></m:r><m:r><m:t>thue}}</m:t></m:r></m:oMath></w:p>",
+                "oMath");
+        // mã trường: QUOTE "{{ten_khach}}" (kể cả tách qua hai w:instrText), w:fldSimple, mã đã xóa
+        cases.put("<w:p>" + field("QUOTE \"{{ten_khach}}\"") + separate + r("x") + END + "</w:p>", "instrText");
+        cases.put("<w:p>" + field("QUOTE \"{{ten_") + "<w:r><w:instrText>khach}}\"</w:instrText></w:r>" + separate + r("x")
+                + END + "</w:p>", "instrText");
+        cases.put("<w:p><w:fldSimple w:instr=\" QUOTE &quot;{{ten_khach}}&quot; \">" + r("x") + "</w:fldSimple></w:p>",
+                "instrText");
+        cases.put("<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:del w:id=\"1\" w:author=\"x\"><w:r>"
+                + "<w:delInstrText xml:space=\"preserve\"> QUOTE \"{{a}}\" </w:delInstrText></w:r></w:del>" + separate + r("x")
+                + END + "</w:p>", "instrText");
+        // w:t nằm ngoài mọi w:p
+        cases.put("<w:r><w:t>{{ten_khach}}</w:t></w:r>", "t");
+        for (var c : cases.entrySet()) {
+            byte[] inBody = docx(body(c.getKey() + p(r("{{a}}"))));
+            assertReason(() -> DocxTemplate.inspect(inBody), Reason.UNFILLABLE_PLACEHOLDER,
+                    DocxTemplateException.DetailKind.ELEMENT, c.getValue());
+            assertReason(() -> DocxTemplate.fill(inBody, Map.of("a", "A", "ten_khach", "B", "tien_thue", "C")),
+                    Reason.UNFILLABLE_PLACEHOLDER);
+            byte[] inHeader = docx(body(p(r("{{a}}"))), hdr(c.getKey()), ftr(p(r("Chân trang"))));
+            assertReason(() -> DocxTemplate.inspect(inHeader), Reason.UNFILLABLE_PLACEHOLDER,
+                    DocxTemplateException.DetailKind.ELEMENT, c.getValue());
+        }
+        // công thức và mã trường không có chỗ điền: nhận
+        assertThat(DocxTemplate.placeholders(docx(body("<w:p><m:oMath " + math + "><m:r><m:t>x{y}</m:t></m:r></m:oMath>"
+                + "</w:p>" + p(r("{{a}}")))))).containsExactly("a");
+        assertThat(DocxTemplate.placeholders(fieldDoc("QUOTE \"x\""))).containsExactly("a");
+    }
+
+    @Test
+    void headerWithParameterisedContentTypeIsSearchedAndFilled() {
+        for (String type : List.of("application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml; charset=utf-8",
+                " Application/VND.openxmlformats-officedocument.wordprocessingml.Footer+XML ;x=y")) {
+            byte[] docx = withParts("<Override PartName=\"/word/top.xml\" ContentType=\"" + type + "\"/>",
+                    List.of(new Part("word/top.xml", hdr(p(r("Số {{so}}"))).getBytes(UTF_8), true)));
+            assertThat(DocxTemplate.placeholders(docx)).as(type).containsExactly("a", "so");
+            byte[] out = DocxTemplate.fill(docx, Map.of("a", "A", "so", "HĐ-1"));
+            assertThat(paragraphs(part(out, "word/top.xml"))).containsExactly("Số HĐ-1");
+        }
+    }
+
+    @Test
+    void textPartRelationshipMustPointToAnXmlPart() {
+        String rid = "<Relationship Id=\"rId9\" Type=\"" + REL;
+        for (String type : List.of("header", "footer", "footnotes", "endnotes", "comments")) {
+            assertReason(() -> DocxTemplate.inspect(withPart("word/_rels/document.xml.rels",
+                    rels(rid + type + "\" Target=\"media/image1.png\"/>"))), Reason.NOT_DOCUMENT,
+                    DocxTemplateException.DetailKind.ENTRY, "media/image1.png");
+        }
+        // trỏ tới phần không có trong tệp
+        assertReason(() -> DocxTemplate.inspect(withPart("word/_rels/document.xml.rels",
+                rels(rid + "header\" Target=\"header9.xml\"/>"))), Reason.NOT_DOCUMENT,
+                DocxTemplateException.DetailKind.ENTRY, "header9.xml");
+        // phần tên .bin không khai loại XML
+        assertReason(() -> DocxTemplate.inspect(withParts("", List.of(new Part("word/f1.bin", hdr(p(r("{{so}}")))
+                .getBytes(UTF_8), true), new Part("word/_rels/document.xml.rels", rels(rid + "header\" Target=\"f1.bin\"/>")
+                .getBytes(UTF_8), true)))), Reason.NOT_DOCUMENT, DocxTemplateException.DetailKind.ENTRY, "f1.bin");
+        // đích tuyệt đối, đích có "../", hoa thường khác: chuẩn hóa rồi tìm; nhận
+        for (String target : List.of("/word/header1.xml", "../word/footer1.xml", "Header1.xml", "./footer1.xml")) {
+            assertThat(DocxTemplate.placeholders(withPart("word/_rels/document.xml.rels",
+                    rels(rid + "header\" Target=\"" + target + "\"/>")))).as(target).containsExactly("a");
+        }
+        // phần tên .bin khai loại đầu trang: XML theo loại nội dung, nhận
+        assertThat(DocxTemplate.placeholders(withParts("<Override PartName=\"/word/f1.bin\" ContentType=\""
+                + "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>",
+                List.of(new Part("word/f1.bin", hdr(p(r("{{so}}"))).getBytes(UTF_8), true),
+                        new Part("word/_rels/document.xml.rels", rels(rid + "header\" Target=\"f1.bin\"/>").getBytes(UTF_8),
+                                true))))).containsExactly("a", "so");
+    }
+
+    @Test
+    void hyperlinkSwitchMTakesNoArgumentAndUncPathIsATarget() {
+        assertThat(DocxTemplate.placeholders(fieldDoc("HYPERLINK \"http://a.vn\" \\m \\o \"tip\""))).containsExactly("a");
+        assertThat(DocxTemplate.hyperlinkTargets("HYPERLINK \\m \"file:///C:/x.docx\"")).containsExactly("file:///C:/x.docx");
+        assertReason(() -> DocxTemplate.placeholders(fieldDoc("HYPERLINK \\m \"file:///C:/x.docx\"")),
+                Reason.EXTERNAL_RELATIONSHIP, DocxTemplateException.DetailKind.FIELD, "HYPERLINK");
+        assertThat(DocxTemplate.hyperlinkTargets("HYPERLINK \\\\srv\\share\\x.docx")).containsExactly("\\\\srv\\share\\x.docx");
+        assertReason(() -> DocxTemplate.placeholders(fieldDoc("HYPERLINK \\\\srv\\share\\x.docx")),
+                Reason.EXTERNAL_RELATIONSHIP, DocxTemplateException.DetailKind.FIELD, "HYPERLINK");
+    }
+
+    /** Dạng chỗ điền: hai ngoặc, tên, hai ngoặc. */
+    static final java.util.regex.Pattern PLACEHOLDER_SHAPE = java.util.regex.Pattern.compile("\\{\\{[a-z0-9_]{1,64}\\}\\}");
+
+    @Test
+    void afterFillNoPartContainsAPlaceholder() {
+        String v = "xmlns:v=\"urn:schemas-microsoft-com:vml\"";
+        String document = body(p(r("Bên thuê: {{ten_khach}}"))
+                + p(r("Tách {{ten_") + "<w:proofErr w:type=\"spellStart\"/>" + r("khach}} qua đoạn chữ"))
+                + "<w:tbl><w:tr><w:tc>" + p(r("Ô bảng {{o_bang}}")) + "</w:tc></w:tr></w:tbl>"
+                + "<w:p><w:r><w:pict><v:shape " + v + "><v:textbox><w:txbxContent>" + p(r("Hộp chữ {{hop_chu}}"))
+                + "</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"
+                + "<w:p><w:hyperlink w:anchor=\"x\">" + r("Liên kết {{lien_ket}}") + "</w:hyperlink></w:p>");
+        List<Part> parts = new ArrayList<>(List.of(
+                new Part("[Content_Types].xml", contentTypes("<Override PartName=\"/word/top.xml\" ContentType=\""
+                        + "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml; charset=utf-8\"/>")
+                        .getBytes(UTF_8), true),
+                new Part("_rels/.rels", rootRels("word/document.xml").getBytes(UTF_8), true),
+                new Part("word/document.xml", document.getBytes(UTF_8), true),
+                new Part("word/_rels/document.xml.rels", rels("<Relationship Id=\"rId1\" Type=\"" + REL + "header\" "
+                        + "Target=\"header1.xml\"/><Relationship Id=\"rId2\" Type=\"" + REL + "footer\" Target=\"footer1.xml\"/>"
+                        + "<Relationship Id=\"rId3\" Type=\"" + REL + "header\" Target=\"top.xml\"/>"
+                        + "<Relationship Id=\"rId4\" Type=\"" + REL + "footnotes\" Target=\"footnotes.xml\"/>").getBytes(UTF_8),
+                        true),
+                new Part("word/header1.xml", hdr(p(r("Đầu trang {{dau_trang}}"))).getBytes(UTF_8), true),
+                new Part("word/footer1.xml", ftr(p(r("Trang {{chan_trang}}"))).getBytes(UTF_8), true),
+                new Part("word/top.xml", hdr(p(r("Đầu trang có tham số {{so}}"))).getBytes(UTF_8), true),
+                new Part("word/footnotes.xml", footnotes(p(r("Chú thích không có chỗ điền"))).getBytes(UTF_8), true)));
+        byte[] docx = zip(parts);
+        Map<String, String> values = new java.util.HashMap<>();
+        for (String name : DocxTemplate.placeholders(docx)) {
+            values.put(name, "giá trị " + name);
+        }
+        assertThat(values).containsOnlyKeys("ten_khach", "o_bang", "hop_chu", "lien_ket", "dau_trang", "chan_trang", "so");
+
+        byte[] out = DocxTemplate.fill(docx, values);
+
+        assertValidDocx(out);
+        for (var entry : unzip(out).entrySet()) {
+            String raw = new String(entry.getValue(), UTF_8);
+            assertThat(PLACEHOLDER_SHAPE.matcher(raw).find()).as(entry.getKey()).isFalse();
+            assertThat(PLACEHOLDER_SHAPE.matcher(raw.replaceAll("<[^>]*>", "")).find()).as(entry.getKey() + " (chữ)")
+                    .isFalse();
+        }
+        assertThat(paragraphs(part(out, "word/document.xml"))).contains("Tách giá trị ten_khach qua đoạn chữ",
+                "Hộp chữ giá trị hop_chu");
     }
 
     record Part(String name, byte[] data, boolean deflated) {

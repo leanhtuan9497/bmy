@@ -60,5 +60,9 @@ abstract class LeasingFilesTestBase extends IntegrationTestBase {
         registry.add("bmy.files.public-endpoint", LeasingFilesTestBase::endpoint);
         registry.add("bmy.files.access-key", () -> ACCESS_KEY);
         registry.add("bmy.files.secret-key", () -> SECRET_KEY);
+        // Chờ chỗ điền mẫu ngắn hơn 5 giây của bản chạy thật: phép thử 503 DOCUMENT_BUSY không phải chờ 5 giây mỗi lần.
+        // Phép thử cần một lượt đang chờ chỗ (ContractDocumentApiTest.propertyLockAndFileRowAreNotHeldDuringValidation)
+        // làm phần kiểm của nó trong 1 giây này và tự kiểm là lượt đó vẫn còn chờ khi kiểm xong.
+        registry.add("bmy.leasing.contract-document.permit-wait", () -> "1s");
     }
 }

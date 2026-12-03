@@ -16,6 +16,7 @@ import static vn.bmy.leasing.service.DocxTemplateTest.withPart;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import vn.bmy.leasing.exception.DocxTemplateException;
 import vn.bmy.leasing.exception.TemplateInvalidException;
 
 /**
@@ -149,6 +150,43 @@ class ContractTemplateCheckTest {
         assertThat(e.getReason()).isEqualTo("EXTERNAL_RELATIONSHIP");
         assertThat(e.getMessage()).contains("yyy").doesNotContain("\u0085").doesNotContain("‮")
                 .doesNotContain("y".repeat(64));
+    }
+
+    // ---------- đợt sửa cuối kế hoạch 2e ----------
+
+    static final String ONLY_IN_BODY = "chỗ điền chỉ đặt được trong thân văn bản, đầu trang, chân trang, ô bảng, hộp chữ";
+
+    @Test
+    void tooManyPlaceholdersNamesTheLimit() {
+        TemplateInvalidException e = rejected(docx(body(p(r("{{cac_khoan_phi}}".repeat(2_001))))));
+        assertThat(e.getReason()).isEqualTo("TOO_LARGE");
+        assertThat(e.getMessage()).contains("2.000 chỗ điền").doesNotContain("100.000");
+        assertThat(ContractTemplateCheck.message(DocxTemplateException.Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "2000000")).contains("2.000.000").contains("{{cac_khoan_phi}}");
+        // giới hạn khác: câu chung nêu đủ các giới hạn
+        assertThat(ContractTemplateCheck.message(DocxTemplateException.Reason.TOO_LARGE,
+                DocxTemplateException.DetailKind.LIMIT, "20 MB")).contains("20 MB").contains("2.000 chỗ điền");
+    }
+
+    @Test
+    void placeholderWhereItIsNeverFilledSaysWherePlaceholdersBelong() {
+        String footnotes = DocxTemplateTest.footnotes(p(r("{{ten_khach}}")));
+        String comments = DocxTemplateTest.DECL + "<w:comments " + DocxTemplateTest.NS + "><w:comment w:id=\"0\">"
+                + p(r("{{a}}")) + "</w:comment></w:comments>";
+        String math = "<w:p><m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>"
+                + "{{tien_thue}}</m:t></m:r></m:oMath></w:p>";
+        String quote = "<w:p>" + field("QUOTE \"{{ten_khach}}\"") + END + "</w:p>";
+        for (var c : java.util.List.of(
+                java.util.Map.entry(withPart("word/footnotes.xml", footnotes), "chú thích cuối trang"),
+                java.util.Map.entry(withPart("word/comments.xml", comments), "nhận xét"),
+                java.util.Map.entry(docx(body(math + p(r("{{a}}")))), "công thức"),
+                java.util.Map.entry(docx(body(quote + p(r("{{a}}")))), "mã trường"),
+                java.util.Map.entry(docx(body("<w:r><w:t>{{a}}</w:t></w:r>" + p(r("{{a}}")))), "ngoài đoạn văn"),
+                java.util.Map.entry(withPart("docProps/core.xml", "<x>{{a}}</x>"), "docProps/core.xml"))) {
+            TemplateInvalidException e = rejected(c.getKey());
+            assertThat(e.getReason()).isEqualTo("UNFILLABLE_PLACEHOLDER");
+            assertThat(e.getMessage()).as(c.getValue()).contains(c.getValue()).contains(ONLY_IN_BODY);
+        }
     }
 
     @Test

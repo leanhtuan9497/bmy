@@ -32,7 +32,7 @@ Tra ngày 2026-11-28 trên Maven Central và start.spring.io. Chỉ dùng bản 
 - Docker Desktop (hoặc Docker Engine) có Compose 2.20 trở lên. Đã chạy với Docker 29.8, Compose 5.5.
 - Bộ nhớ: cả cụm hiện tại (hạ tầng, theo dõi, ba dịch vụ) có tổng giới hạn 5 GB (5 120 MiB); cấp cho Docker ít nhất 6 GB, máy nên có 16 GB. Khi đủ năm dịch vụ, tổng giới hạn khoảng 6,5 GB.
 - JDK 25 để dựng và chạy test ngoài Docker (`JAVA_HOME` trỏ tới JDK 25). Không cần cài Maven.
-- Bash, curl, coreutils (`od`, `date`), `gzip` và `unzip` để chạy `infra/smoke.sh` (trên Windows: Git Bash, có sẵn cả bốn; không cần `zip` hay `python3`).
+- Bash, curl, coreutils (`od`, `date`, `head`, `tail`, `wc`), `gzip` và `unzip` để chạy `infra/smoke.sh` (trên Windows: Git Bash có sẵn tất cả; không cần `zip` hay `python3`). Đặt `BMY_SMOKE_SAVE_DIR=<thư mục>` thì bước 31 giữ lại mẫu thử và tệp hợp đồng sinh ra ở thư mục đó (để mở thử bằng Word); không đặt thì mọi tệp tạm bị xóa khi kịch bản kết thúc.
 
 ## Chạy toàn bộ
 

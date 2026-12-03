@@ -35,8 +35,9 @@ public class DocxTemplateException extends IllegalArgumentException {
         /** Quá 2.000 mục trong zip. */
         TOO_MANY_ENTRIES,
         /**
-         * Quá 20 MB sau giải nén (đếm byte thật khi đọc), các phần được tìm chỗ điền cộng lại quá 5 MB, hoặc quá
-         * 200.000 phần tử XML trong các phần đó.
+         * Quá 20 MB sau giải nén (đếm byte thật khi đọc), các phần được tìm chỗ điền cộng lại quá 5 MB, quá 100.000 phần
+         * tử XML trong các phần đó, quá 2.000 chỗ điền (mọi lần xuất hiện, kể cả chỗ không điền được và sai dạng); hoặc,
+         * lúc điền, chữ điền vào quá 2.000.000 đơn vị.
          */
         TOO_LARGE,
         /** Tên mục có {@code ..}, đường dẫn tuyệt đối, ổ đĩa hay ký tự điều khiển. */
@@ -49,7 +50,11 @@ public class DocxTemplateException extends IllegalArgumentException {
         INVALID_XML,
         /** Phần chứa chỗ điền không mã hóa UTF-8. */
         UNSUPPORTED_ENCODING,
-        /** {@code fill} trên mẫu có chỗ điền không điền được hoặc sai dạng. */
+        /**
+         * {@code fill} trên mẫu có chỗ điền không điền được hoặc sai dạng; hoặc (khi nạp, cả lúc soát) dạng chỗ điền
+         * nằm ở chỗ không bao giờ được điền: phần không được tìm chỗ điền (chi tiết {@code ENTRY}: tên phần), công thức,
+         * mã trường hay chữ ngoài đoạn văn (chi tiết {@code ELEMENT}: {@code oMath}, {@code instrText}, {@code t}).
+         */
         UNFILLABLE_PLACEHOLDER
     }
 
@@ -69,7 +74,10 @@ public class DocxTemplateException extends IllegalArgumentException {
         NESTED_FIELD,
         /** Tên cục bộ của phần tử XML bị cấm, ví dụ {@code mailMerge}, {@code AlternateContent}. */
         ELEMENT,
-        /** Giới hạn bị vượt: {@code 2000}, {@code 20 MB}, {@code 5 MB}, {@code 200000}. */
+        /**
+         * Giới hạn bị vượt: {@code 2000} (mục zip hay chỗ điền), {@code 20 MB}, {@code 5 MB}, {@code 100000} (phần tử),
+         * {@code 2000000} (chữ điền vào).
+         */
         LIMIT
     }
 

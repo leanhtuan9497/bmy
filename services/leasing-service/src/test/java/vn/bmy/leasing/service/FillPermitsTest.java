@@ -11,11 +11,15 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 
 import vn.bmy.common.error.DomainException;
 
 /** Giới hạn số lượt điền mẫu chạy cùng lúc (kế hoạch 2e, việc 6): Java thuần. */
+@ExtendWith(OutputCaptureExtension.class)
 class FillPermitsTest {
 
     @Test void requestThatCannotGetAPermitInTimeIs503AndPermitIsReleased() throws Exception {
@@ -56,6 +60,26 @@ class FillPermitsTest {
             throw new IllegalStateException("hỏng");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(permits.call(() -> "được")).isEqualTo("được");
+    }
+
+    /**
+     * Đợt sửa cuối kế hoạch 2e: lỗi nghiêm trọng (hết bộ nhớ, hay {@link Error} khác) trong lượt điền trả chỗ, ghi
+     * {@code ERROR} chỉ với mô tả có mã (không chép thông báo của lỗi), và thành 503 {@code DOCUMENT_RESOURCES_EXHAUSTED}.
+     */
+    @Test void errorInsideWorkReleasesPermitAndBecomes503(CapturedOutput output) {
+        FillPermits permits = new FillPermits(1, Duration.ofMillis(50));
+        for (Error error : java.util.List.of(new OutOfMemoryError("Java heap space Phạm Quốc Bảo"),
+                new StackOverflowError("Phạm Quốc Bảo"))) {
+            assertThatThrownBy(() -> permits.call("sinh hợp đồng 1234", () -> {
+                throw error;
+            })).isInstanceOfSatisfying(DomainException.class, e -> {
+                assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                assertThat(e.getCode()).isEqualTo(FillPermits.RESOURCES_EXHAUSTED);
+            });
+            assertThat(permits.call(() -> "còn chỗ")).isEqualTo("còn chỗ");
+        }
+        assertThat(output.getAll()).contains("ERROR").contains("sinh hợp đồng 1234").contains("OutOfMemoryError")
+                .contains("StackOverflowError").doesNotContain("Phạm Quốc Bảo");
     }
 
     @Test void invalidSettingsAreRejected() {

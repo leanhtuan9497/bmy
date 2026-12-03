@@ -785,4 +785,44 @@ class OpeningBalanceApiTest extends IntegrationTestBase {
         assertThat(balanceVersion(cancelled)).isEqualTo(1);
         assertThat(balanceVersion(active)).isEqualTo(1);
     }
+
+    /**
+     * Đợt sửa cuối kế hoạch 2e: kỳ đã chốt mà bỏ qua hợp đồng nhập vì không có gì để thu ({@code NOTHING_TO_CHARGE},
+     * không có bản tính) không khóa số dư mở đầu ("chưa có bản tính" không phải "chưa có kỳ nào tính"): vẫn sửa được,
+     * hủy được; và kỳ sau thu tiền thuê từ ngày sau mốc đã sửa, mỗi ngày đúng một lần.
+     */
+    @Test void editAndCancelStayAllowedAfterAPeriodSkippedTheContractAsNothingToCharge() throws Exception {
+        // Villa không đồng hồ, không khoản phí; hai căn nhập, đã trả đến 31/12: kỳ 10 không có gì để thu.
+        UUID villa = data.property("Villa", true);
+        UUID kept = data.importContract(data.unit(villa, "VILLA-A"), tenant, "2026-06-01", null, 30_000_000,
+                "2026-12-31", null, null, null);
+        UUID cancelled = data.importContract(data.unit(villa, "VILLA-B"), data.tenant("Đặng Minh Khoa", "0903000999"),
+                "2026-06-01", null, 20_000_000, "2026-12-31", null, null, null);
+        UUID p10 = data.openPeriod(villa, "2026-10");
+        String closed = data.close(p10, 0).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<String> reasons = JsonPath.read(closed, "$.skipped[*].reason");
+        assertThat(reasons).containsExactly("NOTHING_TO_CHARGE", "NOTHING_TO_CHARGE");
+        assertThat(data.count("select count(*) from receivable where contract_id in (?, ?)", kept, cancelled)).isZero();
+
+        // Sửa mốc của căn A lùi về 31/10 (khách thật ra chỉ trả đến hết tháng 10): được, phiên bản số dư 0 → 1.
+        edit("ADMIN", kept, balance(30_000_000, 0, null, "2026-10-31", null, balanceVersion(kept)))
+           .andExpect(status().isOk());
+        assertThat(balanceVersion(kept)).isEqualTo(1);
+        // Hủy căn B: được.
+        cancel("ADMIN", cancelled, contractVersion(cancelled)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select status from contract where id = ?", String.class, cancelled))
+                .isEqualTo("CANCELLED");
+
+        // Kỳ 11 (trả trước, lịch mặc định): tiền thuê căn A từ 01/11, nối liền, không ngày nào thu hai lần; căn B không có gì.
+        clock.set("2026-10-26");
+        UUID p11 = data.openPeriod(villa, "2026-11");
+        data.close(p11, 0).andExpect(status().isOk());
+        List<Map<String, Object>> rent = rentLines(kept);
+        assertThat(rent).isNotEmpty();
+        assertThat(rent.get(0)).containsEntry("from", "2026-11-01");
+        assertRentCoverageFollows(kept);
+        assertThat(rent.get(rent.size() - 1)).containsEntry("to", "2026-12-31");
+        assertThat(rent).allSatisfy(l -> assertThat(l.get("amount")).isEqualTo(30_000_000L));
+        assertThat(data.count("select count(*) from receivable where contract_id = ?", cancelled)).isZero();
+    }
 }

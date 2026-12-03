@@ -455,6 +455,16 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("TEMPLATE_NOT_FOUND"));
     }
 
+    @Test void ownerViewerAndTenantCannotGenerate() throws Exception {
+        uploadTemplate(docx(body(p("Bên thuê: {{ten_khach}}"))));
+        UUID contract = draftContract(null);
+        for (String role : List.of("OWNER_VIEWER", "TENANT")) {
+            generate(contract, role).andExpect(status().isForbidden())
+               .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+               .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+    }
+
     @Test void staffCanGenerate() throws Exception {
         uploadTemplate(docx(body(p("Bên thuê: {{ten_khach}}"))));
         UUID contract = draftContract(null);
@@ -721,6 +731,9 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
                 }
                 connection.rollback();
             }
+            // Hai phép kiểm trên chạy khi lượt báo xong còn đang chờ chỗ (chờ tối đa 1 giây trong test), không phải sau
+            // khi nó đã bỏ cuộc: nếu không thì phép thử này không chứng minh gì.
+            assertThat(permits.queueLength()).as("lượt báo xong vẫn đang chờ chỗ khi kiểm xong").isEqualTo(1);
             release.countDown();
             assertThat(completing.get(30, TimeUnit.SECONDS)).isEqualTo(200);
         } finally {
@@ -816,6 +829,53 @@ class ContractDocumentApiTest extends LeasingFilesTestBase {
 
         assertThat(fees(contract)).isEqualTo("Điện: 3.500 đồng/kWh\nNước: 17.000 đồng/m³\n"
                 + "Gửi xe: 100.000 đồng/tháng × 2\nPhí dịch vụ: 300.000 đồng/tháng\nRác: 30.000 đồng/người/tháng");
+    }
+
+    // ---------- đợt sửa cuối kế hoạch 2e ----------
+
+    @Test void storageFailureReadingTemplateIs503NotA500(CapturedOutput output) throws Exception {
+        // Đọc tệp mẫu trên kho hỏng (ở đây: tệp trên kho lớn hơn kích thước đã ghi, kho từ chối đọc quá giới hạn):
+        // 503 STORAGE_UNAVAILABLE dạng problem+json, khi sinh tệp và khi xem mẫu.
+        String fileId = uploadTemplate(docx(body(p("Bên thuê: {{ten_khach}}"))));
+        jdbc.update("update stored_file set size_bytes = 10 where id = ?::uuid", fileId);
+        UUID contract = draftContract(null);
+        generate(contract, "STAFF").andExpect(status().isServiceUnavailable())
+           .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+           .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"));
+        mvc.perform(get("/v1/properties/" + propertyId + "/contract-template").with(TestJwt.withRoles("STAFF")))
+           .andExpect(status().isServiceUnavailable())
+           .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+           .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"));
+        assertThat(output.getAll()).contains("WARN").contains(fileId).contains(contract.toString())
+                .doesNotContain("Phạm Quốc Bảo");
+        // chỗ của FillPermits đã được trả
+        assertThat(permits.call(() -> "còn chỗ")).isEqualTo("còn chỗ");
+    }
+
+    @Test void filledTextOverTheLimitIs409TooLargeAtGeneration() throws Exception {
+        // 2.000 chỗ điền (đúng giới hạn, mẫu được nhận); địa chỉ cơ sở 1.001 ký tự: chữ điền vào 2.002.000 > 2.000.000.
+        uploadTemplate(docx(body(p("{{dia_chi_co_so}}".repeat(2_000)))));
+        jdbc.update("update property_copy set address = ? where id = ?", "x".repeat(1_001), propertyId);
+        UUID contract = draftContract(null);
+        String problem = generate(contract, "STAFF").andExpect(status().isConflict())
+           .andExpect(jsonPath("$.code").value("TEMPLATE_INVALID"))
+           .andExpect(jsonPath("$.reason").value("TOO_LARGE"))
+           .andReturn().getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(problem, "$.detail")).contains("2.000.000").contains("tải mẫu mới");
+        // địa chỉ ngắn lại thì sinh được
+        jdbc.update("update property_copy set address = ? where id = ?", "x".repeat(1_000), propertyId);
+        generate(contract, "STAFF").andExpect(status().isOk());
+    }
+
+    @Test void templateWithPlaceholderInFootnoteIs422AtUpload() throws Exception {
+        String footnotes = DECL + "<w:footnotes xmlns:w=\"" + W + "\"><w:footnote w:id=\"1\">" + p("{{ten_khach}}")
+                + "</w:footnote></w:footnotes>";
+        String fileId = uploadOnly(docx(body(p("{{ten_khach}}")), Map.of("word/footnotes.xml", footnotes.getBytes(UTF_8))),
+                "a.docx");
+        complete(fileId, "ADMIN").andExpect(status().isUnprocessableEntity())
+           .andExpect(jsonPath("$.reason").value("UNFILLABLE_PLACEHOLDER"))
+           .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("chú thích cuối trang")));
+        assertThat(attachedTemplates()).isZero();
     }
 
     @Test void feePriceDateIsStartForFutureAndEndForPastContracts() throws Exception {

@@ -1708,6 +1708,13 @@ Gom từ sổ theo dõi của người điều phối (phán quyết R1 đến R
 - **Dữ liệu cá nhân:** `debtDescription` là chữ tự do, có thể chứa dữ liệu cá nhân; nó đi trong `OpeningBalanceUpserted` sang Tài chính và nằm trong `outbox_event`.
 - **Việc 6:** `GET .../contract-template` đọc lại và phân tích tệp mỗi lần xem, trong `FillPermits` (nên lưu danh sách trường lúc báo xong); tệp mẫu cũ xóa trên kho sau khi xác nhận, lỗi kho để lại tệp mồ côi (có `WARN`); tìm lại mẫu khi tệp mẫu vừa bị thay (m4) không có test tất định; chưa có mẫu phụ lục gia hạn (màn Chi tiết hợp đồng còn nút "phụ lục gia hạn từ mẫu"); chưa đo heap nền của dịch vụ khi có tải (bộ điền đã đo riêng: ≤ 48 MB mỗi lượt).
 - **Hủy hợp đồng nhập:** lần đọc kỳ đã nhập cho hợp đồng ở kỳ đang mở được giữ, thành "của khách trước" với hợp đồng sau (phải nhập lại).
+- **Từ lượt rà soát lại đợt sửa cuối (commit `ef87513`, không có lỗi nghiêm trọng hay quan trọng):**
+  - `FillPermits` bắt mọi `Error` (cả `LinkageError`, `AssertionError`) và báo là "cạn tài nguyên", log chỉ có tên lớp nên một `StackOverflowError` hay lỗi nạp lớp trong bộ điền không chẩn đoán được từ log. Nên chỉ bắt `VirtualMachineError` và đưa ngoại lệ vào log. Kế hoạch triển khai cần quyết `-XX:+ExitOnOutOfMemoryError` kèm chính sách khởi động lại: sau một lần cạn bộ nhớ thật, luồng khác có thể đã hỏng.
+  - Chỗ điền vẫn có thể còn nguyên văn trong tệp sinh ra, mẫu không bị từ chối, khi nó nằm ở: chữ DrawingML `a:t` trong thân văn bản; thuộc tính (`v:textpath@string` của WordArt cũ, `w:lvlText@w:val` của nhãn đánh số, `w:default@w:val` của trường biểu mẫu); chữ trần ngay dưới `w:p` hoặc `w:r`; phần glossary có tên không phải XML. Không ảnh hưởng an toàn, chỉ là hợp đồng in ra `{{…}}`.
+  - Test bộ nhớ bằng JVM con đọc hết đầu ra trước khi chờ có hạn, nên nếu JVM con treo thì hạn 5 phút không có tác dụng (chỉ còn hạn 30 phút của CI). Test này chưa từng chạy trên CI Linux.
+  - `propertyLockAndFileRowAreNotHeldDuringValidation` phải xong các phép kiểm khóa trong 1 giây chờ lượt; máy CI chậm thì đỏ (không qua giả). Nới thời gian chờ chung lên 3 giây là đủ.
+  - Kho tệp: xóa tệp sau khi từ chối mẫu mà lỗi thì 422 bị che bằng 500; `storage.stat` lúc báo xong chưa được ánh xạ; "tệp lớn hơn kích thước đã ghi" báo 503 tạm thời dù là lỗi vĩnh viễn; `S3Client` chưa đặt thời hạn gọi, kho treo thì một lượt điền bị giữ đến khi SDK tự bỏ.
+  - Giới hạn 2.000.000 đơn vị chữ lúc điền phụ thuộc dữ liệu: một mẫu qua được lúc tải lên vẫn có thể bị từ chối với riêng một hợp đồng có danh sách phí rất dài lặp nhiều lần (ước lượng cần khoảng 740 lần lặp với 30 dòng phí; chưa đo).
 
 ### Cho kế hoạch 3 (Tài chính)
 - Phiên bản 0 là phiên bản đầu hợp lệ của `OpeningBalanceUpserted` (R1).
